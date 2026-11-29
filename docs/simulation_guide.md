@@ -196,11 +196,19 @@ mkdir -p ~/r2_sim_ws/examples
 
 ### 4.3 每个仿真终端都设置独立环境
 
-在手动启动、检查话题、录包和回放的终端执行以下命令。第 5.2 节的统一入口会为其子进程自动设置相同的值：
+在启动场景、检查话题、录包和回放的所有仿真终端统一加载仿真环境脚本（默认收敛 Humble、`livox_ws`、可选 `lio_ws`、`r2_sim_ws` 及 `ROS_DOMAIN_ID=87`、`ROS_LOCALHOST_ONLY=1`、`IGN_PARTITION=r2_sim_87`）：
 
 ```bash
-# 推荐直接加载仿真环境脚本（默认设置 ROS_DOMAIN_ID=87、ROS_LOCALHOST_ONLY=1、IGN_PARTITION=r2_sim_87）：
 source ~/r2_sim_ws/scripts/activate_ros.sh
+```
+
+若在尚未构建 `r2_sim_ws` 的全新机器上首次只验证第 5 节基础传感器场景，也须在**启动终端与所有观察终端**保持完全一致的十进制域号（禁止使用 `010` 等带前导零写法）、回环限制和 Gazebo 分区：
+
+```bash
+source /opt/ros/humble/setup.bash
+export ROS_DOMAIN_ID=87
+export ROS_LOCALHOST_ONLY=1
+export IGN_PARTITION="r2_sim_${ROS_DOMAIN_ID}"
 ```
 
 `ROS_DOMAIN_ID` 隔离 ROS 通信域；`ROS_LOCALHOST_ONLY=1` 适合首轮单机测试；`IGN_PARTITION` 隔离 Gazebo Transport。它们不能代替正确的启动文件，仿真 launch 仍不能启动串口桥、真实 Livox 驱动或真实执行机构服务。
@@ -231,14 +239,14 @@ source ~/r2_sim_ws/scripts/activate_ros.sh
 
 ### 5.2 终端 A：启动场景和桥接
 
-在 Ubuntu 桌面终端执行：
+在 Ubuntu 桌面终端先按第 4.3 节加载仿真环境，再启动统一入口（与观察终端保持相同的 `ROS_DOMAIN_ID=87`、`ROS_LOCALHOST_ONLY=1` 和 `IGN_PARTITION=r2_sim_87`）：
 
 ```bash
-source /opt/ros/humble/setup.bash
+source ~/r2_sim_ws/scripts/activate_ros.sh
 ros2 launch ~/r2_sim_ws/examples/sensor_sandbox.launch.py
 ```
 
-通过 SSH 进行无窗口验证时，在同一命令末尾加 `headless:=true`。场景的 GPU 雷达通过 OGRE2 和 EGL 渲染。launch 默认继承当前终端的 `ROS_DOMAIN_ID`（未预设时为 `87`）；如显式传 `domain_id:=90` 切换，其他观察/调试终端也须统一使用相同的 `ROS_DOMAIN_ID=90`。按 Ctrl+C 结束场景和桥接，任一进程退出也会请求关闭整组进程。启动后跳到第 5.4 节查看数据。参考 [Fortress 无窗口渲染](https://gazebosim.org/api/gazebo/6/headless_rendering.html)。
+通过 SSH 进行无窗口验证时，在同一命令末尾加 `headless:=true`。场景的 GPU 雷达通过 OGRE2 和 EGL 渲染。launch 默认继承当前终端的 `ROS_DOMAIN_ID`（未预设时为 `87`）；如显式传 `domain_id:=90` 切换，其他观察/录包终端也须统一使用相同的十进制域号 `90`。按 Ctrl+C 结束场景和桥接，任一进程退出也会请求关闭整组进程。启动后跳到第 5.4 节查看数据。参考 [Fortress 无窗口渲染](https://gazebosim.org/api/gazebo/6/headless_rendering.html)。
 
 需要定位故障发生在 Gazebo 还是桥接时，停止统一入口，按第 4.3 节设置环境后分开启动：
 

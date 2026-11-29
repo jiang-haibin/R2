@@ -68,16 +68,15 @@ _r2_ros_env_apply() {
     return 1
   fi
 
-  # 3. 确定并校验通信域（0..232 整数）。
+  # 3. 确定并校验通信域：须为 0..232 的纯十进制整数且不含前导零（避免 rcl 按八进制解析分叉）。
   if [[ -z "${R2_ENV_PROFILE:-}" && -n "${ROS_DOMAIN_ID:-}" && "${ROS_DOMAIN_ID}" != "$default_domain" ]]; then
     caller_had_custom_domain=1
   fi
   target_domain="${ROS_DOMAIN_ID:-$default_domain}"
-  if [[ ! "$target_domain" =~ ^[0-9]+$ ]] || (( 10#$target_domain > 232 )); then
-    echo "错误：无效的 ROS_DOMAIN_ID='$target_domain'（必须为 0..232 之间的整数）。" >&2
+  if [[ ! "$target_domain" =~ ^(0|[1-9][0-9]*)$ ]] || (( target_domain > 232 )); then
+    echo "错误：无效的 ROS_DOMAIN_ID='$target_domain'（须为 0..232 的十进制整数且不含前导零，如使用 10 而非 010）。" >&2
     return 1
   fi
-  target_domain="$((10#$target_domain))"
   target_localhost="${ROS_LOCALHOST_ONLY:-1}"
 
   # 4. 预检基础 ROS 与所有目标工作空间的安装区，任一缺失立即中止，不半途污染当前 Shell。
