@@ -5,7 +5,8 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
   exit 2
 fi
 _r2_root="$(CDPATH= cd -- "$(/usr/bin/dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)" || return 2
-source "$_r2_root/scripts/ros_env.sh" --profile real --ws "$_r2_root/depth_ws"
-_r2_rc=$?
+if ! source "$_r2_root/scripts/ros_env.sh" --profile real --ws "$_r2_root/depth_ws" "$@"; then
+  unset _r2_root
+  return 2
+fi
 unset _r2_root
-return "$_r2_rc"

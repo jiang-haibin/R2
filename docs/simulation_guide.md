@@ -779,7 +779,7 @@ ros2 bag play /home/rc/robot_data/sim/bags/实际录包目录
 
 建议第一轮只验收 S0、S1，再做官方移动示例。R2 参数尚不齐时可以并行整理机械与场地清单，但不要靠猜测把 S2、S3 标成完成。
 
-按实测结果更新本页和 [software_status.md](../../software_status.md)。
+按实测结果更新本页和 [仓库总览](../README.md)。
 
 ## 16. 资料与本次验证范围
 

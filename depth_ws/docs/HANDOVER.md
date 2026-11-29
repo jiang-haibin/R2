@@ -3,7 +3,7 @@
 本文件面向**接收方**，说明本次交接的内容、环境要求、如何获取代码、如何复现与验证。
 本次交接**只包含深度相机部分**，不含人脸识别与机械臂控制。
 
-详细操作步骤见 [`docs/DEPTH_DEMO_CN.md`](docs/DEPTH_DEMO_CN.md)。
+详细操作步骤见 [`DEPTH_DEMO_CN.md`](DEPTH_DEMO_CN.md)。
 
 ---
 

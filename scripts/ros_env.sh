@@ -6,15 +6,24 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
   exit 1
 fi
 
+# 临时关闭 nounset（ROS 2 Humble 官方 setup.bash 引用了未绑定的 AMENT_TRACE_SETUP_FILES），退出前原样恢复。
+_r2_had_nounset=0
+[[ $- == *u* ]] && _r2_had_nounset=1
+set +u
+
 _r2_ros_env_apply() {
-  local profile="" extra_underlays=""
+  local profile="" extra_underlays="" cli_domain=""
   local -a req_ws=() opt_ws=() install_queue=() raw_underlays=()
-  local ws inst_dir default_domain target_domain target_localhost caller_had_custom_domain=0
+  local ws inst_dir default_domain target_domain target_localhost target_part caller_had_custom_domain=0
 
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --profile)
         profile="${2:-}"
+        shift 2 || return 1
+        ;;
+      --domain)
+        cli_domain="${2:-}"
         shift 2 || return 1
         ;;
       --ws)
@@ -62,22 +71,36 @@ _r2_ros_env_apply() {
     return 1
   fi
 
-  # 同模式二次叠加时，禁止中途篡改 ROS_DOMAIN_ID 导致同终端前后进程域分裂。
-  if [[ -n "${R2_ENV_PROFILE:-}" && -n "${R2_ACTIVE_DOMAIN:-}" && "${ROS_DOMAIN_ID:-}" != "$R2_ACTIVE_DOMAIN" ]]; then
-    echo "错误：当前终端已锁定 ROS_DOMAIN_ID=${R2_ACTIVE_DOMAIN}，检测到外部将其改为了 '${ROS_DOMAIN_ID:-空}'；如需切换通信域请新开终端。" >&2
-    return 1
-  fi
-
-  # 3. 确定并校验通信域：须为 0..232 的纯十进制整数且不含前导零（避免 rcl 按八进制解析分叉）。
-  if [[ -z "${R2_ENV_PROFILE:-}" && -n "${ROS_DOMAIN_ID:-}" && "${ROS_DOMAIN_ID}" != "$default_domain" ]]; then
-    caller_had_custom_domain=1
-  fi
-  target_domain="${ROS_DOMAIN_ID:-$default_domain}"
-  if [[ ! "$target_domain" =~ ^(0|[1-9][0-9]*)$ ]] || (( target_domain > 232 )); then
-    echo "错误：无效的 ROS_DOMAIN_ID='$target_domain'（须为 0..232 的十进制整数且不含前导零，如使用 10 而非 010）。" >&2
-    return 1
+  # 确定候选域与回环设置，并在二次叠加时拦截中途篡改。
+  if [[ -n "$cli_domain" ]]; then
+    target_domain="$cli_domain"
+  else
+    target_domain="${ROS_DOMAIN_ID:-$default_domain}"
   fi
   target_localhost="${ROS_LOCALHOST_ONLY:-1}"
+
+  if [[ -n "${R2_ENV_PROFILE:-}" ]]; then
+    if [[ -n "${R2_ACTIVE_DOMAIN:-}" && "$target_domain" != "$R2_ACTIVE_DOMAIN" ]]; then
+      echo "错误：当前终端已锁定 ROS_DOMAIN_ID=${R2_ACTIVE_DOMAIN}，禁止中途改为 '${target_domain}'；如需切换通信域请新开终端。" >&2
+      return 1
+    fi
+    if [[ -n "${R2_ACTIVE_LOCALHOST:-}" && "$target_localhost" != "$R2_ACTIVE_LOCALHOST" ]]; then
+      echo "错误：当前终端已锁定 ROS_LOCALHOST_ONLY=${R2_ACTIVE_LOCALHOST}，禁止中途改为 '${target_localhost}'；请新开终端。" >&2
+      return 1
+    fi
+  elif [[ "$target_domain" != "$default_domain" ]]; then
+    caller_had_custom_domain=1
+  fi
+
+  # 3. 严格校验通信域（0..232 纯十进制无前导零、无空格）与 ROS_LOCALHOST_ONLY（仅限 0 或 1）。
+  if [[ ! "$target_domain" =~ ^(0|[1-9][0-9]*)$ ]] || (( target_domain > 232 )); then
+    echo "错误：无效的 ROS_DOMAIN_ID='$target_domain'（须为 0..232 的十进制整数，不含空格与前导零，如使用 10 而非 010）。" >&2
+    return 1
+  fi
+  if [[ "$target_localhost" != "0" && "$target_localhost" != "1" ]]; then
+    echo "错误：无效的 ROS_LOCALHOST_ONLY='$target_localhost'（ROS 2 底层仅识别 '0' 或 '1'，请勿填写 true/false）。" >&2
+    return 1
+  fi
 
   # 4. 预检基础 ROS 与所有目标工作空间的安装区，任一缺失立即中止，不半途污染当前 Shell。
   if [[ ! -r /opt/ros/humble/setup.bash ]]; then
@@ -130,22 +153,29 @@ _r2_ros_env_apply() {
     export R2_LOADED_PREFIXES="${R2_LOADED_PREFIXES:+${R2_LOADED_PREFIXES}:}$inst_dir"
   done
 
-  export R2_ENV_PROFILE="$profile"
-  export R2_ACTIVE_DOMAIN="$target_domain"
-  export ROS_DOMAIN_ID="$target_domain"
-  export ROS_LOCALHOST_ONLY="$target_localhost"
+  # 6. 使用 unset + declare -gx 持久化导出，确保 'ROS_DOMAIN_ID=90 source ...' 行内前缀写法返回后不被 Bash 临时栈清空。
+  target_part="${IGN_PARTITION:-r2_sim_${target_domain}}"
+  unset R2_ENV_PROFILE R2_ACTIVE_DOMAIN R2_ACTIVE_LOCALHOST ROS_DOMAIN_ID ROS_LOCALHOST_ONLY
+  declare -gx R2_ENV_PROFILE="$profile"
+  declare -gx R2_ACTIVE_DOMAIN="$target_domain"
+  declare -gx R2_ACTIVE_LOCALHOST="$target_localhost"
+  declare -gx ROS_DOMAIN_ID="$target_domain"
+  declare -gx ROS_LOCALHOST_ONLY="$target_localhost"
   if [[ "$profile" == "sim" ]]; then
-    export IGN_PARTITION="${IGN_PARTITION:-r2_sim_${ROS_DOMAIN_ID}}"
+    unset IGN_PARTITION
+    declare -gx IGN_PARTITION="$target_part"
   fi
 
   if (( caller_had_custom_domain )); then
-    echo "提示：[$profile] 环境已继承当前终端预设 ROS_DOMAIN_ID=${ROS_DOMAIN_ID}（默认 ${default_domain}）；请确保其他调试/观察终端使用相同域号。" >&2
+    echo "提示：[$profile] 环境已启用自定义 ROS_DOMAIN_ID=${ROS_DOMAIN_ID}（默认 ${default_domain}）；请确保其他调试/观察终端使用相同域号。" >&2
   fi
 }
 
 _r2_ros_env_apply "$@"
 _r2_env_rc=$?
 unset -f _r2_ros_env_apply
+(( _r2_had_nounset )) && set -u
+unset _r2_had_nounset
 if [[ "$_r2_env_rc" -ne 0 ]]; then
   unset _r2_env_rc
   return 1
