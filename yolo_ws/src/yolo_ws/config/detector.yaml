@@ -1,0 +1,14 @@
+/**:
+  ros__parameters:
+    # 图像采集参数；实际协商的尺寸和帧率由相机决定。
+    capture_width: 640
+    capture_height: 480
+    capture_fps: 30.0
+    # 图像来自话题时沿用其 header，摄像头模式使用下面的光学坐标系名称。
+    frame_id: camera_optical_frame
+    # 0.0 表示不限频；500 ms 是默认过期过滤值，比赛时效需要另行确定。
+    fps: 0.0
+    max_frame_age_ms: 500.0
+    conf: 0.25
+    show: false
+    publish_annotated: false

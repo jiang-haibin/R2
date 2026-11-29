@@ -1,0 +1,4 @@
+# 没有已确认的安装外参时不发布 TF，不能用零外参冒充实测值。
+# 每项填写 parent、child、translation: [x, y, z]（米）和
+# rotation_rpy: [roll, pitch, yaw]（弧度）。现场文件放在 robot_data/calib。
+transforms: []

@@ -1,0 +1,643 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 女娲补天竞技赛 V3，第 9～14 页及附录 3。坐标原点为场地中心，X 东、Y 北、Z 上，单位 m。 -->
+<!-- 固定几何供雷达射线查询。标识区为视觉标记。斜坡用薄斜方盒，圆柱按基座的外轮廓。 -->
+<sdf version="1.8">
+  <world name="nvwa_v3">
+    <gravity>0 0 -9.81</gravity>
+    <physics name="field_physics" type="ignored">
+      <max_step_size>0.002</max_step_size>
+      <real_time_factor>1</real_time_factor>
+    </physics>
+    <plugin filename="libignition-gazebo-physics-system.so" name="ignition::gazebo::systems::Physics"/>
+    <plugin filename="libignition-gazebo-user-commands-system.so" name="ignition::gazebo::systems::UserCommands"/>
+    <plugin filename="libignition-gazebo-scene-broadcaster-system.so" name="ignition::gazebo::systems::SceneBroadcaster"/>
+    <plugin filename="libignition-gazebo-imu-system.so" name="ignition::gazebo::systems::Imu"/>
+    <light name="sun" type="directional">
+      <pose>0 0 8 0 0 0</pose>
+      <diffuse>0.9 0.9 0.9 1</diffuse>
+      <specular>0.1 0.1 0.1 1</specular>
+      <direction>-0.25 -0.25 -1</direction>
+      <cast_shadows>true</cast_shadows>
+    </light>
+    <model name="competition_field">
+      <static>true</static>
+      <link name="ground_red">
+        <pose>-2.75 0 -0.04 0 0 0</pose>
+        <collision name="collision">
+          <geometry><box><size>5.5 11 0.08</size></box></geometry>
+        </collision>
+        <visual name="visual">
+          <geometry><box><size>5.5 11 0.08</size></box></geometry>
+          <material><ambient>0.85 0.69 0.69 1</ambient><diffuse>0.85 0.69 0.69 1</diffuse></material>
+        </visual>
+      </link>
+      <link name="ground_blue">
+        <pose>2.75 0 -0.04 0 0 0</pose>
+        <collision name="collision">
+          <geometry><box><size>5.5 11 0.08</size></box></geometry>
+        </collision>
+        <visual name="visual">
+          <geometry><box><size>5.5 11 0.08</size></box></geometry>
+          <material><ambient>0.62 0.77 0.84 1</ambient><diffuse>0.62 0.77 0.84 1</diffuse></material>
+        </visual>
+      </link>
+      <link name="ground_wall_north">
+        <pose>0 5.525 0.04 0 0 0</pose>
+        <collision name="collision">
+          <geometry><box><size>11.1 0.05 0.08</size></box></geometry>
+        </collision>
+        <visual name="visual">
+          <geometry><box><size>11.1 0.05 0.08</size></box></geometry>
+          <material><ambient>0.27 0.15 0.06 1</ambient><diffuse>0.27 0.15 0.06 1</diffuse></material>
+        </visual>
+      </link>
+      <link name="l1_wall_north">
+        <pose>0 2.975 0.625 0 0 0</pose>
+        <collision name="collision">
+          <geometry><box><size>6 0.05 0.05</size></box></geometry>
+        </collision>
+        <visual name="visual">
+          <geometry><box><size>6 0.05 0.05</size></box></geometry>
+          <material><ambient>0.27 0.15 0.06 1</ambient><diffuse>0.27 0.15 0.06 1</diffuse></material>
+        </visual>
+      </link>
+      <link name="ground_wall_south">
+        <pose>0 -5.525 0.04 0 0 0</pose>
+        <collision name="collision">
+          <geometry><box><size>11.1 0.05 0.08</size></box></geometry>
+        </collision>
+        <visual name="visual">
+          <geometry><box><size>11.1 0.05 0.08</size></box></geometry>
+          <material><ambient>0.27 0.15 0.06 1</ambient><diffuse>0.27 0.15 0.06 1</diffuse></material>
+        </visual>
+      </link>
+      <link name="l1_wall_south">
+        <pose>0 -2.975 0.625 0 0 0</pose>
+        <collision name="collision">
+          <geometry><box><size>6 0.05 0.05</size></box></geometry>
+        </collision>
+        <visual name="visual">
+          <geometry><box><size>6 0.05 0.05</size></box></geometry>
+          <material><ambient>0.27 0.15 0.06 1</ambient><diffuse>0.27 0.15 0.06 1</diffuse></material>
+        </visual>
+      </link>
+      <link name="ground_wall_east">
+        <pose>5.525 0 0.04 0 0 0</pose>
+        <collision name="collision">
+          <geometry><box><size>0.05 11 0.08</size></box></geometry>
+        </collision>
+        <visual name="visual">
+          <geometry><box><size>0.05 11 0.08</size></box></geometry>
+          <material><ambient>0.27 0.15 0.06 1</ambient><diffuse>0.27 0.15 0.06 1</diffuse></material>
+        </visual>
+      </link>
+      <link name="l1_east">
+        <pose>1.5 0 0.3 0 0 0</pose>
+        <collision name="collision">
+          <geometry><box><size>3 6 0.6</size></box></geometry>
+        </collision>
+        <visual name="visual">
+          <geometry><box><size>3 6 0.6</size></box></geometry>
+          <material><ambient>0.45 0.75 0.78 1</ambient><diffuse>0.45 0.75 0.78 1</diffuse></material>
+        </visual>
+      </link>
+      <link name="l1_wall_east_north">
+        <pose>2.975 1.1 0.625 0 0 0</pose>
+        <collision name="collision">
+          <geometry><box><size>0.05 3.8 0.05</size></box></geometry>
+        </collision>
+        <visual name="visual">
+          <geometry><box><size>0.05 3.8 0.05</size></box></geometry>
+          <material><ambient>0.27 0.15 0.06 1</ambient><diffuse>0.27 0.15 0.06 1</diffuse></material>
+        </visual>
+      </link>
+      <link name="l1_wall_east_south">
+        <pose>2.975 -2.4 0.625 0 0 0</pose>
+        <collision name="collision">
+          <geometry><box><size>0.05 1.2 0.05</size></box></geometry>
+        </collision>
+        <visual name="visual">
+          <geometry><box><size>0.05 1.2 0.05</size></box></geometry>
+          <material><ambient>0.27 0.15 0.06 1</ambient><diffuse>0.27 0.15 0.06 1</diffuse></material>
+        </visual>
+      </link>
+      <link name="transfer_east">
+        <pose>3.5 -1.3 0.3 0 0 0</pose>
+        <collision name="collision">
+          <geometry><box><size>1 1 0.6</size></box></geometry>
+        </collision>
+        <visual name="visual">
+          <geometry><box><size>1 1 0.6</size></box></geometry>
+          <material><ambient>0.12 0.60 0.83 1</ambient><diffuse>0.12 0.60 0.83 1</diffuse></material>
+        </visual>
+      </link>
+      <link name="ramp_east">
+        <pose>3.5 0.9466207 0.2802876 -0.1697783 0 0</pose>
+        <collision name="collision">
+          <geometry><box><size>1 3.5510562 0.04</size></box></geometry>
+        </collision>
+        <visual name="visual">
+          <geometry><box><size>1 3.5510562 0.04</size></box></geometry>
+          <material><ambient>0.45 0.75 0.78 1</ambient><diffuse>0.45 0.75 0.78 1</diffuse></material>
+        </visual>
+      </link>
+      <link name="stairs_east_1">
+        <pose>3.5 -2.55 0.075 0 0 0</pose>
+        <collision name="collision">
+          <geometry><box><size>1 0.3 0.15</size></box></geometry>
+        </collision>
+        <visual name="visual">
+          <geometry><box><size>1 0.3 0.15</size></box></geometry>
+          <material><ambient>0.45 0.75 0.78 1</ambient><diffuse>0.45 0.75 0.78 1</diffuse></material>
+        </visual>
+      </link>
+      <link name="stairs_east_2">
+        <pose>3.5 -2.25 0.15 0 0 0</pose>
+        <collision name="collision">
+          <geometry><box><size>1 0.3 0.3</size></box></geometry>
+        </collision>
+        <visual name="visual">
+          <geometry><box><size>1 0.3 0.3</size></box></geometry>
+          <material><ambient>0.45 0.75 0.78 1</ambient><diffuse>0.45 0.75 0.78 1</diffuse></material>
+        </visual>
+      </link>
+      <link name="stairs_east_3">
+        <pose>3.5 -1.95 0.225 0 0 0</pose>
+        <collision name="collision">
+          <geometry><box><size>1 0.3 0.45</size></box></geometry>
+        </collision>
+        <visual name="visual">
+          <geometry><box><size>1 0.3 0.45</size></box></geometry>
+          <material><ambient>0.45 0.75 0.78 1</ambient><diffuse>0.45 0.75 0.78 1</diffuse></material>
+        </visual>
+      </link>
+      <link name="storage_east">
+        <pose>4.5 5 0.0009 0 0 0</pose>
+        <visual name="visual">
+          <geometry><box><size>2 1 0.001</size></box></geometry>
+          <material><ambient>0.12 0.60 0.83 1</ambient><diffuse>0.12 0.60 0.83 1</diffuse></material>
+        </visual>
+      </link>
+      <link name="ground_retry_east_outer">
+        <pose>5.15 -5.15 0.0009 0 0 0</pose>
+        <visual name="visual">
+          <geometry><box><size>0.7 0.7 0.001</size></box></geometry>
+          <material><ambient>0.08 0.12 0.87 1</ambient><diffuse>0.08 0.12 0.87 1</diffuse></material>
+        </visual>
+      </link>
+      <link name="ground_retry_east_inner">
+        <pose>4.35 -5.15 0.0009 0 0 0</pose>
+        <visual name="visual">
+          <geometry><box><size>0.7 0.7 0.001</size></box></geometry>
+          <material><ambient>0.08 0.12 0.87 1</ambient><diffuse>0.08 0.12 0.87 1</diffuse></material>
+        </visual>
+      </link>
+      <link name="l1_retry_east">
+        <pose>1.835 2.6 0.6009 0 0 0</pose>
+        <visual name="visual">
+          <geometry><box><size>0.7 0.7 0.001</size></box></geometry>
+          <material><ambient>0.08 0.12 0.87 1</ambient><diffuse>0.08 0.12 0.87 1</diffuse></material>
+        </visual>
+      </link>
+      <link name="l1_spot_east_north">
+        <pose>2.7 2.7 0.6009 0 0 0</pose>
+        <visual name="visual">
+          <geometry><box><size>0.5 0.5 0.001</size></box></geometry>
+          <material><ambient>0.11 0.35 0.15 1</ambient><diffuse>0.11 0.35 0.15 1</diffuse></material>
+        </visual>
+      </link>
+      <link name="l2_spot_east_north">
+        <pose>1.25 1.25 0.9009 0 0 0</pose>
+        <visual name="visual">
+          <geometry><box><size>0.5 0.5 0.001</size></box></geometry>
+          <material><ambient>0.11 0.35 0.15 1</ambient><diffuse>0.11 0.35 0.15 1</diffuse></material>
+        </visual>
+      </link>
+      <link name="l1_spot_east_south">
+        <pose>2.7 -2.7 0.6009 0 0 0</pose>
+        <visual name="visual">
+          <geometry><box><size>0.5 0.5 0.001</size></box></geometry>
+          <material><ambient>0.11 0.35 0.15 1</ambient><diffuse>0.11 0.35 0.15 1</diffuse></material>
+        </visual>
+      </link>
+      <link name="l2_spot_east_south">
+        <pose>1.25 -1.25 0.9009 0 0 0</pose>
+        <visual name="visual">
+          <geometry><box><size>0.5 0.5 0.001</size></box></geometry>
+          <material><ambient>0.11 0.35 0.15 1</ambient><diffuse>0.11 0.35 0.15 1</diffuse></material>
+        </visual>
+      </link>
+      <link name="ground_wall_west">
+        <pose>-5.525 0 0.04 0 0 0</pose>
+        <collision name="collision">
+          <geometry><box><size>0.05 11 0.08</size></box></geometry>
+        </collision>
+        <visual name="visual">
+          <geometry><box><size>0.05 11 0.08</size></box></geometry>
+          <material><ambient>0.27 0.15 0.06 1</ambient><diffuse>0.27 0.15 0.06 1</diffuse></material>
+        </visual>
+      </link>
+      <link name="l1_west">
+        <pose>-1.5 0 0.3 0 0 0</pose>
+        <collision name="collision">
+          <geometry><box><size>3 6 0.6</size></box></geometry>
+        </collision>
+        <visual name="visual">
+          <geometry><box><size>3 6 0.6</size></box></geometry>
+          <material><ambient>0.86 0.61 0.54 1</ambient><diffuse>0.86 0.61 0.54 1</diffuse></material>
+        </visual>
+      </link>
+      <link name="l1_wall_west_north">
+        <pose>-2.975 1.1 0.625 0 0 0</pose>
+        <collision name="collision">
+          <geometry><box><size>0.05 3.8 0.05</size></box></geometry>
+        </collision>
+        <visual name="visual">
+          <geometry><box><size>0.05 3.8 0.05</size></box></geometry>
+          <material><ambient>0.27 0.15 0.06 1</ambient><diffuse>0.27 0.15 0.06 1</diffuse></material>
+        </visual>
+      </link>
+      <link name="l1_wall_west_south">
+        <pose>-2.975 -2.4 0.625 0 0 0</pose>
+        <collision name="collision">
+          <geometry><box><size>0.05 1.2 0.05</size></box></geometry>
+        </collision>
+        <visual name="visual">
+          <geometry><box><size>0.05 1.2 0.05</size></box></geometry>
+          <material><ambient>0.27 0.15 0.06 1</ambient><diffuse>0.27 0.15 0.06 1</diffuse></material>
+        </visual>
+      </link>
+      <link name="transfer_west">
+        <pose>-3.5 -1.3 0.3 0 0 0</pose>
+        <collision name="collision">
+          <geometry><box><size>1 1 0.6</size></box></geometry>
+        </collision>
+        <visual name="visual">
+          <geometry><box><size>1 1 0.6</size></box></geometry>
+          <material><ambient>0.98 0.69 0.24 1</ambient><diffuse>0.98 0.69 0.24 1</diffuse></material>
+        </visual>
+      </link>
+      <link name="ramp_west">
+        <pose>-3.5 0.9466207 0.2802876 -0.1697783 0 0</pose>
+        <collision name="collision">
+          <geometry><box><size>1 3.5510562 0.04</size></box></geometry>
+        </collision>
+        <visual name="visual">
+          <geometry><box><size>1 3.5510562 0.04</size></box></geometry>
+          <material><ambient>0.86 0.61 0.54 1</ambient><diffuse>0.86 0.61 0.54 1</diffuse></material>
+        </visual>
+      </link>
+      <link name="stairs_west_1">
+        <pose>-3.5 -2.55 0.075 0 0 0</pose>
+        <collision name="collision">
+          <geometry><box><size>1 0.3 0.15</size></box></geometry>
+        </collision>
+        <visual name="visual">
+          <geometry><box><size>1 0.3 0.15</size></box></geometry>
+          <material><ambient>0.86 0.61 0.54 1</ambient><diffuse>0.86 0.61 0.54 1</diffuse></material>
+        </visual>
+      </link>
+      <link name="stairs_west_2">
+        <pose>-3.5 -2.25 0.15 0 0 0</pose>
+        <collision name="collision">
+          <geometry><box><size>1 0.3 0.3</size></box></geometry>
+        </collision>
+        <visual name="visual">
+          <geometry><box><size>1 0.3 0.3</size></box></geometry>
+          <material><ambient>0.86 0.61 0.54 1</ambient><diffuse>0.86 0.61 0.54 1</diffuse></material>
+        </visual>
+      </link>
+      <link name="stairs_west_3">
+        <pose>-3.5 -1.95 0.225 0 0 0</pose>
+        <collision name="collision">
+          <geometry><box><size>1 0.3 0.45</size></box></geometry>
+        </collision>
+        <visual name="visual">
+          <geometry><box><size>1 0.3 0.45</size></box></geometry>
+          <material><ambient>0.86 0.61 0.54 1</ambient><diffuse>0.86 0.61 0.54 1</diffuse></material>
+        </visual>
+      </link>
+      <link name="storage_west">
+        <pose>-4.5 5 0.0009 0 0 0</pose>
+        <visual name="visual">
+          <geometry><box><size>2 1 0.001</size></box></geometry>
+          <material><ambient>0.98 0.69 0.24 1</ambient><diffuse>0.98 0.69 0.24 1</diffuse></material>
+        </visual>
+      </link>
+      <link name="ground_retry_west_outer">
+        <pose>-5.15 -5.15 0.0009 0 0 0</pose>
+        <visual name="visual">
+          <geometry><box><size>0.7 0.7 0.001</size></box></geometry>
+          <material><ambient>0.85 0.05 0.07 1</ambient><diffuse>0.85 0.05 0.07 1</diffuse></material>
+        </visual>
+      </link>
+      <link name="ground_retry_west_inner">
+        <pose>-4.35 -5.15 0.0009 0 0 0</pose>
+        <visual name="visual">
+          <geometry><box><size>0.7 0.7 0.001</size></box></geometry>
+          <material><ambient>0.85 0.05 0.07 1</ambient><diffuse>0.85 0.05 0.07 1</diffuse></material>
+        </visual>
+      </link>
+      <link name="l1_retry_west">
+        <pose>-1.835 2.6 0.6009 0 0 0</pose>
+        <visual name="visual">
+          <geometry><box><size>0.7 0.7 0.001</size></box></geometry>
+          <material><ambient>0.85 0.05 0.07 1</ambient><diffuse>0.85 0.05 0.07 1</diffuse></material>
+        </visual>
+      </link>
+      <link name="l1_spot_west_north">
+        <pose>-2.7 2.7 0.6009 0 0 0</pose>
+        <visual name="visual">
+          <geometry><box><size>0.5 0.5 0.001</size></box></geometry>
+          <material><ambient>0.11 0.35 0.15 1</ambient><diffuse>0.11 0.35 0.15 1</diffuse></material>
+        </visual>
+      </link>
+      <link name="l2_spot_west_north">
+        <pose>-1.25 1.25 0.9009 0 0 0</pose>
+        <visual name="visual">
+          <geometry><box><size>0.5 0.5 0.001</size></box></geometry>
+          <material><ambient>0.11 0.35 0.15 1</ambient><diffuse>0.11 0.35 0.15 1</diffuse></material>
+        </visual>
+      </link>
+      <link name="l1_spot_west_south">
+        <pose>-2.7 -2.7 0.6009 0 0 0</pose>
+        <visual name="visual">
+          <geometry><box><size>0.5 0.5 0.001</size></box></geometry>
+          <material><ambient>0.11 0.35 0.15 1</ambient><diffuse>0.11 0.35 0.15 1</diffuse></material>
+        </visual>
+      </link>
+      <link name="l2_spot_west_south">
+        <pose>-1.25 -1.25 0.9009 0 0 0</pose>
+        <visual name="visual">
+          <geometry><box><size>0.5 0.5 0.001</size></box></geometry>
+          <material><ambient>0.11 0.35 0.15 1</ambient><diffuse>0.11 0.35 0.15 1</diffuse></material>
+        </visual>
+      </link>
+      <link name="l2_platform">
+        <pose>0 0 0.75 0 0 0</pose>
+        <collision name="collision">
+          <geometry><box><size>3 3 0.3</size></box></geometry>
+        </collision>
+        <visual name="visual">
+          <geometry><box><size>3 3 0.3</size></box></geometry>
+          <material><ambient>0.65 0.66 0.62 1</ambient><diffuse>0.65 0.66 0.62 1</diffuse></material>
+        </visual>
+      </link>
+      <link name="l2_central_pedestal">
+        <pose>0 0 1.3 0 0 0</pose>
+        <collision name="scan_hull_0">
+          <pose>0 0 0 0 0 0.0000000</pose>
+          <geometry><box><size>0.2608 0.0699 0.8</size></box></geometry>
+        </collision>
+        <collision name="scan_hull_1">
+          <pose>0 0 0 0 0 0.5235988</pose>
+          <geometry><box><size>0.2608 0.0699 0.8</size></box></geometry>
+        </collision>
+        <collision name="scan_hull_2">
+          <pose>0 0 0 0 0 1.0471976</pose>
+          <geometry><box><size>0.2608 0.0699 0.8</size></box></geometry>
+        </collision>
+        <collision name="scan_hull_3">
+          <pose>0 0 0 0 0 1.5707963</pose>
+          <geometry><box><size>0.2608 0.0699 0.8</size></box></geometry>
+        </collision>
+        <collision name="scan_hull_4">
+          <pose>0 0 0 0 0 2.0943951</pose>
+          <geometry><box><size>0.2608 0.0699 0.8</size></box></geometry>
+        </collision>
+        <collision name="scan_hull_5">
+          <pose>0 0 0 0 0 2.6179939</pose>
+          <geometry><box><size>0.2608 0.0699 0.8</size></box></geometry>
+        </collision>
+        <visual name="visual">
+          <geometry><cylinder><radius>0.135</radius><length>0.8</length></cylinder></geometry>
+          <material><ambient>0.27 0.15 0.06 1</ambient><diffuse>0.27 0.15 0.06 1</diffuse></material>
+        </visual>
+      </link>
+      <link name="ground_north_pedestal">
+        <pose>0 4.25 0.25 0 0 0</pose>
+        <collision name="scan_hull_0">
+          <pose>0 0 0 0 0 0.0000000</pose>
+          <geometry><box><size>0.2608 0.0699 0.5</size></box></geometry>
+        </collision>
+        <collision name="scan_hull_1">
+          <pose>0 0 0 0 0 0.5235988</pose>
+          <geometry><box><size>0.2608 0.0699 0.5</size></box></geometry>
+        </collision>
+        <collision name="scan_hull_2">
+          <pose>0 0 0 0 0 1.0471976</pose>
+          <geometry><box><size>0.2608 0.0699 0.5</size></box></geometry>
+        </collision>
+        <collision name="scan_hull_3">
+          <pose>0 0 0 0 0 1.5707963</pose>
+          <geometry><box><size>0.2608 0.0699 0.5</size></box></geometry>
+        </collision>
+        <collision name="scan_hull_4">
+          <pose>0 0 0 0 0 2.0943951</pose>
+          <geometry><box><size>0.2608 0.0699 0.5</size></box></geometry>
+        </collision>
+        <collision name="scan_hull_5">
+          <pose>0 0 0 0 0 2.6179939</pose>
+          <geometry><box><size>0.2608 0.0699 0.5</size></box></geometry>
+        </collision>
+        <visual name="visual">
+          <geometry><cylinder><radius>0.135</radius><length>0.5</length></cylinder></geometry>
+          <material><ambient>0.27 0.15 0.06 1</ambient><diffuse>0.27 0.15 0.06 1</diffuse></material>
+        </visual>
+      </link>
+      <link name="ground_divider_south_outer">
+        <pose>0 -5.175 0.025 0 0 0</pose>
+        <collision name="collision">
+          <geometry><box><size>0.03 0.65 0.05</size></box></geometry>
+        </collision>
+        <visual name="visual">
+          <geometry><box><size>0.03 0.65 0.05</size></box></geometry>
+          <material><ambient>0.27 0.15 0.06 1</ambient><diffuse>0.27 0.15 0.06 1</diffuse></material>
+        </visual>
+      </link>
+      <link name="ground_divider_south_inner">
+        <pose>0 -3.325 0.025 0 0 0</pose>
+        <collision name="collision">
+          <geometry><box><size>0.03 0.65 0.05</size></box></geometry>
+        </collision>
+        <visual name="visual">
+          <geometry><box><size>0.03 0.65 0.05</size></box></geometry>
+          <material><ambient>0.27 0.15 0.06 1</ambient><diffuse>0.27 0.15 0.06 1</diffuse></material>
+        </visual>
+      </link>
+      <link name="ground_divider_north_inner">
+        <pose>0 3.375 0.025 0 0 0</pose>
+        <collision name="collision">
+          <geometry><box><size>0.03 0.75 0.05</size></box></geometry>
+        </collision>
+        <visual name="visual">
+          <geometry><box><size>0.03 0.75 0.05</size></box></geometry>
+          <material><ambient>0.27 0.15 0.06 1</ambient><diffuse>0.27 0.15 0.06 1</diffuse></material>
+        </visual>
+      </link>
+      <link name="ground_divider_north_outer">
+        <pose>0 5.125 0.025 0 0 0</pose>
+        <collision name="collision">
+          <geometry><box><size>0.03 0.75 0.05</size></box></geometry>
+        </collision>
+        <visual name="visual">
+          <geometry><box><size>0.03 0.75 0.05</size></box></geometry>
+          <material><ambient>0.27 0.15 0.06 1</ambient><diffuse>0.27 0.15 0.06 1</diffuse></material>
+        </visual>
+      </link>
+      <link name="l1_divider_north">
+        <pose>0 1.875 0.625 0 0 0</pose>
+        <collision name="collision">
+          <geometry><box><size>0.03 0.75 0.05</size></box></geometry>
+        </collision>
+        <visual name="visual">
+          <geometry><box><size>0.03 0.75 0.05</size></box></geometry>
+          <material><ambient>0.27 0.15 0.06 1</ambient><diffuse>0.27 0.15 0.06 1</diffuse></material>
+        </visual>
+      </link>
+      <link name="l1_shared_north">
+        <pose>0 2.625 0.6009 0 0 0</pose>
+        <visual name="visual">
+          <geometry><box><size>1 0.75 0.001</size></box></geometry>
+          <material><ambient>0.92 0.88 0.66 1</ambient><diffuse>0.92 0.88 0.66 1</diffuse></material>
+        </visual>
+      </link>
+      <link name="l1_spot_shared_north">
+        <pose>0 2.7 0.6019 0 0 0</pose>
+        <visual name="visual">
+          <geometry><box><size>0.5 0.5 0.001</size></box></geometry>
+          <material><ambient>0.11 0.35 0.15 1</ambient><diffuse>0.11 0.35 0.15 1</diffuse></material>
+        </visual>
+      </link>
+      <link name="l1_divider_south">
+        <pose>0 -1.875 0.625 0 0 0</pose>
+        <collision name="collision">
+          <geometry><box><size>0.03 0.75 0.05</size></box></geometry>
+        </collision>
+        <visual name="visual">
+          <geometry><box><size>0.03 0.75 0.05</size></box></geometry>
+          <material><ambient>0.27 0.15 0.06 1</ambient><diffuse>0.27 0.15 0.06 1</diffuse></material>
+        </visual>
+      </link>
+      <link name="l1_shared_south">
+        <pose>0 -2.625 0.6009 0 0 0</pose>
+        <visual name="visual">
+          <geometry><box><size>1 0.75 0.001</size></box></geometry>
+          <material><ambient>0.92 0.88 0.66 1</ambient><diffuse>0.92 0.88 0.66 1</diffuse></material>
+        </visual>
+      </link>
+      <link name="l1_spot_shared_south">
+        <pose>0 -2.7 0.6019 0 0 0</pose>
+        <visual name="visual">
+          <geometry><box><size>0.5 0.5 0.001</size></box></geometry>
+          <material><ambient>0.11 0.35 0.15 1</ambient><diffuse>0.11 0.35 0.15 1</diffuse></material>
+        </visual>
+      </link>
+      <link name="ground_shared_north">
+        <pose>0 4.25 0.0009 0 0 0</pose>
+        <visual name="visual">
+          <geometry><box><size>1 1 0.001</size></box></geometry>
+          <material><ambient>0.65 0.66 0.62 1</ambient><diffuse>0.65 0.66 0.62 1</diffuse></material>
+        </visual>
+      </link>
+      <link name="ground_shared_south">
+        <pose>0 -4.25 0.0009 0 0 0</pose>
+        <visual name="visual">
+          <geometry><box><size>1.2 1.2 0.001</size></box></geometry>
+          <material><ambient>0.65 0.66 0.62 1</ambient><diffuse>0.65 0.66 0.62 1</diffuse></material>
+        </visual>
+      </link>
+      <link name="ground_grid_0_0">
+        <pose>-0.4 -4.65 0.0019 0 0 0</pose>
+        <visual name="visual">
+          <geometry><box><size>0.2 0.2 0.001</size></box></geometry>
+          <material><ambient>0.92 0.88 0.66 1</ambient><diffuse>0.92 0.88 0.66 1</diffuse></material>
+        </visual>
+      </link>
+      <link name="ground_grid_0_2">
+        <pose>0 -4.65 0.0019 0 0 0</pose>
+        <visual name="visual">
+          <geometry><box><size>0.2 0.2 0.001</size></box></geometry>
+          <material><ambient>0.92 0.88 0.66 1</ambient><diffuse>0.92 0.88 0.66 1</diffuse></material>
+        </visual>
+      </link>
+      <link name="ground_grid_0_4">
+        <pose>0.4 -4.65 0.0019 0 0 0</pose>
+        <visual name="visual">
+          <geometry><box><size>0.2 0.2 0.001</size></box></geometry>
+          <material><ambient>0.92 0.88 0.66 1</ambient><diffuse>0.92 0.88 0.66 1</diffuse></material>
+        </visual>
+      </link>
+      <link name="ground_grid_1_1">
+        <pose>-0.2 -4.45 0.0019 0 0 0</pose>
+        <visual name="visual">
+          <geometry><box><size>0.2 0.2 0.001</size></box></geometry>
+          <material><ambient>0.92 0.88 0.66 1</ambient><diffuse>0.92 0.88 0.66 1</diffuse></material>
+        </visual>
+      </link>
+      <link name="ground_grid_1_3">
+        <pose>0.2 -4.45 0.0019 0 0 0</pose>
+        <visual name="visual">
+          <geometry><box><size>0.2 0.2 0.001</size></box></geometry>
+          <material><ambient>0.92 0.88 0.66 1</ambient><diffuse>0.92 0.88 0.66 1</diffuse></material>
+        </visual>
+      </link>
+      <link name="ground_grid_2_0">
+        <pose>-0.4 -4.25 0.0019 0 0 0</pose>
+        <visual name="visual">
+          <geometry><box><size>0.2 0.2 0.001</size></box></geometry>
+          <material><ambient>0.92 0.88 0.66 1</ambient><diffuse>0.92 0.88 0.66 1</diffuse></material>
+        </visual>
+      </link>
+      <link name="ground_grid_2_2">
+        <pose>0 -4.25 0.0019 0 0 0</pose>
+        <visual name="visual">
+          <geometry><box><size>0.2 0.2 0.001</size></box></geometry>
+          <material><ambient>0.92 0.88 0.66 1</ambient><diffuse>0.92 0.88 0.66 1</diffuse></material>
+        </visual>
+      </link>
+      <link name="ground_grid_2_4">
+        <pose>0.4 -4.25 0.0019 0 0 0</pose>
+        <visual name="visual">
+          <geometry><box><size>0.2 0.2 0.001</size></box></geometry>
+          <material><ambient>0.92 0.88 0.66 1</ambient><diffuse>0.92 0.88 0.66 1</diffuse></material>
+        </visual>
+      </link>
+      <link name="ground_grid_3_1">
+        <pose>-0.2 -4.05 0.0019 0 0 0</pose>
+        <visual name="visual">
+          <geometry><box><size>0.2 0.2 0.001</size></box></geometry>
+          <material><ambient>0.92 0.88 0.66 1</ambient><diffuse>0.92 0.88 0.66 1</diffuse></material>
+        </visual>
+      </link>
+      <link name="ground_grid_3_3">
+        <pose>0.2 -4.05 0.0019 0 0 0</pose>
+        <visual name="visual">
+          <geometry><box><size>0.2 0.2 0.001</size></box></geometry>
+          <material><ambient>0.92 0.88 0.66 1</ambient><diffuse>0.92 0.88 0.66 1</diffuse></material>
+        </visual>
+      </link>
+      <link name="ground_grid_4_0">
+        <pose>-0.4 -3.85 0.0019 0 0 0</pose>
+        <visual name="visual">
+          <geometry><box><size>0.2 0.2 0.001</size></box></geometry>
+          <material><ambient>0.92 0.88 0.66 1</ambient><diffuse>0.92 0.88 0.66 1</diffuse></material>
+        </visual>
+      </link>
+      <link name="ground_grid_4_2">
+        <pose>0 -3.85 0.0019 0 0 0</pose>
+        <visual name="visual">
+          <geometry><box><size>0.2 0.2 0.001</size></box></geometry>
+          <material><ambient>0.92 0.88 0.66 1</ambient><diffuse>0.92 0.88 0.66 1</diffuse></material>
+        </visual>
+      </link>
+      <link name="ground_grid_4_4">
+        <pose>0.4 -3.85 0.0019 0 0 0</pose>
+        <visual name="visual">
+          <geometry><box><size>0.2 0.2 0.001</size></box></geometry>
+          <material><ambient>0.92 0.88 0.66 1</ambient><diffuse>0.92 0.88 0.66 1</diffuse></material>
+        </visual>
+      </link>
+    </model>
+  </world>
+</sdf>

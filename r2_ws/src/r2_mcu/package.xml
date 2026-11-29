@@ -1,0 +1,14 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>r2_mcu</name>
+  <version>0.1.0</version>
+  <description>R2 MCU interfaces with an explicit mock transport for initial integration.</description>
+  <maintainer email="rc@example.invalid">RC vision team</maintainer>
+  <license>Apache-2.0</license>
+  <buildtool_depend>ament_python</buildtool_depend>
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>rcl_interfaces</exec_depend>
+  <exec_depend>geometry_msgs</exec_depend>
+  <exec_depend>r2_msgs</exec_depend>
+  <export><build_type>ament_python</build_type></export>
+</package>

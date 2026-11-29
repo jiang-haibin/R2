@@ -1,0 +1,53 @@
+# ROS 2 / colcon 构建产物
+**/build/
+**/install/
+**/log/
+
+# Python 缓存与虚拟环境
+**/__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.coverage
+.venvs/
+.venv/
+venv/
+*.pyz
+
+# 模型权重、点云地图与原始录包（存放在仓外 robot_data）
+*.pt
+*.pth
+*.onnx
+*.ncnn.bin
+*.pcd
+*.bag
+*.db3
+*.mcap
+*.olx
+manifold_ws/src/odin_ros_driver/map/*
+!manifold_ws/src/odin_ros_driver/map/.gitkeep
+manifold_ws/src/odin_ros_driver/recorddata/*
+!manifold_ws/src/odin_ros_driver/recorddata/.gitkeep
+lio_ws/src/*/Log/*.txt
+lio_ws/src/*/PCD/*
+
+# 大体积外部 SDK / 仿真扫描插件（按各自 src/README.md 固定版本拉取）
+depth_ws/src/OrbbecSDK_ROS2/
+r2_sim_ws/src/livox_mid360_gz_sim/
+
+# 现场资产目录（仅保留目录骨架与说明）
+robot_data/*/*
+!robot_data/*/.gitkeep
+
+# 编辑器、系统与私钥凭据防御
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store
+Thumbs.db
+*.pem
+*.key
+.ssh_known_hosts
+.env

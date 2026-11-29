@@ -1,0 +1,19 @@
+# Gazebo Fortress / ROS 2 Humble 教学场景专用。
+# 全部单向输入 ROS；不桥接真实机器人的速度命令。
+- ros_topic_name: /clock
+  gz_topic_name: /world/r2_sensor_sandbox/clock
+  ros_type_name: rosgraph_msgs/msg/Clock
+  gz_type_name: ignition.msgs.Clock
+  direction: GZ_TO_ROS
+
+- ros_topic_name: /sim/points
+  gz_topic_name: /sim/lidar/points
+  ros_type_name: sensor_msgs/msg/PointCloud2
+  gz_type_name: ignition.msgs.PointCloudPacked
+  direction: GZ_TO_ROS
+
+- ros_topic_name: /sim/imu
+  gz_topic_name: /sim/imu
+  ros_type_name: sensor_msgs/msg/Imu
+  gz_type_name: ignition.msgs.IMU
+  direction: GZ_TO_ROS

@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 教学场景：尺寸、扫描参数均非比赛或 MID-360 规格。面向 Gazebo Fortress。 -->
+<sdf version="1.8">
+  <world name="r2_sensor_sandbox">
+    <gravity>0 0 -9.81</gravity>
+    <physics name="teaching_physics" type="ignored">
+      <max_step_size>0.001</max_step_size>
+      <real_time_factor>1.0</real_time_factor>
+    </physics>
+    <plugin filename="libignition-gazebo-physics-system.so"
+            name="ignition::gazebo::systems::Physics"/>
+    <plugin filename="libignition-gazebo-user-commands-system.so"
+            name="ignition::gazebo::systems::UserCommands"/>
+    <plugin filename="libignition-gazebo-scene-broadcaster-system.so"
+            name="ignition::gazebo::systems::SceneBroadcaster"/>
+    <plugin filename="libignition-gazebo-sensors-system.so"
+            name="ignition::gazebo::systems::Sensors">
+      <render_engine>ogre2</render_engine>
+    </plugin>
+    <plugin filename="libignition-gazebo-imu-system.so"
+            name="ignition::gazebo::systems::Imu"/>
+    <light name="teaching_sun" type="directional">
+      <pose>0 0 8 0 0 0</pose>
+      <diffuse>0.9 0.9 0.9 1</diffuse>
+      <specular>0.1 0.1 0.1 1</specular>
+      <direction>-0.3 -0.2 -1</direction>
+      <cast_shadows>true</cast_shadows>
+    </light>
+    <!-- 地面顶面为 z=0，外观和碰撞几何保持一致。 -->
+    <model name="teaching_floor">
+      <static>true</static>
+      <pose>0 0 -0.05 0 0 0</pose>
+      <link name="floor_link">
+        <collision name="floor_collision">
+          <geometry><box><size>12 10 0.1</size></box></geometry>
+        </collision>
+        <visual name="floor_visual">
+          <geometry><box><size>12 10 0.1</size></box></geometry>
+          <material><ambient>0.55 0.55 0.55 1</ambient>
+            <diffuse>0.55 0.55 0.55 1</diffuse></material>
+        </visual>
+      </link>
+    </model>
+    <model name="teaching_box">
+      <static>true</static>
+      <pose>3 0 0.5 0 0 0</pose>
+      <link name="box_link">
+        <collision name="box_collision">
+          <geometry><box><size>1 1 1</size></box></geometry>
+        </collision>
+        <visual name="box_visual">
+          <geometry><box><size>1 1 1</size></box></geometry>
+          <material><ambient>0.2 0.4 0.7 1</ambient>
+            <diffuse>0.2 0.4 0.7 1</diffuse></material>
+        </visual>
+      </link>
+    </model>
+    <model name="teaching_wall">
+      <static>true</static>
+      <pose>4.5 0 1.5 0 0 0</pose>
+      <link name="wall_link">
+        <collision name="wall_collision">
+          <geometry><box><size>0.1 8 3</size></box></geometry>
+        </collision>
+        <visual name="wall_visual">
+          <geometry><box><size>0.1 8 3</size></box></geometry>
+          <material><ambient>0.7 0.6 0.4 1</ambient>
+            <diffuse>0.7 0.6 0.4 1</diffuse></material>
+        </visual>
+      </link>
+    </model>
+    <!-- 可受重力和碰撞影响的传感器台，无轮子或底盘控制器。 -->
+    <model name="sensor_rig">
+      <pose>0 0 0.1 0 0 0</pose>
+      <link name="rig_link">
+        <inertial>
+          <mass>1</mass>
+          <!-- 1 kg、0.4×0.3×0.2 m 均匀长方体，单位 kg·m²。 -->
+          <inertia>
+            <ixx>0.0108333333</ixx><iyy>0.0166666667</iyy>
+            <izz>0.0208333333</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <collision name="rig_collision">
+          <geometry><box><size>0.4 0.3 0.2</size></box></geometry>
+        </collision>
+        <visual name="rig_visual">
+          <geometry><box><size>0.4 0.3 0.2</size></box></geometry>
+          <material><ambient>0.25 0.6 0.35 1</ambient>
+            <diffuse>0.25 0.6 0.35 1</diffuse></material>
+        </visual>
+        <!-- 同位置、同方向的教学雷达和 IMU，不是 MID-360 内部外参。 -->
+        <sensor name="teaching_lidar" type="gpu_lidar">
+          <pose>0 0 0.3 0 0 0</pose>
+          <topic>/sim/lidar</topic>
+          <always_on>true</always_on>
+          <update_rate>10</update_rate>
+          <visualize>false</visualize>
+          <lidar>
+            <scan>
+              <horizontal>
+                <samples>360</samples><resolution>1</resolution>
+                <min_angle>-3.14159265359</min_angle>
+                <max_angle>3.14159265359</max_angle>
+              </horizontal>
+              <vertical>
+                <samples>16</samples><resolution>1</resolution>
+                <min_angle>-0.2</min_angle><max_angle>0.9</max_angle>
+              </vertical>
+            </scan>
+            <range><min>0.1</min><max>15</max><resolution>0.01</resolution></range>
+          </lidar>
+        </sensor>
+        <sensor name="teaching_imu" type="imu">
+          <pose>0 0 0.3 0 0 0</pose>
+          <topic>/sim/imu</topic>
+          <always_on>true</always_on>
+          <update_rate>200</update_rate>
+          <imu/>
+        </sensor>
+      </link>
+    </model>
+  </world>
+</sdf>

@@ -1,0 +1,46 @@
+# 机构动作接口，默认 Action 名为 /mcu_action。
+# 本期仅模拟动作生命周期，不驱动真实机构；常量不是下位机线协议编号。
+# 无效目标、负数/非有限超时或忙状态会在受理阶段拒绝，不进入执行结果流程。
+
+# 第一段为 Goal：客户端请求执行的动作。
+uint8 GRAB=1     # 抓取
+uint8 RELEASE=2  # 释放
+uint8 LIFT=3     # 抬升
+uint8 FLIP=4     # 翻转
+
+# 动作类型，必须为上方四个常量之一；尚未定义行程、角度等实机动作参数。
+uint8 command
+
+# 本次执行超时，单位秒；0 使用节点 action_timeout_sec 默认值，正数覆盖默认。
+# 从动作开始按单调时间计时，不受 ROS /clock 暂停影响，不是串口 ACK 等待时间。
+# 负数、NaN 和无穷值均拒绝。
+float32 timeout_sec
+---
+# 第二段为 Result：已受理动作执行结束后返回的结果。
+uint8 OK=0        # 成功完成，对应 ROS Action 的 SUCCEEDED 终态
+uint8 CANCELED=1  # 已取消，对应 CANCELED 终态
+uint8 TIMEOUT=2   # 执行超时，对应 ABORTED 终态
+uint8 FAULT=3     # 通道关闭、模拟急停或执行异常等故障，对应 ABORTED 终态
+
+# 仅成功完成时为 true；当前只证明模拟完成，不证明实物抓取或释放成功。
+bool success
+
+# 结果原因，取本段 OK/CANCELED/TIMEOUT/FAULT 常量。
+uint8 code
+
+# 服务端开始动作时分配的编号，与 Feedback 和 McuState.action_id 对应。
+# 本期是进程内序号；若执行异常发生在编号分配前，可为 0。
+uint32 action_id
+
+# 供人阅读的结果说明；程序判断使用 success、code 和 ROS Action 终态。
+string message
+---
+# 第三段为 Feedback：动作执行期间周期反馈，不代表动作已经完成。
+# 当前动作编号，与最终 Result.action_id 一致。
+uint32 action_id
+
+# 自动作开始已执行的时间，单位秒，按单调时间计算；不是进度百分比。
+float32 elapsed_sec
+
+# 执行状态说明；当前模拟过程发布 mock_running，不作为实机阶段码解析。
+string state

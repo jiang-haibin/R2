@@ -1,0 +1,6 @@
+# 上位机3 CPU 基础环境；PyTorch 从官方 CPU wheel 源单独安装。
+torch==2.10.0+cpu
+torchvision==0.25.0+cpu
+ultralytics==8.4.47
+numpy==1.26.4
+opencv-python==4.11.0.86

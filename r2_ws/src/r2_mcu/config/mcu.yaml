@@ -1,0 +1,12 @@
+/**:
+  ros__parameters:
+    # mock 不打开串口；真实协议尚未确认，不接受 serial 模式。
+    transport: mock
+    # 节点启动固定为 STOP；通过 set_mode 服务选择 NAV/ALIGN/MANUAL 后才接受对应速度。
+    state_rate_hz: 10.0
+    cmd_timeout_sec: 0.25
+    action_timeout_sec: 3.0
+    mock_action_duration_sec: 0.2
+    # 仅为模拟联调限幅，不能视为已经验收的整车速度上限。
+    max_linear_speed: 0.3
+    max_angular_speed: 0.5

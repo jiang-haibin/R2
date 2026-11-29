@@ -1,0 +1,22 @@
+# 选择通信节点允许接受的速度来源，默认服务名为 /set_mode。
+# 第一段为 Request。每次成功请求都会清零旧速度，重复选择当前模式也会清零，
+# 随后等待所选来源的新命令；此服务不会启动或取消导航/对位控制器。
+uint8 STOP=0    # 禁止所有运动速度输入；不取消机构 Action，也不等同于急停
+uint8 NAV=1     # 仅接受相对话题 cmd_vel_nav
+uint8 ALIGN=2   # 仅接受相对话题 cmd_vel_align
+uint8 MANUAL=3  # 仅接受相对话题 cmd_vel_manual
+
+# 请求模式，必须为上方常量之一。机构动作已受理或执行中时，仅允许 STOP。
+# 动作结束后保持 STOP，不自动恢复之前模式。
+uint8 mode
+---
+# 第二段为 Response。
+# true 表示模式请求已执行；不代表底盘已经运动或实体机构已经停止。
+# 模式非法、节点关闭、急停或机构动作中请求移动模式等情况会返回 false。
+bool success
+
+# 服务处理后的实际模式；请求失败时可能与请求 mode 不同，应以此值为准。
+uint8 mode
+
+# 供人阅读的成功或拒绝原因；业务判断使用 success 和返回的 mode。
+string message

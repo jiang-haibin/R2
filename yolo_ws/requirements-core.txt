@@ -1,0 +1,8 @@
+# 上位机3 GPU 推理核心依赖；CPU 版 PyTorch 仅供导出与包装层使用。
+torch==2.10.0+cpu
+torchvision==0.25.0+cpu
+ultralytics==8.4.47
+numpy==1.26.4
+opencv-python==4.11.0.86
+ncnn==1.0.20260526
+pnnx==20260526
