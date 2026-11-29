@@ -1,15 +1,11 @@
 #!/usr/bin/env bash
-# 在调用者终端中加载系统ROS和深度相机功能包；不激活推理虚拟环境。
+# 加载深度相机 ROS 2 环境（实机默认域 81：Humble + depth_ws）。
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
-  printf '请执行 source ~/depth_ws/scripts/activate_ros.sh。\n' >&2
+  echo '请使用 source ~/depth_ws/scripts/activate_ros.sh' >&2
   exit 2
 fi
-depth_workspace="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-if [[ ! -f "$depth_workspace/install/local_setup.bash" ]]; then
-  printf '工作空间尚未构建：%s\n' "$depth_workspace" >&2
-  return 2
-fi
-export PYTHONNOUSERSITE=1
-source /opt/ros/humble/setup.bash
-source "$depth_workspace/install/local_setup.bash"
-unset depth_workspace
+_r2_root="$(CDPATH= cd -- "$(/usr/bin/dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)" || return 2
+source "$_r2_root/scripts/ros_env.sh" --profile real --ws "$_r2_root/depth_ws"
+_r2_rc=$?
+unset _r2_root
+return "$_r2_rc"

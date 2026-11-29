@@ -1,13 +1,11 @@
 #!/usr/bin/env bash
-# 在系统 Python 环境加载 ROS 及本工作空间，推理虚拟环境由节点自行调用。
+# 加载 YOLO ROS 2 检测包环境（实机默认域 81；GPU 推理虚拟环境由节点内部子进程调用）。
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
   echo '请使用 source ~/yolo_ws/scripts/activate_ros.sh' >&2
   exit 1
 fi
-if [[ -n "${VIRTUAL_ENV:-}" ]] && declare -F deactivate >/dev/null; then
-  deactivate
-fi
-unset PYTHONHOME
-export PYTHONNOUSERSITE=1
-source /opt/ros/humble/setup.bash
-source "$HOME/yolo_ws/install/local_setup.bash"
+_r2_root="$(CDPATH= cd -- "$(/usr/bin/dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)" || return 1
+source "$_r2_root/scripts/ros_env.sh" --profile real --ws "$_r2_root/yolo_ws"
+_r2_rc=$?
+unset _r2_root
+return "$_r2_rc"

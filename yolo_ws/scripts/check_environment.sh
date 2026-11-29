@@ -17,7 +17,7 @@ print('GPU FP16:', backend)
 print('样例类别:', names)
 PY
 deactivate
-unset PYTHONPATH PYTHONHOME
+unset PYTHONPATH PYTHONHOME R2_ENV_PROFILE
 source /opt/ros/humble/setup.bash
 /usr/bin/python3 - <<'PY'
 import rclpy

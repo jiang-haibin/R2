@@ -10,6 +10,8 @@
 
 ```text
 R2/
+├── scripts/
+│   └── ros_env.sh              # 公共 ROS 2 环境加载器：统一通信域、幂等去重与跨模式混叠拦截
 ├── docs/                       # 核心架构、目标、任务状态机/行为树与仿真指南
 │   ├── architecture.md         # 上位机目录分层、接口契约与分期落地方案
 │   ├── goal.md                 # 视觉组五大工作板块定义
@@ -52,8 +54,11 @@ R2/
 
 ## 2. 环境与工程准则
 
-1. **`~/.bashrc` 零污染与单脚本入口**：
-   禁止在上位机 `~/.bashrc` 中自动 `source` 系统 ROS 或任何工作空间。每个工作空间的全部前置环境（`/opt/ros/humble/setup.bash`、所需 underlay 的 `local_setup.bash`、`PYTHONNOUSERSITE=1`、`ROS_DOMAIN_ID`、`ROS_LOCALHOST_ONLY`、`IGN_PARTITION` 等）均收敛在各自的 `scripts/activate_ros.sh` 中；新终端只需执行一条：
+1. **`~/.bashrc` 零污染、公共加载器去重与跨模式防串台**：
+   禁止在上位机 `~/.bashrc` 中自动 `source` 系统 ROS 或任何工作空间。各工作空间的 `scripts/activate_ros.sh` 统一委托给顶层 [`scripts/ros_env.sh`](scripts/ros_env.sh)：
+   - **通信域对齐与隔离**：实机全链路（`livox_ws` / `lio_ws` / `yolo_ws` / `depth_ws` / `imu_ws` / `manifold_ws` / `r2_ws`）统一默认 `ROS_DOMAIN_ID=81`、`ROS_LOCALHOST_ONLY=1`；仿真 `r2_sim_ws` 独占 `ROS_DOMAIN_ID=87` 与 `IGN_PARTITION=r2_sim_87`。
+   - **同模式幂等叠加**：新终端通常只需 `source` 目标空间的 `activate_ros.sh`；即使在同一实机终端依次 `source` 多个空间的 `activate_ros.sh`，`Humble` 与已加载的 `local_setup.bash` 也会自动跳过不重复执行。
+   - **跨模式互斥拦截**：同一终端内禁止混叠 `real`（实机域 81）、`sim`（仿真域 87）与 `ncnn`（GPU 虚拟环境），检测到跨模式调用时立即报错拒绝，防止通信域串台或清空 ROS `PYTHONPATH`。
    ```bash
    source ~/<workspace>/scripts/activate_ros.sh
    ```

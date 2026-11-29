@@ -29,7 +29,7 @@ source ~/depth_ws/scripts/activate_ros.sh
 bash ~/depth_ws/scripts/start_camera.sh enable_point_cloud:=true
 ```
 
-更换相机后，可用 `DEPTH_CAMERA_SERIAL=新序列号 bash ~/depth_ws/scripts/start_camera.sh` 指定新设备。脚本默认 ROS_DOMAIN_ID=0；与其他节点集成时，各终端的 ROS_DOMAIN_ID 应一致。验收使用隔离的 ROS_DOMAIN_ID=91、ROS_LOCALHOST_ONLY=1。
+更换相机后，可用 `DEPTH_CAMERA_SERIAL=新序列号 bash ~/depth_ws/scripts/start_camera.sh` 指定新设备。脚本已与实机链路对齐默认 `ROS_DOMAIN_ID=81`、`ROS_LOCALHOST_ONLY=1`（支持外部环境变量覆盖）。历史独立验收曾使用隔离的 `ROS_DOMAIN_ID=91`。
 
 ## 交接来源与构建
 
