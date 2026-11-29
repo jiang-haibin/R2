@@ -1,6 +1,7 @@
 """启动一个用于手动扫图的国赛场地、虚拟雷达和可选 FAST-LIO2。"""
 
 from datetime import datetime
+import os
 from pathlib import Path
 from xml.sax.saxutils import escape
 
@@ -13,7 +14,36 @@ from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
 
+def _resolve_sim_domain(context):
+    raw = LaunchConfiguration('domain_id').perform(context).strip()
+    if not raw.isdigit() or int(raw) > 232:
+        raise ValueError(f"无效的 domain_id='{raw}'：必须为 0..232 之间的整数")
+    resolved_domain = str(int(raw))
+    env_domain = os.environ.get('ROS_DOMAIN_ID', '').strip()
+    env_localhost = os.environ.get('ROS_LOCALHOST_ONLY', '').strip() or '1'
+    env_partition = os.environ.get('IGN_PARTITION', '').strip()
+
+    # 若未偏离当前终端域且环境已设 IGN_PARTITION，沿用当前分区；否则与目标域保持同步。
+    if env_partition and (not env_domain or resolved_domain == env_domain):
+        partition = env_partition
+    else:
+        partition = f'r2_sim_{resolved_domain}'
+
+    if env_domain and resolved_domain != env_domain:
+        print(
+            f"[注意] 仿真启动域 domain_id={resolved_domain} 与当前终端 ROS_DOMAIN_ID={env_domain} 不同；"
+            f"观察话题与控制终端请统一使用 ROS_DOMAIN_ID={resolved_domain} IGN_PARTITION={partition}。",
+            flush=True,
+        )
+    return [
+        SetEnvironmentVariable('ROS_DOMAIN_ID', resolved_domain),
+        SetEnvironmentVariable('ROS_LOCALHOST_ONLY', env_localhost),
+        SetEnvironmentVariable('IGN_PARTITION', partition),
+    ]
+
+
 def start_field(context):
+    env_actions = _resolve_sim_domain(context)
     workspace = Path(__file__).resolve().parents[1]
     pattern = Path(get_package_share_directory('livox_mid360_gz_sim')) / 'config/mid360-real-centr.csv'
     if not pattern.is_file():
@@ -64,20 +94,21 @@ def start_field(context):
             ],
             output='screen',
         ))
-    return processes
+    return env_actions + processes
 
 
 def generate_launch_description():
-    domain = LaunchConfiguration('domain_id')
+    # 默认继承当前终端的 ROS_DOMAIN_ID（未设置时回退 87），避免启动终端与观察终端落入不同域。
+    default_domain = os.environ.get('ROS_DOMAIN_ID', '').strip() or '87'
     return LaunchDescription([
-        DeclareLaunchArgument('domain_id', default_value='87'),
+        DeclareLaunchArgument(
+            'domain_id', default_value=default_domain,
+            description='仿真 ROS 域（默认继承当前终端 ROS_DOMAIN_ID，未设置时为 87）',
+        ),
         DeclareLaunchArgument('headless', default_value='false', choices=['true', 'false']),
         DeclareLaunchArgument('lio', default_value='true', choices=['true', 'false']),
         DeclareLaunchArgument('spawn_x', default_value='-2.2', description='雷达初始 X，单位 m'),
         DeclareLaunchArgument('spawn_y', default_value='0.5', description='雷达初始 Y，单位 m'),
         DeclareLaunchArgument('spawn_z', default_value='1.2', description='固定离地坐标 Z，单位 m'),
-        SetEnvironmentVariable('ROS_DOMAIN_ID', domain),
-        SetEnvironmentVariable('ROS_LOCALHOST_ONLY', '1'),
-        SetEnvironmentVariable('IGN_PARTITION', ['r2_sim_', domain]),
         OpaqueFunction(function=start_field),
     ])

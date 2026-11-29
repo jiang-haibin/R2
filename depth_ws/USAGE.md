@@ -128,7 +128,7 @@ ros2 topic echo /camera/depth/camera_info --once
 
 | 现象                              | 处理                                                                                 |
 | --------------------------------- | ------------------------------------------------------------------------------------ |
-| 提示找不到orbbec_camera包         | 新开终端或source ~/.bashrc；用ros2 pkg prefix orbbec_camera确认路径                  |
+| 提示找不到orbbec_camera包         | 执行 `source ~/depth_ws/scripts/activate_ros.sh`；用 `ros2 pkg prefix orbbec_camera` 确认路径 |
 | 读取脚本只有listening，没有数据   | 检查终端1驱动是否仍在运行；确认话题和ROS_DOMAIN_ID一致                               |
 | 点云没有数据                      | 确认驱动启动时加入enable_point_cloud:=true；默认入口关闭点云                         |
 | RViz提示坐标系不存在              | 先启动驱动，再核对Fixed Frame与点云的frame_id                                        |
@@ -136,7 +136,7 @@ ros2 topic echo /camera/depth/camera_info --once
 | Python提示缺少rclpy或其他环境冲突 | 使用本文系统Python命令；需要时source ~/depth_ws/scripts/activate_ros.sh加载系统ROS   |
 | 启动提示Failed to set 2035        | 本次两次验收仍持续出图；该属性是红外长曝光，设置失败应保留日志，不能据此认定它已生效 |
 
-脚本默认使用ROS_DOMAIN_ID=0，且会继承显式导出的ROS_DOMAIN_ID；读取、RViz和其他ROS节点应使用相同配置。本次部署验收用过独立的91域，日常操作不必改为91。
+脚本默认使用实机统一的 `ROS_DOMAIN_ID=81`（`ROS_LOCALHOST_ONLY=1`），且会继承显式导出的 `ROS_DOMAIN_ID`；读取、RViz 和其他 ROS 节点应使用相同域号。历史独立验收曾用过 91 域，日常操作不必改为 91。
 
 ## 7. 使用边界
 

@@ -150,7 +150,7 @@ common:
 
 ## 用数据流排查
 
-先按上手步骤加载环境。在其他终端看不到数据时，检查 `ROS_DOMAIN_ID` 是否为 87，再运行下面的检查命令。
+先按上手步骤加载环境。`field.launch.py` 默认继承启动终端的 `ROS_DOMAIN_ID`（未预设时为 `87`）；在其他终端看不到数据时，先用 `echo $ROS_DOMAIN_ID` 确认观察终端与启动仿真时使用的 `domain_id` 完全一致，再运行下面的检查命令。
 
 ```bash
 ros2 topic list -t --no-daemon

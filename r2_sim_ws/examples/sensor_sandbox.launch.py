@@ -1,5 +1,6 @@
 """在独立通信域中启动 Gazebo Fortress 教学场景和 ROS 2 桥接。"""
 
+import os
 from pathlib import Path
 
 from launch import LaunchDescription
@@ -11,6 +12,26 @@ from launch_ros.actions import Node
 
 
 def start_sandbox(context):
+    raw = LaunchConfiguration('domain_id').perform(context).strip()
+    if not raw.isdigit() or int(raw) > 232:
+        raise ValueError(f"无效的 domain_id='{raw}'：必须为 0..232 之间的整数")
+    resolved_domain = str(int(raw))
+    env_domain = os.environ.get('ROS_DOMAIN_ID', '').strip()
+    env_localhost = os.environ.get('ROS_LOCALHOST_ONLY', '').strip() or '1'
+    env_partition = os.environ.get('IGN_PARTITION', '').strip()
+
+    if env_partition and (not env_domain or resolved_domain == env_domain):
+        partition = env_partition
+    else:
+        partition = f'r2_sim_{resolved_domain}'
+
+    if env_domain and resolved_domain != env_domain:
+        print(
+            f"[注意] 仿真启动域 domain_id={resolved_domain} 与当前终端 ROS_DOMAIN_ID={env_domain} 不同；"
+            f"观察话题终端请统一使用 ROS_DOMAIN_ID={resolved_domain} IGN_PARTITION={partition}。",
+            flush=True,
+        )
+
     examples = Path(__file__).resolve().parent
     gazebo_command = ['ign', 'gazebo', '-r', '-v', '3']
     if LaunchConfiguration('headless').perform(context) == 'true':
@@ -19,6 +40,9 @@ def start_sandbox(context):
     gazebo_command.append(str(examples / 'sensor_sandbox.sdf'))
 
     return [
+        SetEnvironmentVariable('ROS_DOMAIN_ID', resolved_domain),
+        SetEnvironmentVariable('ROS_LOCALHOST_ONLY', env_localhost),
+        SetEnvironmentVariable('IGN_PARTITION', partition),
         ExecuteProcess(
             cmd=gazebo_command,
             name='r2_sensor_sandbox',
@@ -37,15 +61,16 @@ def start_sandbox(context):
 
 
 def generate_launch_description():
-    domain = LaunchConfiguration('domain_id')
+    # 默认继承当前终端的 ROS_DOMAIN_ID（未设置时与仿真空间统一回退 87）。
+    default_domain = os.environ.get('ROS_DOMAIN_ID', '').strip() or '87'
     return LaunchDescription([
-        DeclareLaunchArgument('domain_id', default_value='86', description='仿真 ROS 域'),
+        DeclareLaunchArgument(
+            'domain_id', default_value=default_domain,
+            description='仿真 ROS 域（默认继承当前终端 ROS_DOMAIN_ID，未设置时为 87）',
+        ),
         DeclareLaunchArgument(
             'headless', default_value='false', choices=['true', 'false'],
             description='使用 EGL 并且不打开 Gazebo 窗口',
         ),
-        SetEnvironmentVariable('ROS_DOMAIN_ID', domain),
-        SetEnvironmentVariable('ROS_LOCALHOST_ONLY', '1'),
-        SetEnvironmentVariable('IGN_PARTITION', ['r2_sim_', domain]),
         OpaqueFunction(function=start_sandbox),
     ])

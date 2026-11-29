@@ -199,11 +199,8 @@ mkdir -p ~/r2_sim_ws/examples
 在手动启动、检查话题、录包和回放的终端执行以下命令。第 5.2 节的统一入口会为其子进程自动设置相同的值：
 
 ```bash
-source /opt/ros/humble/setup.bash
-# 86 是本文示例值；确认不与本机其他任务冲突后使用，所有仿真终端一致。
-export ROS_DOMAIN_ID=86
-export ROS_LOCALHOST_ONLY=1
-export IGN_PARTITION="r2_sim_${ROS_DOMAIN_ID}"
+# 推荐直接加载仿真环境脚本（默认设置 ROS_DOMAIN_ID=87、ROS_LOCALHOST_ONLY=1、IGN_PARTITION=r2_sim_87）：
+source ~/r2_sim_ws/scripts/activate_ros.sh
 ```
 
 `ROS_DOMAIN_ID` 隔离 ROS 通信域；`ROS_LOCALHOST_ONLY=1` 适合首轮单机测试；`IGN_PARTITION` 隔离 Gazebo Transport。它们不能代替正确的启动文件，仿真 launch 仍不能启动串口桥、真实 Livox 驱动或真实执行机构服务。
@@ -241,7 +238,7 @@ source /opt/ros/humble/setup.bash
 ros2 launch ~/r2_sim_ws/examples/sensor_sandbox.launch.py
 ```
 
-通过 SSH 进行无窗口验证时，在同一命令末尾加 `headless:=true`。场景的 GPU 雷达通过 OGRE2 和 EGL 渲染。默认 ROS 域为 `86`，如以 `domain_id:=87` 切换，第 4.3 节中其他终端也用 `87`。按 Ctrl+C 结束场景和桥接，任一进程退出也会请求关闭整组进程。启动后跳到第 5.4 节查看数据。参考 [Fortress 无窗口渲染](https://gazebosim.org/api/gazebo/6/headless_rendering.html)。
+通过 SSH 进行无窗口验证时，在同一命令末尾加 `headless:=true`。场景的 GPU 雷达通过 OGRE2 和 EGL 渲染。launch 默认继承当前终端的 `ROS_DOMAIN_ID`（未预设时为 `87`）；如显式传 `domain_id:=90` 切换，其他观察/调试终端也须统一使用相同的 `ROS_DOMAIN_ID=90`。按 Ctrl+C 结束场景和桥接，任一进程退出也会请求关闭整组进程。启动后跳到第 5.4 节查看数据。参考 [Fortress 无窗口渲染](https://gazebosim.org/api/gazebo/6/headless_rendering.html)。
 
 需要定位故障发生在 Gazebo 还是桥接时，停止统一入口，按第 4.3 节设置环境后分开启动：
 

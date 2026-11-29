@@ -9,7 +9,7 @@ fi
 _r2_ros_env_apply() {
   local profile="" extra_underlays=""
   local -a req_ws=() opt_ws=() install_queue=() raw_underlays=()
-  local ws inst_dir default_domain target_domain target_localhost
+  local ws inst_dir default_domain target_domain target_localhost caller_had_custom_domain=0
 
   while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -62,7 +62,25 @@ _r2_ros_env_apply() {
     return 1
   fi
 
-  # 3. 预检基础 ROS 与所有目标工作空间的安装区，任一缺失立即中止，不半途污染当前 Shell。
+  # 同模式二次叠加时，禁止中途篡改 ROS_DOMAIN_ID 导致同终端前后进程域分裂。
+  if [[ -n "${R2_ENV_PROFILE:-}" && -n "${R2_ACTIVE_DOMAIN:-}" && "${ROS_DOMAIN_ID:-}" != "$R2_ACTIVE_DOMAIN" ]]; then
+    echo "错误：当前终端已锁定 ROS_DOMAIN_ID=${R2_ACTIVE_DOMAIN}，检测到外部将其改为了 '${ROS_DOMAIN_ID:-空}'；如需切换通信域请新开终端。" >&2
+    return 1
+  fi
+
+  # 3. 确定并校验通信域（0..232 整数）。
+  if [[ -z "${R2_ENV_PROFILE:-}" && -n "${ROS_DOMAIN_ID:-}" && "${ROS_DOMAIN_ID}" != "$default_domain" ]]; then
+    caller_had_custom_domain=1
+  fi
+  target_domain="${ROS_DOMAIN_ID:-$default_domain}"
+  if [[ ! "$target_domain" =~ ^[0-9]+$ ]] || (( 10#$target_domain > 232 )); then
+    echo "错误：无效的 ROS_DOMAIN_ID='$target_domain'（必须为 0..232 之间的整数）。" >&2
+    return 1
+  fi
+  target_domain="$((10#$target_domain))"
+  target_localhost="${ROS_LOCALHOST_ONLY:-1}"
+
+  # 4. 预检基础 ROS 与所有目标工作空间的安装区，任一缺失立即中止，不半途污染当前 Shell。
   if [[ ! -r /opt/ros/humble/setup.bash ]]; then
     echo '错误：缺少 /opt/ros/humble/setup.bash，请先安装 ROS 2 Humble。' >&2
     return 1
@@ -97,15 +115,6 @@ _r2_ros_env_apply() {
     fi
   done
 
-  # 4. 确定通信域：首次进入尊重调用者显式传入的 ROS_DOMAIN_ID，否则取 profile 默认值；同模式叠加保持不变。
-  if [[ -z "${R2_ENV_PROFILE:-}" ]]; then
-    target_domain="${ROS_DOMAIN_ID:-$default_domain}"
-    target_localhost="${ROS_LOCALHOST_ONLY:-1}"
-  else
-    target_domain="${ROS_DOMAIN_ID:-$default_domain}"
-    target_localhost="${ROS_LOCALHOST_ONLY:-1}"
-  fi
-
   # 5. 幂等加载：Humble 基础环境与各工作空间 local_setup.bash 均只加载一次。
   unset PYTHONHOME
   export PYTHONNOUSERSITE=1
@@ -123,10 +132,15 @@ _r2_ros_env_apply() {
   done
 
   export R2_ENV_PROFILE="$profile"
+  export R2_ACTIVE_DOMAIN="$target_domain"
   export ROS_DOMAIN_ID="$target_domain"
   export ROS_LOCALHOST_ONLY="$target_localhost"
   if [[ "$profile" == "sim" ]]; then
     export IGN_PARTITION="${IGN_PARTITION:-r2_sim_${ROS_DOMAIN_ID}}"
+  fi
+
+  if (( caller_had_custom_domain )); then
+    echo "提示：[$profile] 环境已继承当前终端预设 ROS_DOMAIN_ID=${ROS_DOMAIN_ID}（默认 ${default_domain}）；请确保其他调试/观察终端使用相同域号。" >&2
   fi
 }
 

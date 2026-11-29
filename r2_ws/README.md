@@ -20,7 +20,7 @@
 ```bash
 bash ~/r2_ws/scripts/build_ros.sh
 source ~/r2_ws/scripts/activate_ros.sh
-ROS_DOMAIN_ID=81 ROS_LOCALHOST_ONLY=1 ros2 launch r2_start comm.launch.py
+ros2 launch r2_start comm.launch.py
 ```
 
 模拟入口不加载相机或定位，不使用比赛服务。`--symlink-install` 不替代消息定义或打包规则变动后的重编译。
@@ -36,11 +36,10 @@ ROS_DOMAIN_ID=81 ROS_LOCALHOST_ONLY=1 ros2 launch r2_start comm.launch.py
 
 模拟速度默认 0.25 秒过期；限幅为平面速度模 0.3 m/s、角速度 0.5 rad/s，均仅用于模拟检查。动作默认 0.2 秒完成、3 秒超时；接收机构动作即进入 STOP，执行期间拒绝非 STOP 模式切换，完成/取消/超时后也保持 STOP，任务层须显式重新接管。`block_detected_valid=false`，不伪造夹持传感器反馈。看门狗使用单调时钟，`/clock` 暂停也不会保留过期速度。
 
-例如另开同一 ROS 域的终端，允许导航模式：
+例如另开终端执行 `source ~/r2_ws/scripts/activate_ros.sh` 后，允许导航模式：
 
 ```bash
-ROS_DOMAIN_ID=81 ROS_LOCALHOST_ONLY=1 ros2 service call \
-  /set_mode r2_msgs/srv/SetMode '{mode: 1}'
+ros2 service call /set_mode r2_msgs/srv/SetMode '{mode: 1}'
 ```
 
 任务层切换控制器时先取消旧控制并确认停止，再调用 `set_mode`，然后启动新控制。模式选择解决来源冲突，下位机本地急停与失联停车仍需实机协议和看门狗实现。
