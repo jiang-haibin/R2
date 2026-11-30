@@ -245,8 +245,10 @@ else(ROS_EDITION STREQUAL "ROS2")
     LIBRARY_NAME ${PROJECT_NAME}
   )
 
-  ## make sure the livox_lidar_sdk_shared library is installed
-  find_library(LIVOX_LIDAR_SDK_LIBRARY liblivox_lidar_sdk_shared.so /usr/local/lib REQUIRED)
+  # SDK 静态库由 scripts/build_ros.sh 以 PIC 方式构建。
+  if(NOT LIVOX_LIDAR_SDK_LIBRARY MATCHES "/liblivox_lidar_sdk_static[.]a$")
+    message(FATAL_ERROR "Build the ROS 2 driver with livox_ws/scripts/build_ros.sh")
+  endif()
 
   ##
   find_path(LIVOX_LIDAR_SDK_INCLUDE_DIR
@@ -301,6 +303,9 @@ else(ROS_EDITION STREQUAL "ROS2")
     3rdparty
     src
   )
+
+  # 将 SDK 的符号留在当前组件库内，避免解析到 ROS 的不同版本 spdlog。
+  target_link_options(${PROJECT_NAME} PRIVATE "LINKER:--exclude-libs,liblivox_lidar_sdk_static.a")
 
   # link libraries
   target_link_libraries(${PROJECT_NAME}

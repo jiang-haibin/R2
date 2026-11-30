@@ -1,0 +1,242 @@
+--- a/src/livox_ros_driver2/CMakeLists.txt
++++ b/src/livox_ros_driver2/CMakeLists.txt
+@@ -245,8 +245,10 @@
+     LIBRARY_NAME ${PROJECT_NAME}
+   )
+ 
+-  ## make sure the livox_lidar_sdk_shared library is installed
+-  find_library(LIVOX_LIDAR_SDK_LIBRARY liblivox_lidar_sdk_shared.so /usr/local/lib REQUIRED)
++  # SDK 静态库由 scripts/build_ros.sh 以 PIC 方式构建。
++  if(NOT LIVOX_LIDAR_SDK_LIBRARY MATCHES "/liblivox_lidar_sdk_static[.]a$")
++    message(FATAL_ERROR "Build the ROS 2 driver with livox_ws/scripts/build_ros.sh")
++  endif()
+ 
+   ##
+   find_path(LIVOX_LIDAR_SDK_INCLUDE_DIR
+@@ -302,6 +304,9 @@
+     src
+   )
+ 
++  # 将 SDK 的符号留在当前组件库内，避免解析到 ROS 的不同版本 spdlog。
++  target_link_options(${PROJECT_NAME} PRIVATE "LINKER:--exclude-libs,liblivox_lidar_sdk_static.a")
++
+   # link libraries
+   target_link_libraries(${PROJECT_NAME}
+     ${LIVOX_LIDAR_SDK_LIBRARY}
+--- a/src/livox_ros_driver2/src/lds.h
++++ b/src/livox_ros_driver2/src/lds.h
+@@ -27,6 +27,7 @@
+ #ifndef LIVOX_ROS_DRIVER_LDS_H_
+ #define LIVOX_ROS_DRIVER_LDS_H_
+ 
++#include <atomic>
+ #include <map>
+ 
+ #include "comm/semaphore.h"
+@@ -58,8 +59,8 @@
+   bool IsAllQueueEmpty();
+   bool IsAllQueueReadStop();
+ 
+-  void CleanRequestExit() { request_exit_ = false; }
+-  bool IsRequestExit() { return request_exit_; }
++  void CleanRequestExit() { request_exit_.store(false); }
++  bool IsRequestExit() const { return request_exit_.load(); }
+   virtual void PrepareExit(void);
+ 
+   // get publishing frequency
+@@ -75,7 +76,7 @@
+   double publish_freq_;
+   uint8_t data_src_;
+  private:
+-  volatile bool request_exit_;
++  std::atomic<bool> request_exit_;
+ };
+ 
+ }  // namespace livox_ros
+--- a/src/livox_ros_driver2/src/lds.cpp
++++ b/src/livox_ros_driver2/src/lds.cpp
+@@ -74,7 +74,11 @@
+ }
+ 
+ void Lds::RequestExit() {
+-  request_exit_ = true;
++  // 先设置退出状态，再唤醒可能在等新数据的两个线程。
++  if (!request_exit_.exchange(true)) {
++    pcd_semaphore_.Signal();
++    imu_semaphore_.Signal();
++  }
+ }
+ 
+ bool Lds::IsAllQueueEmpty() {
+--- a/src/livox_ros_driver2/src/comm/semaphore.h
++++ b/src/livox_ros_driver2/src/comm/semaphore.h
+@@ -37,13 +37,14 @@
+   void Signal();
+   void Wait();
+   int GetCount() {
++    const std::lock_guard<std::mutex> lock(mutex_);
+     return count_;
+   }
+ 
+  private:
+   std::mutex mutex_;
+   std::condition_variable cv_;
+-  volatile int count_;
++  int count_;
+ };
+ 
+ } // namespace livox_ros
+--- a/src/livox_ros_driver2/src/lddc.cpp
++++ b/src/livox_ros_driver2/src/lddc.cpp
+@@ -126,6 +126,9 @@
+   }
+   
+   lds_->pcd_semaphore_.Wait();
++  if (lds_->IsRequestExit()) {
++    return;
++  }
+   for (uint32_t i = 0; i < lds_->lidar_count_; i++) {
+     uint32_t lidar_id = i;
+     LidarDevice *lidar = &lds_->lidars_[lidar_id];
+@@ -148,6 +151,9 @@
+   }
+   
+   lds_->imu_semaphore_.Wait();
++  if (lds_->IsRequestExit()) {
++    return;
++  }
+   for (uint32_t i = 0; i < lds_->lidar_count_; i++) {
+     uint32_t lidar_id = i;
+     LidarDevice *lidar = &lds_->lidars_[lidar_id];
+--- a/src/livox_ros_driver2/src/driver_node.cpp
++++ b/src/livox_ros_driver2/src/driver_node.cpp
+@@ -32,10 +32,16 @@
+ }
+ 
+ DriverNode::~DriverNode() {
+-  lddc_ptr_->lds_->RequestExit();
++  if (lddc_ptr_ && lddc_ptr_->lds_) {
++    lddc_ptr_->lds_->RequestExit();
++  }
+   exit_signal_.set_value();
+-  pointclouddata_poll_thread_->join();
+-  imudata_poll_thread_->join();
++  if (pointclouddata_poll_thread_ && pointclouddata_poll_thread_->joinable()) {
++    pointclouddata_poll_thread_->join();
++  }
++  if (imudata_poll_thread_ && imudata_poll_thread_->joinable()) {
++    imudata_poll_thread_->join();
++  }
+ }
+ 
+ } // namespace livox_ros
+--- a/src/livox_ros_driver2/src/livox_ros_driver2.cpp
++++ b/src/livox_ros_driver2/src/livox_ros_driver2.cpp
+@@ -195,41 +195,42 @@
+ 
+ void DriverNode::PointCloudDataPollThread()
+ {
+-  std::future_status status;
+-  std::this_thread::sleep_for(std::chrono::seconds(3));
++  // 保留启动等待时间，停止时可立即解除等待。
++  if (future_.wait_for(std::chrono::seconds(3)) != std::future_status::timeout) {
++    return;
++  }
+   do {
+     lddc_ptr_->DistributePointCloudData();
+-    status = future_.wait_for(std::chrono::microseconds(0));
+-  } while (status == std::future_status::timeout);
++  } while (future_.wait_for(std::chrono::microseconds(0)) == std::future_status::timeout);
+ }
+ 
+ void DriverNode::ImuDataPollThread()
+ {
+-  std::future_status status;
+-  std::this_thread::sleep_for(std::chrono::seconds(3));
++  if (future_.wait_for(std::chrono::seconds(3)) != std::future_status::timeout) {
++    return;
++  }
+   do {
+     lddc_ptr_->DistributeImuData();
+-    status = future_.wait_for(std::chrono::microseconds(0));
+-  } while (status == std::future_status::timeout);
+-}
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
++  } while (future_.wait_for(std::chrono::microseconds(0)) == std::future_status::timeout);
++}
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
+--- /dev/null
++++ b/scripts/build_ros.sh
+@@ -0,0 +1,32 @@
++#!/usr/bin/env bash
++# 在干净的 Humble 环境中构建 Livox 驱动和组件专用的 PIC 静态 SDK。
++if [[ "${BASH_SOURCE[0]}" != "$0" ]]; then
++  echo '请使用 bash ~/livox_ws/scripts/build_ros.sh 执行构建。' >&2
++  return 1
++fi
++set -e
++
++livox_workspace="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
++livox_build_user="$(id -un)"
++
++exec /usr/bin/env -i HOME="$HOME" USER="$livox_build_user" LOGNAME="$livox_build_user" \
++  PATH=/usr/bin:/bin LANG=C.UTF-8 PYTHONNOUSERSITE=1 \
++  MAKEFLAGS='-j3 -l6' CMAKE_BUILD_PARALLEL_LEVEL=3 \
++  /bin/bash --noprofile --norc -s -- "$livox_workspace" <<'BUILD'
++set -e
++livox_workspace="$1"
++livox_sdk_source="$HOME/third_party/Livox-SDK2"
++livox_sdk_build="$livox_workspace/build/livox_sdk"
++
++source /opt/ros/humble/setup.bash
++cmake -S "$livox_sdk_source" -B "$livox_sdk_build" \
++  -DCMAKE_BUILD_TYPE=Release -DCMAKE_POSITION_INDEPENDENT_CODE=ON
++cmake --build "$livox_sdk_build" --target livox_lidar_sdk_static
++
++cd -- "$livox_workspace"
++exec /usr/bin/python3 /usr/bin/colcon build --packages-select livox_ros_driver2 \
++  --executor sequential --cmake-args -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF \
++  -DROS_EDITION=ROS2 -DDISTRO_ROS=humble \
++  "-DLIVOX_LIDAR_SDK_LIBRARY:FILEPATH=$livox_sdk_build/sdk_core/liblivox_lidar_sdk_static.a" \
++  "-DLIVOX_LIDAR_SDK_INCLUDE_DIR:PATH=$livox_sdk_source/include"
++BUILD

@@ -34,7 +34,8 @@ R2/
 │   └── src/README.md           # livox_mid360_gz_sim 固定提交拉取说明
 │
 ├── lio_ws/                     # [三维定位] 激光惯性里程计与重定位工作空间
-│   ├── config/                 # 面向实机 MID-360 调优的 FAST-LIO2 / Point-LIO 参数
+│   ├── launch/scan.launch.py   # 实机 MID-360 + FAST-LIO2/Point-LIO + RViz 单终端快捷入口
+│   ├── config/                 # 面向实机 MID-360 调优的 FAST-LIO2 / Point-LIO 参数与 scan.rviz
 │   ├── scripts/                # 依赖 livox_ws 消息定义的隔离构建与激活脚本
 │   └── src/                    # FAST_LIO_ROS2 与 Point-LIO 候选前端源码
 │
@@ -88,7 +89,10 @@ ros2 launch r2_start comm.launch.py
 bash ~/livox_ws/scripts/build_ros.sh
 bash ~/lio_ws/scripts/build_ros.sh
 source ~/lio_ws/scripts/activate_ros.sh
+# 单终端一键启动驱动 + FAST-LIO2 + RViz（切 Point-LIO 加 algorithm:=point，建图存 PCD 加 save_pcd:=true）
+ros2 launch "$HOME/lio_ws/launch/scan.launch.py"
 ```
+详见 [`lio_ws/README.md`](lio_ws/README.md) 与 [`livox_ws/docs/`](livox_ws/docs/)。
 
 ### 3.3 国赛 V3 场地 Gazebo 仿真扫图（`r2_sim_ws`）
 先按 [`r2_sim_ws/src/README.md`](r2_sim_ws/src/README.md) 拉取固定版本的 `livox_mid360_gz_sim` 插件并编译，随后执行：

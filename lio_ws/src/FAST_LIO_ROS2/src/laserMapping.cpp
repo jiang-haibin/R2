@@ -146,9 +146,11 @@ shared_ptr<ImuProcess> p_imu(new ImuProcess());
 void SigHandle(int sig)
 {
     flg_exit = true;
-    std::cout << "catch sig %d" << sig << std::endl;
+    std::cout << "catch sig " << sig << std::endl;
     sig_buffer.notify_all();
     rclcpp::shutdown();
+    signal(SIGINT, SIG_IGN);
+    signal(SIGTERM, SIG_IGN);
 }
 
 inline void dump_lio_state_to_log(FILE *fp)  
@@ -608,6 +610,10 @@ void publish_map(rclcpp::Publisher<sensor_msgs::msg::PointCloud2>::SharedPtr pub
 
 void save_to_pcd()
 {
+    if (map_file_path.empty() || pcl_wait_pub->empty())
+    {
+        return;
+    }
     pcl::PCDWriter pcd_writer;
     pcd_writer.writeBinary(map_file_path, *pcl_wait_pub);
 }
@@ -1159,6 +1165,7 @@ int main(int argc, char** argv)
     rclcpp::init(argc, argv);
 
     signal(SIGINT, SigHandle);
+    signal(SIGTERM, SigHandle);
 
     rclcpp::spin(std::make_shared<LaserMappingNode>());
 
@@ -1167,7 +1174,12 @@ int main(int argc, char** argv)
     /**************** save map ****************/
     /* 1. make sure you have enough memories
     /* 2. pcd save will largely influence the real-time performences **/
-    if (pcl_wait_save->size() > 0 && pcd_save_en)
+    if (pcd_save_en && !map_file_path.empty() && !pcl_wait_pub->empty())
+    {
+        save_to_pcd();
+        cout << "Map saved on exit to " << map_file_path << " (" << pcl_wait_pub->size() << " points)" << endl;
+    }
+    else if (pcl_wait_save->size() > 0 && pcd_save_en)
     {
         string file_name = string("scans.pcd");
         string all_points_dir(string(string(ROOT_DIR) + "PCD/") + file_name);

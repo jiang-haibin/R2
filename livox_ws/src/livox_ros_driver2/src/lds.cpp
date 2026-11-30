@@ -74,7 +74,11 @@ void Lds::ResetLds(uint8_t data_src) {
 }
 
 void Lds::RequestExit() {
-  request_exit_ = true;
+  // 先设置退出状态，再唤醒可能在等新数据的两个线程。
+  if (!request_exit_.exchange(true)) {
+    pcd_semaphore_.Signal();
+    imu_semaphore_.Signal();
+  }
 }
 
 bool Lds::IsAllQueueEmpty() {
