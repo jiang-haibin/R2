@@ -15,15 +15,22 @@ from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
 DEFAULT_SIM_DOMAIN = '87'
-_DECIMAL_DOMAIN_RE = re.compile(r'^(0|[1-9][0-9]*)$')
+REAL_RESERVED_DOMAIN = '81'
+_DECIMAL_DOMAIN_RE = re.compile(r'^(0|[1-9][0-9]{0,2})\Z')
+_AUTO_PARTITION_RE = re.compile(r'^r2_sim_[0-9]+\Z')
 
 
-def _validate_decimal_domain(raw: str, source_name: str) -> str:
-    # 拒绝空白字符与多位前导零（如 010）：ROS 2 Humble rcl 底层 strtoul(..., 0) 会按八进制解析成 8。
+def _validate_sim_domain(raw: str, source_name: str) -> str:
+    # \Z 严格锚定末尾（拒绝末尾 \n），最多三位纯十进制无前导零；并拦截实机保留域 81。
     if not _DECIMAL_DOMAIN_RE.match(raw) or int(raw) > 232:
         raise ValueError(
-            f"无效的 {source_name}='{raw}'：须为 0..232 的十进制整数，不含空格与前导零"
+            f"无效的 {source_name}='{raw}'：须为 0..232 的十进制整数，不含空格、换行与前导零"
             "（如使用 10 而非 010，避免与 ROS 2 底层八进制解析产生分叉）"
+        )
+    if raw == REAL_RESERVED_DOMAIN:
+        raise ValueError(
+            f"禁止仿真使用实机保留域 {source_name}='{raw}'（避免虚拟 /livox/imu 等话题混入真车）；"
+            "如需将 r2_ws 接入仿真，请在业务终端使用 ROS_DOMAIN_ID=87"
         )
     return raw
 
@@ -38,19 +45,18 @@ def _validate_localhost_only(raw: str) -> str:
 
 def _resolve_sim_domain(context):
     raw = LaunchConfiguration('domain_id').perform(context)
-    resolved_domain = _validate_decimal_domain(raw, 'domain_id')
+    resolved_domain = _validate_sim_domain(raw, 'domain_id')
     env_domain = os.environ.get('ROS_DOMAIN_ID', '')
     if env_domain != '':
-        _validate_decimal_domain(env_domain, 'ROS_DOMAIN_ID')
+        _validate_sim_domain(env_domain, 'ROS_DOMAIN_ID')
     caller_domain = env_domain if env_domain != '' else DEFAULT_SIM_DOMAIN
 
     raw_localhost = os.environ.get('ROS_LOCALHOST_ONLY', '')
     env_localhost = _validate_localhost_only(raw_localhost) if raw_localhost != '' else '1'
     env_partition = os.environ.get('IGN_PARTITION', '').strip()
 
-    # 缺省域按 87 参与比较：仅当目标域未偏离调用者有效域且环境已设 IGN_PARTITION 时沿用自定义分区；
-    # 显式传入不同 domain_id 时同步切换分区为 r2_sim_<domain_id>。
-    if env_partition and resolved_domain == caller_domain:
+    # 与 ros_env.sh 使用同一规则：仅当未切域且 env_partition 为非自动前缀自定义名（或恰好匹配当前域）时保留，否则重算。
+    if env_partition and resolved_domain == caller_domain and not _AUTO_PARTITION_RE.match(env_partition):
         partition = env_partition
     else:
         partition = f'r2_sim_{resolved_domain}'
@@ -125,16 +131,16 @@ def start_field(context):
 
 
 def generate_launch_description():
-    # 默认继承当前终端的 ROS_DOMAIN_ID（须为合法无前导零十进制数，未设置时回退 87）。
+    # 默认继承当前终端的 ROS_DOMAIN_ID（须为合法无前导零十进制数且非实机域 81，未设置时回退 87）。
     env_domain = os.environ.get('ROS_DOMAIN_ID', '')
-    default_domain = _validate_decimal_domain(env_domain, 'ROS_DOMAIN_ID') if env_domain != '' else DEFAULT_SIM_DOMAIN
+    default_domain = _validate_sim_domain(env_domain, 'ROS_DOMAIN_ID') if env_domain != '' else DEFAULT_SIM_DOMAIN
     raw_localhost = os.environ.get('ROS_LOCALHOST_ONLY', '')
     if raw_localhost != '':
         _validate_localhost_only(raw_localhost)
     return LaunchDescription([
         DeclareLaunchArgument(
             'domain_id', default_value=default_domain,
-            description='仿真 ROS 域（默认继承当前终端 ROS_DOMAIN_ID，未设置时为 87）',
+            description='仿真 ROS 域（默认继承当前终端 ROS_DOMAIN_ID，未设置时为 87，禁止使用实机域 81）',
         ),
         DeclareLaunchArgument('headless', default_value='false', choices=['true', 'false']),
         DeclareLaunchArgument('lio', default_value='true', choices=['true', 'false']),

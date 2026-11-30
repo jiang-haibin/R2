@@ -6,7 +6,7 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
 fi
 _r2_root="$(CDPATH= cd -- "$(/usr/bin/dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)" || return 1
 if ! source "$_r2_root/scripts/ros_env.sh" --profile real \
-  --ws "$_r2_root/livox_ws" --ws "$_r2_root/lio_ws" "$@"; then
+  --ws "$_r2_root/livox_ws" --ws "$_r2_root/lio_ws"; then
   unset _r2_root
   return 1
 fi

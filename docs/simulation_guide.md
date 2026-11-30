@@ -239,7 +239,7 @@ export IGN_PARTITION="r2_sim_${ROS_DOMAIN_ID}"
 
 ### 5.2 终端 A：启动场景和桥接
 
-在 Ubuntu 桌面终端先按第 4.3 节加载仿真环境，再启动统一入口（与观察终端保持相同的 `ROS_DOMAIN_ID=87`、`ROS_LOCALHOST_ONLY=1` 和 `IGN_PARTITION=r2_sim_87`）：
+在 Ubuntu 桌面终端先按第 4.3 节加载仿真环境，再启动统一入口（与观察终端保持相同的 `ROS_DOMAIN_ID=87`、`ROS_LOCALHOST_ONLY=1` 和 `IGN_PARTITION=r2_sim_87`；若在尚未构建 `r2_sim_ws` 的全新空机上首测基础沙盒，改为执行第 4.3 节第二块手动环境命令后再运行 `ros2 launch` 即可）：
 
 ```bash
 source ~/r2_sim_ws/scripts/activate_ros.sh

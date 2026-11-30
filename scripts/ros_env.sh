@@ -12,18 +12,15 @@ _r2_had_nounset=0
 set +u
 
 _r2_ros_env_apply() {
-  local profile="" extra_underlays="" cli_domain=""
+  local profile="" extra_underlays=""
   local -a req_ws=() opt_ws=() install_queue=() raw_underlays=()
-  local ws inst_dir default_domain target_domain target_localhost target_part caller_had_custom_domain=0
+  local ws inst_dir default_domain real_reserved_domain=81
+  local target_domain target_localhost target_part caller_had_custom_domain=0
 
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --profile)
         profile="${2:-}"
-        shift 2 || return 1
-        ;;
-      --domain)
-        cli_domain="${2:-}"
         shift 2 || return 1
         ;;
       --ws)
@@ -46,7 +43,7 @@ _r2_ros_env_apply() {
   done
 
   case "$profile" in
-    real) default_domain=81 ;;
+    real) default_domain="$real_reserved_domain" ;;
     sim)  default_domain=87 ;;
     *)
       echo "ros_env.sh 必须指定有效的 --profile (real 或 sim)，当前值：${profile:-空}" >&2
@@ -72,11 +69,7 @@ _r2_ros_env_apply() {
   fi
 
   # 确定候选域与回环设置，并在二次叠加时拦截中途篡改。
-  if [[ -n "$cli_domain" ]]; then
-    target_domain="$cli_domain"
-  else
-    target_domain="${ROS_DOMAIN_ID:-$default_domain}"
-  fi
+  target_domain="${ROS_DOMAIN_ID:-$default_domain}"
   target_localhost="${ROS_LOCALHOST_ONLY:-1}"
 
   if [[ -n "${R2_ENV_PROFILE:-}" ]]; then
@@ -92,9 +85,13 @@ _r2_ros_env_apply() {
     caller_had_custom_domain=1
   fi
 
-  # 3. 严格校验通信域（0..232 纯十进制无前导零、无空格）与 ROS_LOCALHOST_ONLY（仅限 0 或 1）。
-  if [[ ! "$target_domain" =~ ^(0|[1-9][0-9]*)$ ]] || (( target_domain > 232 )); then
+  # 3. 严格校验通信域（0..232 最多三位十进制整数，防溢出、无空格、无前导零）与实机域保护。
+  if [[ ! "$target_domain" =~ ^(0|[1-9][0-9]{0,2})$ ]] || (( target_domain > 232 )); then
     echo "错误：无效的 ROS_DOMAIN_ID='$target_domain'（须为 0..232 的十进制整数，不含空格与前导零，如使用 10 而非 010）。" >&2
+    return 1
+  fi
+  if [[ "$profile" == "sim" && "$target_domain" == "$real_reserved_domain" ]]; then
+    echo "错误：ROS_DOMAIN_ID=${real_reserved_domain} 为实机保留域，禁止仿真环境进入以免虚拟雷达/IMU 污染真车话题；如需将 r2_ws 接入仿真，请在业务终端使用 ROS_DOMAIN_ID=87。" >&2
     return 1
   fi
   if [[ "$target_localhost" != "0" && "$target_localhost" != "1" ]]; then
@@ -153,8 +150,14 @@ _r2_ros_env_apply() {
     export R2_LOADED_PREFIXES="${R2_LOADED_PREFIXES:+${R2_LOADED_PREFIXES}:}$inst_dir"
   done
 
-  # 6. 使用 unset + declare -gx 持久化导出，确保 'ROS_DOMAIN_ID=90 source ...' 行内前缀写法返回后不被 Bash 临时栈清空。
-  target_part="${IGN_PARTITION:-r2_sim_${target_domain}}"
+  # 6. 分区计算与 launch 保持一致：未设置或原值为默认格式 r2_sim_<旧域> 时随 target_domain 重算；自定义分区名保留。
+  if [[ -z "${IGN_PARTITION:-}" || "${IGN_PARTITION}" =~ ^r2_sim_[0-9]+$ ]]; then
+    target_part="r2_sim_${target_domain}"
+  else
+    target_part="${IGN_PARTITION}"
+  fi
+
+  # 使用 unset + declare -gx 持久化导出，确保 'ROS_DOMAIN_ID=90 source ...' 行内前缀写法返回后不被 Bash 临时栈清空。
   unset R2_ENV_PROFILE R2_ACTIVE_DOMAIN R2_ACTIVE_LOCALHOST ROS_DOMAIN_ID ROS_LOCALHOST_ONLY
   declare -gx R2_ENV_PROFILE="$profile"
   declare -gx R2_ACTIVE_DOMAIN="$target_domain"
