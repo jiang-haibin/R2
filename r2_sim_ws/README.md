@@ -2,6 +2,27 @@
 
 在上位机3用键盘移动一台虚拟 MID-360，边扫描边用 FAST-LIO2 建图，查看对照 Gazebo 真值的轨迹误差，最后保存 PCD 点云。运行环境为 Ubuntu 22.04、ROS 2 Humble 和 Gazebo Fortress。2026-11-24 用户反馈使用流程已跑通。
 
+## MCU 通信与理想底盘
+
+上位机3仿真域 87。在第一个终端启动场景和模拟 MCU。
+
+```bash
+source ~/r2_sim_ws/scripts/activate_ros.sh
+ros2 launch ~/r2_sim_ws/launch/field.launch.py mcu:=true lio:=false
+```
+
+在第二个终端切入导航速度模式，持续发送前进指令。按 Ctrl+C 停止发送，MCU 命令超时后模型停住。
+
+```bash
+source ~/r2_sim_ws/scripts/activate_ros.sh
+ros2 service call /set_mode r2_msgs/srv/SetMode '{mode: 1}'
+ros2 topic pub -r 10 /cmd_vel_nav geometry_msgs/msg/Twist '{linear: {x: 0.18}}'
+```
+
+`/mcu_state.commanded_velocity` 记录 MCU 已受理的命令。`/sim/chassis/cmd_vel` 把仲裁后的车体系速度送给 Gazebo，`/sim/chassis/odom` 的 `twist.twist` 根据模型位姿变化给出仿真实速。前进、左移为 m/s，逆时针转向为 rad/s。可在已加载仿真环境的终端用 `ros2 topic echo /sim/chassis/odom --field twist.twist` 观察反馈。键盘联调选择 `mode: 3` 后运行 `python3 ~/r2_sim_ws/tools/teleop.py --ros-args -r /sim/mid360/cmd_vel:=/cmd_vel_manual`。机构抓放使用模拟 Action，夹持传感器状态仍为未知。
+
+雷达光心默认位于本次轮下水平行驶面上方 **0.60 m**。默认 L1 台面场地 Z 为 0.60 m，光心 Z 为 1.20 m。换层起测时，同时指定该层的平面位置和 `surface_z`。例如地面可追加 `spawn_x:=-4.4 spawn_y:=-4.4 surface_z:=0`，L2 可追加 `spawn_x:=-0.8 spawn_y:=-0.8 surface_z:=0.90`，对应光心 Z 为 0.60 m 和 1.50 m。理想底盘在选定高度平移和转向。手动扫图的绝对光心高度仍可用 `spawn_z` 显式覆盖。以上为仿真安装口径，实车参数待机械定型。
+
 ## 启动和操作
 
 在**上位机3的桌面**打开终端。每个新终端只需加载统一环境脚本（已收敛 Humble、`livox_ws`、`lio_ws`、`r2_sim_ws` 及默认 `ROS_DOMAIN_ID=87`、`ROS_LOCALHOST_ONLY=1`、`IGN_PARTITION=r2_sim_87`）：
@@ -42,7 +63,7 @@ ros2 service call /map_save std_srvs/srv/Trigger '{}'
 
 等待服务返回 `success=True`，再按终端 1 打印的完整路径确认 PCD 文件。每次启动生成一个新的目标文件名，路径在 `~/robot_data/sim/maps/`。保存完可按 X 退出键盘控制，再用 Ctrl+C 退出误差和场地进程。
 
-默认起点在红方 L1，场地坐标 `(-2.2, 0.5, 1.2)` m。Z 以地面为零，默认雷达比 L1 顶面高 0.60 m，手动平移保持出生高度。换位置或高度时，在启动命令后追加 `spawn_x`、`spawn_y`、`spawn_z` 参数。从 SSH 启动可加 `headless:=true`，只试扫雷达可加 `lio:=false`。
+默认起点在红方 L1，场地坐标 `(-2.2, 0.5, 1.2)` m。Z 以地面为零，默认雷达比 L1 顶面高 0.60 m，手动平移保持出生高度。换位置时指定 `spawn_x`、`spawn_y`，换行驶面时同时指定 `surface_z`。单独对照绝对高度时使用 `spawn_z`。从 SSH 启动可加 `headless:=true`，只试扫雷达可加 `lio:=false`。
 
 ## 文件和构建位置
 

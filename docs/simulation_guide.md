@@ -1,6 +1,8 @@
 # R2 仿真环境搭建
 
-初次编写：2026-09-30。最近更新：2026-11-23。
+2026-12-02 已在上位机3接通模拟 MCU 与平面理想底盘。当前雷达光心距轮下行驶面 60 cm，速度由 MCU 仲裁后送入 Gazebo，反馈使用 `/sim/chassis/odom`。下面的底盘设计按对应日期阅读。[启动与操作](../r2_sim_ws/README.md#mcu-通信与理想底盘)
+
+初次编写：2026-09-30。最近更新：2026-12-02。
 
 目标环境为**上位机3，Ubuntu 22.04.5 + ROS 2 Humble**。工作空间为 `/home/rc/r2_sim_ws`。对应本仓库中的 `r2_sim_ws/` 目录。
 
@@ -634,7 +636,7 @@ timeout 10s ros2 topic hz /livox/lidar
 
 ### 11.2 分阶段增加 Nav2
 
-基础链路稳定后，再预览和安装：
+正式部署时先刷新 ROS 软件包索引，再预演并核对实际包清单。2026-12-01 在上位机3发现旧索引仍能通过预演，但其中的包地址已失效，详见第 11.4 节。
 
 ```bash
 apt-get -s install --no-upgrade ros-humble-navigation2 ros-humble-nav2-bringup
@@ -657,6 +659,87 @@ sudo apt-get install --no-upgrade ros-humble-navigation2 ros-humble-nav2-bringup
 | 6 | 定位失效或传感器中断 | 明确停车/任务暂停，不沿用无限期旧指令 |
 
 是否达到比赛要求，要由机械余量、作业需求和实机误差预算决定；本指南不凭空规定厘米级精度阈值。
+
+### 11.4 上位机3的 Nav2 部署可行性（2026-12-01）
+
+**建议开始同一台面上的 A 到 B 粗导航仿真。整场比赛采用 Nav2 的可行性仍待验证。** 安装和接线有明确做法。路线能否采用，取决于定位出现偏差时还剩多少台沿余量，以及发出停车指令后抱石底盘实际会停在哪里。
+
+11 月 24 日的单雷达仿真短测曾记录到一次 **0.613 m 水平误差**。该值对应起点对齐后的单次轨迹样本，误差在台沿法向上的分量及实车表现都待测。另一次静态几何评估中，水平安装在 L2 取样的 8 个姿态下，竖直面回波全部来自同一圆柱基座，单凭这些回波很难区分绕柱位置和车头方向。即使 Nav2 在地图上避开了台沿，错位的底盘仍可能越沿。应在相关路线检验旧图匹配能否识别误配、从误配到停车车体又向台沿移动了多远。[仿真轨迹记录](../r2_sim_ws/README.md#上位机3-验证记录)
+
+以场地 SDF 为例，模型中坡道与南侧阶梯宽度均为 **1.00 m**（2026-12-02 核对规则明确斜坡归 R1、R2 实际走南侧三级阶梯，跨阶与台上导航分工见第 11.5 节）。若保守地要求整个外廓保持在通道投影内，居中直行、横向外廓宽为 `W` 米时，单侧名义余量只有 `(1.00 − W) / 2` 米。需要把实际姿态下的外廓、朝边缘方向的定位和跟踪偏差、故障后到停稳的额外位移放入同一预算。现有虚拟雷达关闭了重力，无法用它测轮胎打滑、制动或坡/阶驻停。可先在平地画等宽通道，测空载、抱石和中途取消时的最小剩余距离，再独立验爬阶驻停。如果实测余量不足，应调整速度、路线或底盘。只有一条可行通道的进场段，可优先比较限定航点跟踪与遇阻停车，把 Nav2 自由绕行留给存在第二条可行路径的台面。[场地模型](../r2_sim_ws/worlds/nvwa_v3.sdf) · [雷达模型](../r2_sim_ws/models/mid360.sdf) · [R2 任务框架](r2_task.md)
+
+**软件包核查。** SSH 只读检查 `pc-Default-string`，系统为 Ubuntu 22.04.5 amd64，CPU 为 Ryzen 7 8845HS，已配 16 GB 内存，根分区可用约 402 GiB。Gazebo Fortress 6.18.0 和 `ros_gz_bridge` 0.244.27 已安装，Nav2 未安装。系统默认 ROS 源的本地索引停在 9 月 23 日，抽查 `navigation2`、`nav2-bringup`、`nav2-controller` 三个旧包地址均返回 404。使用 11 月 24 日仓库签名索引在临时内存目录重新预演，前两个包的上游版本均为 **1.1.20**，预计新增 **83 个包、零升级、零卸载**，下载约 48 MB，额外占盘约 314 MB。三个对应的新包地址均读到了 Debian 包头。数字按本机现有 Ubuntu 依赖索引计算，本次只做依赖求解与抽查，系统 APT 索引保留原状。[ROS 2 Jammy 仓库索引](http://packages.ros.org/ros2/ubuntu/dists/jammy/InRelease)
+
+上位机 `r2_ws` 目前只构建了 `r2_msgs`、`r2_mcu` 和 `r2_start`，`lio_ws` 只构建了 `fast_lio` 和 `point_lio`。后续把导航参数和启动入口放在 `r2_nav`。仿真环境入口 `activate_ros.sh` 已可选加载 `r2_ws` 安装层，操作者只需 `source ~/r2_sim_ws/scripts/activate_ros.sh`。[现有仿真环境入口](../r2_sim_ws/scripts/activate_ros.sh)
+
+| 接口 | 已核实的起点 | 首轮要补的内容 |
+| --- | --- | --- |
+| 底盘和速度 | 2026-12-02 已支持 `mcu:=true`（`transport=sim`），将仲裁速度送入 Gazebo 并由 `/sim/chassis/odom` 反馈实速 | 后续按机械确认参数加入带碰撞体、真实运动学与足迹的底盘模型。[雷达与理想底盘模型](../r2_sim_ws/models/mid360.sdf) · [MCU 节点](../r2_ws/src/r2_mcu/r2_mcu/mcu_node.py) |
+| 定位和里程计 | FAST-LIO2 `/Odometry` 为 `camera_init → body`，原生 `twist` 未给有效速度。当前仿真真值也只填相对雷达起点的位姿 | 第一轮用已知出生位姿、车体外参和仿真底盘速度生成 `map → odom → base_link` 及 `/odom`。第二轮切换到 LIO 与旧图匹配，按同一时刻校正 `map → odom`，每条 TF 只保留一个发布者，真值独立评分。外部定位工作时单独启用 `map_server` 和生命周期管理，避免默认 `localization_launch.py` 同时启动 AMCL。[定位方案](architecture.md#r2-定位初步方案) · [仿真真值实现](https://github.com/jongbob1918/livox_mid360_gz_sim_ros2/blob/f098433a5d662041392d45dee75df1a6b05c74b9/src/livox_mid360_gz_plugin.cpp#L491-L513) · [Humble 定位启动文件](https://github.com/ros-navigation/navigation2/blob/1.1.20/nav2_bringup/launch/localization_launch.py) |
+| 地图和障碍 | 上位机 `robot_data/sim/maps` 中有两份 PCD，所查 R2 地图、配置目录未见二维通行图。仿真额外提供 `/livox/lidar/points`，原始 `/livox/lidar` 为 `CustomMsg` | 先从场地 SDF 制作本方 L1 的二维占据图，用地标对齐作业点。全局规划和局部控制都要服从台沿禁行边界。局部障碍层接带正确时间和外参的 `PointCloud2`，滤去地面、车体及所抱石块自身的回波。遮挡区按未知处理，另用可见障碍验证其移走后能清除。实车沿用单一雷达采集链路。[场地模型](../r2_sim_ws/worlds/nvwa_v3.sdf) · [点云话题](../r2_sim_ws/models/mid360.sdf) · [Humble 障碍层](https://github.com/ros-navigation/navigation2/blob/1.1.20/nav2_costmap_2d/plugins/obstacle_layer.cpp) |
+
+**速度话题需按 R2 的约定接线。** Humble 1.1.20 默认启动文件把控制器输出映射到 `cmd_vel_nav`，速度平滑器订阅它，再把平滑结果发到 `cmd_vel`。现有 `r2_mcu` 恰好订阅 `cmd_vel_nav`，直接套用会取到平滑前的指令。建议给控制器和获准的运动恢复动作单独的内部速度话题，将平滑器的最终 `geometry_msgs/msg/Twist` 接到 `/cmd_vel_nav`，再由 `r2_mcu` 选择 NAV、ALIGN、MANUAL 或 STOP。台沿附近首轮遇阻先停车并报告任务层，默认行为树中的倒退和原地旋转须按该区域余量单独验证。[Humble 速度重映射](https://github.com/ros-navigation/navigation2/blob/1.1.20/nav2_bringup/launch/navigation_launch.py) · [默认恢复动作](https://github.com/ros-navigation/navigation2/blob/1.1.20/nav2_bt_navigator/behavior_trees/navigate_to_pose_w_replanning_and_recovery.xml)
+
+**建议分三个阶段验收。**
+
+1. 在仿真域 `87`、`use_sim_time=true` 下用理想定位跑同一台面的 A 到 B，包括转向到点、绕开单个障碍、堵路和中途取消。记录导航结果、底盘实速回零、全车轮廓的最小台沿距离。宽阔台面可先用 NavFn + DWB。使用 NavFn 的圆形近似时，按包住整车的半径设置全局通行余量。DWB 按底盘配置，差速模型约束 `vy=0`，全向模型按实际横移能力限幅。抱石后在窄处单独核验外伸轮廓转动时的余量。[NavFn 的轮廓假设](https://github.com/ros-navigation/navigation2/blob/1.1.20/nav2_navfn_planner/README.md) · [DWB 适用底盘](https://github.com/ros-navigation/navigation2/blob/1.1.20/nav2_dwb_controller/README.md)
+2. 同一路线切到 MID-360、FAST-LIO2 与旧图匹配。11 月 24 日现有短测的 126 个配对样本为三维轨迹 RMSE 0.323 m。导航另测终点水平和航向误差、入视觉接管范围的成功率、定位中断后的停车距离，并与理想定位结果对照。[原始短测口径](../r2_sim_ws/README.md#上位机3-验证记录)
+3. 整车完成后，接真实下位机速度反馈和失联保护，在空载、抱石两种状态测制动与驻停。固定进场的阶梯跨层按第 11.5 节单独验收，再交回台面导航。Nav2 到作业接近位后，经 STOP 和实速停稳确认交给视觉/近距激光精对位。联合运行定位、导航、视觉和录包时记录控制周期超时和内存峰值，通过条件由最窄通道、台沿余量和局部对位接手范围确定。[R2 任务框架](r2_task.md)
+
+<a id="platform-nav-plan"></a>
+
+### 11.5 跨台阶与台上导航的分段方案及裁剪要点（2026-12-02，待仿真与实车验证）
+
+核对国赛竞技赛 V3 规则（第 3.2.1、4.3.1、4.3.2、3.5.4、3.6.4、5.2.1 条）与 [`worlds/nvwa_v3.sdf`](../r2_sim_ws/worlds/nvwa_v3.sdf)：斜坡连通地面存放区并由 `50 mm` 围挡封隔，仅供 R1（TR）运石至转运区；**R2（BR）只走台阶、不走斜坡**——开局经南侧三级楼梯（总宽 `1.00 m`，每级深 `300 mm × 高 150 mm`）登上 `z = 0.60 m` 转运区并经 `1.00 m` 豁口进入 L1，L2 作业需再爬 `300 mm` 竖直落差登上 `3 × 3 m`（`z = 0.90 m`）的 L2 平台；上台后若故障重试，可直接搬回 `700 × 700 mm` 的 L1 重试区。
+
+针对“台阶不方便直接跑常规 Nav2”的约束，当前规划采用**三段式运动分工**，并对台上 Nav2 做重度裁剪（待仿真与实车验证）：
+
+#### 1. 三段式运动分工（各司其职）
+
+```text
+① 上下台阶（地面→L1、L1↔L2）
+   楼梯口 align_node 对正 ──▶ McuAction 顶升爬梯（锁死 MODE_STOP，上位机串口实时发车底定位给下位机闭环）
+
+② 台面水平巡航（传递区口 ↔ L1/L2 各塔位接近位）
+   重度裁剪版 Nav2（MODE_NAV）──▶ 仅在纯水平面上绕开已建石塔与对方 R2，送到目标前 35~50 cm“接近位”
+   （注：狭小的 3×3 m L2 平台同步保留“固定安全航点平移 + 前向点云遇障停车”作轻量保底对照）
+
+③ 末端 35~50 cm（抓石 / 落放建塔 / 上梯口对正）
+   切回 align_node（MODE_ALIGN）──▶ 结合局部视觉（YOLO11n+CV）与车头双近距激光候选做厘米级精对位
+```
+
+- **为什么上下台阶绝不走 Nav2**：① 爬 `150 mm / 300 mm` 台阶是顶升/腿轮毫秒级协同的离散越障动作（车身保持水平顶升推进），上位机 `10–20 Hz` 平面速度模型无法匹配下位机 `1 kHz` 相位控制，半途混入平面绕障横移/转向极易卡死或掉台；② 2D 代价地图会将 `150 mm / 300 mm` 台阶竖直立面直接涂为不可逾越的死墙，且 `1.00 m` 楼梯相对 `0.70 m` 车宽上限单侧仅约 `15 cm` 余量、无第二条绕行通道；③ [`r2_mcu/mcu_node.py`](../r2_ws/src/r2_mcu/r2_mcu/mcu_node.py) 受理 `McuAction` 期间强制锁定 `MODE_STOP` 清零上位机速度——改为“阶梯口对正后发 `McuAction` 爬梯，串口实时下发车底 `base_link` 定位 `(x, y, z, yaw, valid)` 由下位机闭环防打滑纠偏”与现有安全互锁完全自洽。
+
+#### 2. 台上裁剪版 Nav2 的 4 项具体适配改法
+
+不能原封照搬官方默认全套 Nav2，台面水平巡航需针对高台几何与传感器特性完成以下 4 处定制：
+
+1. **防悬崖掉台 + 消无围墙动态“鬼影”**
+   - **静态禁区防跌落**：激光雷达扫不到台沿悬崖负障碍，直接从 `nvwa_v3.sdf` 导出分层静态图 `l1_map.pgm` 与 `l2_map.pgm`，在图上将台沿及跌落口内缩安全带涂黑（或配合 `KeepoutFilter`）。每次爬梯登顶落稳后，由 `r2_task` 按顺序执行 `/map_server/load_map`（切换目标层地图）与 `clear_entirely_global/local_costmap`（清掉爬梯时扫到的台阶立面残影），再切入 `MODE_NAV`。
+   - **时间衰减消鬼影**：高台四周无远端高围墙（L1 围挡仅 `5 cm`），射线穿过移走的对方 R2 或石块后射向场外空中无回波（`0/Inf`），会导致默认 `ObstacleLayer` 的射线擦除（Raytrace Clearing）失效并留下永久假障碍黑点。局部障碍层改用 **`spatio_temporal_voxel_layer`（STVL 时空体素层）**，设置 `voxel_decay: 0.5 ~ 1.0 s` 按时间自动淘汰移走障碍；同时将去畸变点云转至贴合台面的水平车体系 `base_footprint`，仅截取 `z_rel ∈ [0.08, 1.20] m`，天然滤除本层地板与台下地面。
+2. **避开车尾仰角盲区，删掉危险恢复行为（`Spin` / `BackUp`）**
+   - MID-360 前倾安装（`10°` 或 `20°`）后正后方最低射线仰角向上（`+3°` / `+13°`），看不到车后低矮方块与台沿。用极简行为树 XML 替换官方默认恢复树，彻底移除盲目后退 `BackUp` 与原地自旋 `Spin`，遇阻直接失败回传 `r2_task` 切 `MODE_STOP` 停车或换塔位：
+     ```xml
+     <!-- bt_navigate_simple.xml：仅保留规划与路径跟踪，禁止在台上盲目倒车或原地自旋 -->
+     <root main_tree_to_execute="MainTree">
+       <BehaviorTree ID="MainTree">
+         <PipelineSequence name="NavigateOnPlatform">
+           <RateController hz="2.0">
+             <ComputePathToPose goal="{goal}" path="{path}" planner_id="GridBased"/>
+           </RateController>
+           <FollowPath path="{path}" controller_id="FollowPath"/>
+         </PipelineSequence>
+       </BehaviorTree>
+     </root>
+     ```
+   - 控制器同步严限反向速度上限（或外挂 `RotationShimController`，发车前先将具备下视视野的车头转向路径方向再前向行驶）。
+3. **真实多边形动态 `footprint` 过 `1.0 m` 窄口 + 防旧图误吸越沿**
+   - 禁用粗糙圆形 `robot_radius`（`0.70 × 0.70 m` 车体外接圆直径达 `0.99 m`，圆形膨胀会直接堵死 `1.00 m` 转运区开口），改配真实矩形多边形 `footprint`，并在空爪/抱石状态切换时动态更新包络，确保摆正车头即可顺畅过口且符合规则 4.3.3 垂直投影边界。
+   - 定位侧按 [排除脏数据干扰计划](../livox_ws/docs/排除脏数据干扰.md) 用 `Self-CropBox` 剔除自家抱石回波，并对旧图匹配更新 `T_map_odom` 加残差门槛与单步跳变限幅，防止被场上新垒石塔带偏。
+4. **补齐 `/odom.twist` 解除动态窗口零速锁死**
+   - FAST-LIO2 / Point-LIO 原生 `/Odometry.twist` 默认为零，直接喂给 DWB 会把动态窗口卡死在爬行速度。在 `lio_bringup` 中对连续位姿做平滑差分（或融合下位机串口回传的真实轮速）补齐车体系 `twist` 后再接入 Nav2 `/odom`，或初期对照不依赖初速采样的几何路径跟踪器（如 `RegulatedPurePursuit`）。
+5. **L2 狭小台面的保底 Plan B**
+   - L2 平台总共 `3 × 3 m`，登台后距四角建塔点仅约 `0.5 ~ 1.2 m`。若实车联调发现 L2 双车与四塔环境下无需复杂栅格重规划，在 L2 上可直接停用全局规划，改由 `align_node` 按固定安全航点直线平移并配前向点云遇障停车，将裁剪版 Nav2 聚焦于跑动范围更大的 L1 台面。
 
 ## 12. 加入取石、放置和任务流程
 

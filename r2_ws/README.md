@@ -2,6 +2,17 @@
 
 目标设备：上位机3；Ubuntu 22.04 / ROS 2 Humble。当前实现 `r2_msgs`、`r2_start`、`r2_mcu` 三包，通信使用明确的模拟模式，不打开串口。真实协议、CRC、机构参数和实机联调尚未实现。
 
+## Gazebo 通信
+
+`transport=sim` 复用现有模式和机构 Action，把底盘速度送至 `/sim/chassis/cmd_vel`。仿真返回的实际速度在 `/sim/chassis/odom` 的 `twist.twist`。在新终端执行以下命令即可启动，默认模式为 STOP。
+
+```bash
+source ~/r2_sim_ws/scripts/activate_ros.sh
+ros2 launch ~/r2_sim_ws/launch/field.launch.py mcu:=true lio:=false
+```
+
+操作步骤见仿真工作空间的 `README.md`。单独启动 `comm.launch.py` 默认使用 `mock`。
+
 ## 包与文件职责
 
 - `r2_msgs`：生成 `McuState`、`McuAction` 和 `SetMode` 的 Python/C++ 接口。动作编号是当前模拟流程的关联号，不是已经约定的串口命令编号。

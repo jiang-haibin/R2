@@ -37,7 +37,7 @@ bash ~/yolo_ws/scripts/check_environment.sh
 
 ROS 参数文件位于 `src/yolo_ws/config/detector.yaml`；GPU 推理依赖位于 `~/.venvs/yolo11-ncnn`。ROS 使用系统 Python，节点自行调用独立 GPU 子进程。CPU 检测版本已退役，GPU 环境中用于导出和包装层的 CPU 版 PyTorch 保留。
 
-需要普通 Python 摄像头检查时使用 `bash ~/yolo_ws/scripts/test_camera.sh`；机器人节点接入优先使用 ROS 2 接口。2026-10-01 用户表示比赛应该会用 YOLOv8，当前记为模型方向，具体规模尚未选定；现有已部署 YOLO11n 仅用于链路测试。YOLOv8 可沿用 `.pt` → NCNN → GPU FP16 → ROS 2 流程，实际比赛权重、标定和定位并行仍待验证。
+需要普通 Python 摄像头检查时使用 `bash ~/yolo_ws/scripts/test_camera.sh`；机器人节点接入优先使用 ROS 2 接口。2026-12-01 用户确认比赛模型方向改定为 **YOLO11**（优先验证 `yolo11n`，覆盖 2026-10-01 暂定的 YOLOv8 提法）；现有已部署的官方 COCO `YOLO11n` 仅用于链路测试。比赛专用 `YOLO11` 权重可直接沿用已跑通的 `.pt` → NCNN → GPU FP16 → ROS 2 流程，实际比赛数据集精度、标定和定位并行仍待验证。
 
 2026-10-01 实机已通过构建、图像话题检测、时间戳及像素框、JPEG 预览、暂停恢复、过期过滤、真实相机 20 帧与桌面显示模式 5 帧检查；退出后相机释放，缺模型时返回错误。新机完整重装和整车并行仍未验收。
 

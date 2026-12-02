@@ -4,7 +4,9 @@ from pathlib import Path
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, OpaqueFunction
+from launch.actions import DeclareLaunchArgument, EmitEvent, OpaqueFunction
+from launch.conditions import LaunchConfigurationEquals
+from launch.events import Shutdown
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
@@ -61,7 +63,7 @@ def generate_launch_description():
     sim_time = ParameterValue(LaunchConfiguration('use_sim_time'), value_type=bool)
     return LaunchDescription([
         DeclareLaunchArgument('namespace', default_value=''),
-        DeclareLaunchArgument('transport', default_value='mock', choices=['mock']),
+        DeclareLaunchArgument('transport', default_value='mock', choices=['mock', 'sim']),
         DeclareLaunchArgument('use_sim_time', default_value='false'),
         DeclareLaunchArgument('mcu_config', default_value=str(mcu_share / 'config/mcu.yaml')),
         DeclareLaunchArgument('tf_config', default_value=str(start_share / 'config/static_tf.yaml')),
@@ -71,5 +73,8 @@ def generate_launch_description():
             parameters=[LaunchConfiguration('mcu_config'), {
                 'transport': LaunchConfiguration('transport'), 'use_sim_time': sim_time}],
             output='screen',
+            # Gazebo 会持续执行最后一条速度，仿真 MCU 意外退出时连同场景一起停止。
+            on_exit=[EmitEvent(event=Shutdown(reason='仿真 MCU 已退出'),
+                               condition=LaunchConfigurationEquals('transport', 'sim'))],
         ),
     ])

@@ -94,13 +94,15 @@ ros2 launch "$HOME/lio_ws/launch/scan.launch.py"
 ```
 详见 [`lio_ws/README.md`](lio_ws/README.md) 与 [`livox_ws/docs/`](livox_ws/docs/)。
 
-### 3.3 国赛 V3 场地 Gazebo 仿真扫图（`r2_sim_ws`）
+### 3.3 国赛 V3 场地 Gazebo 仿真与模拟底盘联调（`r2_sim_ws`）
 先按 [`r2_sim_ws/src/README.md`](r2_sim_ws/src/README.md) 拉取固定版本的 `livox_mid360_gz_sim` 插件并编译，随后执行：
 ```bash
 source ~/r2_sim_ws/scripts/activate_ros.sh
 ros2 launch ~/r2_sim_ws/launch/field.launch.py
+# 启用 MCU 速度仲裁并驱动理想底盘（反馈 /sim/chassis/odom）：
+ros2 launch ~/r2_sim_ws/launch/field.launch.py mcu:=true lio:=false
 ```
-详细多终端键盘控制与轨迹真值误差评估见 [`r2_sim_ws/README.md`](r2_sim_ws/README.md)。
+详细多终端键盘控制、MCU 理想底盘操作与轨迹真值误差评估见 [`r2_sim_ws/README.md`](r2_sim_ws/README.md)。
 
 ### 3.4 YOLO Vulkan GPU FP16 检测（`yolo_ws`）
 ```bash

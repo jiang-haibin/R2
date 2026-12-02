@@ -23,6 +23,14 @@
             name="ignition::gazebo::systems::VelocityControl">
       <topic>/sim/mid360/cmd_vel</topic>
     </plugin>
+    <!-- 从模型实际位姿变化计算平面速度，供仿真检查执行效果。 -->
+    <plugin filename="libignition-gazebo-odometry-publisher-system.so"
+            name="ignition::gazebo::systems::OdometryPublisher">
+      <dimensions>2</dimensions>
+      <odom_topic>/sim/chassis/odom</odom_topic>
+      <odom_frame>sim_world</odom_frame>
+      <robot_base_frame>sim_chassis</robot_base_frame>
+    </plugin>
     <plugin filename="liblivox_mid360_gz_sim_plugin.so"
             name="livox_mid360_gz_sim::LivoxMid360GzPlugin">
       <link_name>mid360_link</link_name>

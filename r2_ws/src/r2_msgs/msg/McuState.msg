@@ -1,5 +1,5 @@
 # 下位机通道状态快照，默认发布到 /mcu_state。
-# 当前仅实现 mock：下述状态不能作为真实按钮、传感器或机构反馈。
+# mock 和 Gazebo sim 都使用模拟 MCU 状态，实体按钮、传感器及机构反馈待串口接入。
 # stamp 为节点发布此状态时的 ROS 时间，不是 MCU 采样时间或看门狗单调时间；
 # frame_id 当前固定为 base_link。使用模拟时间而未收到 /clock 时，stamp 可能为 0。
 std_msgs/Header header

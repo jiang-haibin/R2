@@ -6,15 +6,15 @@
 
 **YOLO 决定识别什么，NCNN 执行神经网络，Vulkan 把计算交给 AMD 核显，ROS 2 把结果交给其他机器人节点。**
 
-| 名称            | 在本项目中负责什么                                                                      | 常见误解                                     |
-| --------------- | --------------------------------------------------------------------------------------- | -------------------------------------------- |
-| YOLOv8／YOLO11n | YOLOv8 为当前比赛模型方向；YOLO11n 是已部署的链路测试模型，均可输出类别、置信度与矩形框 | 软件能运行不代表已学会天石／地石             |
-| `.pt` 权重    | PyTorch 使用的训练产物，也作为转换来源                                                  | 当前 GPU 检测入口不能直接用它                |
-| PNNX            | 把 PyTorch 模型转换为 NCNN 模型的工具                                                   | 它不是运行时的 ROS 节点                      |
-| NCNN            | 腾讯开源的神经网络推理引擎，读取转换后的模型                                            | 不要求 NVIDIA 显卡，也不是一个新的 YOLO 模型 |
-| Vulkan          | 跨厂商的 GPU 接口，本机通过已有 Mesa RADV 驱动使用 780M                                 | 没有 CUDA 不等于不能使用 GPU                 |
-| FP16            | 在已支持的计算环节使用 16 位浮点存储／运算                                              | 不是识别置信度，也不代表误差必然为零         |
-| ROS 2           | 图像、检测结果、状态和服务的通信与启动框架                                              | 它不会自动把普通 Python 脚本变成 ROS 节点    |
+| 名称 | 在本项目中负责什么 | 常见误解 |
+| --- | --- | --- |
+| YOLO11（如 `yolo11n`） | 2026-12-01 确认为当前比赛模型方向；官方 COCO `YOLO11n` 是已部署的链路测试模型，均可输出类别、置信度与矩形框 | 软件能运行不代表已学会建塔处或天石／地石 |
+| `.pt` 权重 | PyTorch 使用的训练产物，也作为转换来源 | 当前 GPU 检测入口不能直接用它 |
+| PNNX | 把 PyTorch 模型转换为 NCNN 模型的工具 | 它不是运行时的 ROS 节点 |
+| NCNN | 腾讯开源的神经网络推理引擎，读取转换后的模型 | 不要求 NVIDIA 显卡，也不是一个新的 YOLO 模型 |
+| Vulkan | 跨厂商的 GPU 接口，本机通过已有 Mesa RADV 驱动使用 780M | 没有 CUDA 不等于不能使用 GPU |
+| FP16 | 在已支持的计算环节使用 16 位浮点存储／运算 | 不是识别置信度，也不代表误差必然为零 |
+| ROS 2 | 图像、检测结果、状态和服务的通信与启动框架 | 它不会自动把普通 Python 脚本变成 ROS 节点 |
 
 NCNN 提供 CPU 与 Vulkan GPU 后端，PNNX 是其模型转换工具；本项目只开放已选定的 GPU FP16 推理路径。[NCNN 官方项目](https://github.com/Tencent/ncnn)介绍了引擎和转换流程，[Ultralytics NCNN 文档](https://docs.ultralytics.com/integrations/ncnn/)说明了 `device="vulkan:0"` 的调用方式。在线文档会更新，本文命令针对下表冻结版本。
 
@@ -29,7 +29,7 @@ flowchart LR
     G --> H[ROS 2 检测话题]
 ```
 
-训练和部署分开：在合适的训练机完成比赛模型训练，把 `best.pt` 带到上位机转换。2026-10-01 用户表示比赛应该会用 YOLOv8，因此当前比赛模型方向记为 **YOLOv8，具体 n／s 等规模尚未选定**。上位机3当前已部署模型仍是官方 YOLO11n COCO 通用模型，可以验证 bus、person 等类别，**尚未实测比赛 YOLOv8 权重，也未验收天石／地石识别**。
+训练和部署分开：在合适的训练机完成比赛模型训练，把 `best.pt` 带到上位机转换。2026-12-01 用户将比赛模型方向更新确认为 **YOLO11（优先验证 `yolo11n`，具体规模按实测敲定；覆盖 2026-10-01 暂定的 YOLOv8）**。上位机3当前已部署模型仍是官方 `YOLO11n` COCO 通用模型，可以验证 bus、person 等类别，**尚未训练和实测 RC 比赛专用 YOLO11 权重，也未验收建塔处或天石／地石识别**。
 
 ## 2. 本机采用怎样的硬件加速
 
@@ -80,7 +80,7 @@ CPU 仍负责相机取流、缩放、部分后处理、进程通信和 ROS 发�
 
 CPU 版 PyTorch 仍是导出和包装层的依赖，看到 `+cpu` 或 `torch.cuda.is_available() == False` 属于当前环境的正常状态。真正的神经网络检测由 NCNN Vulkan 执行。已退役的是独立 CPU 推理版本。
 
-`yolo11-ncnn` 是已有虚拟环境的目录名，不限制模型必须为 YOLO11。Ultralytics 同一套 `YOLO()` API 支持 YOLOv8；本项目转换脚本读取传入的 `.pt`，ROS 节点读取指定 NCNN 目录和模型类别，不把比赛类别写死为 COCO。YOLOv8 检测模型可沿用这套接口，但正式切换前仍须验证实际权重。[YOLOv8 官方说明](https://docs.ultralytics.com/models/yolov8/)列出了检测模型和训练／导出支持。
+`yolo11-ncnn` 与当前选定的 **YOLO11** 比赛方向一致（同一套 Ultralytics `YOLO()` API 同样兼容其他标准检测权重）。本项目转换脚本读取传入的 `.pt`，ROS 节点读取指定 NCNN 目录和模型类别，不把比赛类别写死为 COCO。RC 比赛 `YOLO11` 检测模型可直接沿用这套已在上位机3验证过的接口，正式切换前仍须验证实际比赛权重。[YOLO11 官方说明](https://docs.ultralytics.com/models/yolo11/)列出了检测模型和训练／导出支持。
 
 ## 4. 配置教程
 
@@ -238,7 +238,7 @@ source ~/yolo_ws/scripts/activate_ros.sh
 
 ### Windows 训练与路径迁移
 
-当前比赛方向为标准 Ultralytics YOLOv8 **detect** 模型，例如 `yolov8n.pt` 或 `yolov8s.pt` 起训；具体规模由比赛数据精度和上位机实测负载决定。YOLOv8 是模型系列名，`ultralytics 8.4.47` 是软件包版本，两者不是同一个版本号。Windows 训练端建议使用当前冻结的 Ultralytics 版本；训练用 CUDA 版 PyTorch 可以，上位机格式转换使用 CPU 版 PyTorch，不需要复制 Windows 虚拟环境。
+当前比赛方向为标准 Ultralytics **YOLO11 detect** 模型，例如 `yolo11n.pt` 或 `yolo11s.pt` 起训；具体规模由比赛数据精度和上位机实测负载决定。YOLO11 是模型系列名，`ultralytics 8.4.47` 是软件包版本，两者不是同一个版本号。Windows 训练端建议使用当前冻结的 Ultralytics 版本；训练用 CUDA 版 PyTorch 可以，上位机格式转换使用 CPU 版 PyTorch，不需要复制 Windows 虚拟环境。
 
 `.pt` 会保存模型、权重和训练参数，其中可能包含 Windows 数据集或输出目录路径。普通推理及本项目当前 NCNN 导出不需要原训练数据集，不用在 Linux 复现 D 盘目录，也无需手动删除权重里的路径。当前加载器还处理了 WindowsPath／PosixPath 跨平台兼容。若在上位机继续训练或运行数据集验证，则需要复制对应数据集并改用 Linux 的 `data.yaml` 路径。自定义网络层或不同 YOLO 仓库保存的 `.pt` 仍可能需要相应代码，不能仅凭扩展名认定兼容。[保存实现](https://github.com/ultralytics/ultralytics/blob/v8.4.47/ultralytics/engine/trainer.py)、[加载实现](https://github.com/ultralytics/ultralytics/blob/v8.4.47/ultralytics/nn/tasks.py)可核对这些行为。
 

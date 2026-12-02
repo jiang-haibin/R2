@@ -1,4 +1,4 @@
-# 世界、IMU 和手动速度的单向桥接。点云和真值由 MID-360 插件直接发布。
+# 世界时钟、IMU、底盘反馈和速度单向桥接。点云和雷达真值由 MID-360 插件发布。
 - ros_topic_name: /clock
   gz_topic_name: /world/nvwa_v3/clock
   ros_type_name: rosgraph_msgs/msg/Clock
@@ -16,3 +16,9 @@
   ros_type_name: geometry_msgs/msg/Twist
   gz_type_name: ignition.msgs.Twist
   direction: ROS_TO_GZ
+
+- ros_topic_name: /sim/chassis/odom
+  gz_topic_name: /sim/chassis/odom
+  ros_type_name: nav_msgs/msg/Odometry
+  gz_type_name: ignition.msgs.Odometry
+  direction: GZ_TO_ROS

@@ -1,5 +1,6 @@
-"""一期通信节点：只运行模拟通道，验证 ROS 状态、速度时效与 Action 流程。"""
+"""MCU 模拟通信：仲裁底盘速度、模拟机构动作，可驱动 Gazebo 理想底盘。"""
 import math
+import signal
 import threading
 
 import rclpy
@@ -11,6 +12,7 @@ from rclpy.clock import Clock, ClockType
 from rclpy.executors import ExternalShutdownException, MultiThreadedExecutor
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
+from rclpy.signals import SignalHandlerOptions
 from r2_msgs.action import McuAction
 from r2_msgs.msg import McuState
 from r2_msgs.srv import SetMode
@@ -29,8 +31,11 @@ class McuNode(Node):
         for name, value in defaults.items():
             self.declare_parameter(name, value, ParameterDescriptor(read_only=True))
         config = {name: self.get_parameter(name).value for name in defaults}
-        if config['transport'] != 'mock':
-            raise ValueError('本期仅支持 transport=mock；RC 串口协议尚未确认，未打开任何串口')
+        transport = config['transport']
+        if transport not in ('mock', 'sim'):
+            raise ValueError('transport 仅支持 mock 或 sim，真实串口尚未接入')
+        if transport == 'sim' and self.context.get_domain_id() == 81:
+            raise ValueError('实机域 81 禁止使用 Gazebo 通道，请加载仿真环境')
         state_rate = positive_number('state_rate_hz', config['state_rate_hz'])
         self.transport = MockTransport(
             cmd_timeout_sec=config['cmd_timeout_sec'],
@@ -49,6 +54,8 @@ class McuNode(Node):
             depth=1, reliability=ReliabilityPolicy.RELIABLE,
             durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self._state_pub = self.create_publisher(McuState, 'mcu_state', status_qos)
+        self._sim_velocity_pub = (self.create_publisher(Twist, 'sim/chassis/cmd_vel', 1)
+                                  if transport == 'sim' else None)
         self._velocity_subs = [
             self.create_subscription(
                 Twist, topic, lambda message, source=mode: self._on_velocity(message, source),
@@ -69,8 +76,17 @@ class McuNode(Node):
             self, McuAction, 'mcu_action', self._execute,
             goal_callback=self._on_goal, cancel_callback=self._on_cancel,
             callback_group=self._callbacks)
-        self.get_logger().warning('模拟模式：不连接真实下位机，不打开串口；状态不代表实机反馈')
+        self.get_logger().info('Gazebo 理想底盘，机构动作使用模拟反馈' if transport == 'sim'
+                               else '模拟通信模式，底盘和机构均使用模拟通道')
         self._publish_state()
+
+    def _output_velocity(self):
+        # 在状态锁内取仲裁后的车体系速度。切换或停车立即下发，定时器补发并处理超时。
+        velocity = Twist()
+        velocity.linear.x, velocity.linear.y, velocity.angular.z = self.transport.velocity
+        if self._sim_velocity_pub is not None:
+            self._sim_velocity_pub.publish(velocity)
+        return velocity
 
     def _on_set_mode(self, request, response):
         with self._lock:
@@ -80,6 +96,7 @@ class McuNode(Node):
                 if self._goal_reserved and request.mode != MockTransport.MODE_STOP:
                     raise RuntimeError('机构动作中只允许 STOP 模式')
                 self.transport.set_mode(request.mode)
+                self._output_velocity()
                 response.success = True
                 response.message = '控制模式已切换，旧速度已清零'
             except (ValueError, RuntimeError) as error:
@@ -103,9 +120,10 @@ class McuNode(Node):
                     or any(value != 0.0 for value in (components[2], components[3], components[4]))):
                 self.transport.stop_velocity()
                 self.get_logger().warning('拒绝非有限或非平面速度，模拟命令已清零', throttle_duration_sec=2.0)
-                return
-            self.transport.set_velocity(
-                message.linear.x, message.linear.y, message.angular.z, source=source)
+            else:
+                self.transport.set_velocity(
+                    message.linear.x, message.linear.y, message.angular.z, source=source)
+            self._output_velocity()
 
     def _on_goal(self, request):
         with self._lock:
@@ -117,6 +135,7 @@ class McuNode(Node):
             self._goal_reserved = True
             self._cancel_pending = False
             self.transport.set_mode(MockTransport.MODE_STOP)
+            self._output_velocity()
             return GoalResponse.ACCEPT
 
     def _on_cancel(self, _goal_handle):
@@ -213,8 +232,7 @@ class McuNode(Node):
                 'idle': McuState.ACTION_IDLE, 'running': McuState.ACTION_RUNNING,
                 'succeeded': McuState.ACTION_SUCCEEDED, 'canceled': McuState.ACTION_CANCELED,
             }.get(self.transport.action_state, McuState.ACTION_FAILED)
-            state.commanded_velocity.linear.x, state.commanded_velocity.linear.y, \
-                state.commanded_velocity.angular.z = self.transport.velocity
+            state.commanded_velocity = self._output_velocity()
             state.detail = self.transport.detail
             self._state_pub.publish(state)
 
@@ -222,6 +240,8 @@ class McuNode(Node):
         self._closing.set()
         with self._lock:
             self.transport.close()
+            if rclpy.ok(context=self.context):
+                self._output_velocity()
 
     def destroy_node(self):
         self._action_server.destroy()
@@ -229,7 +249,10 @@ class McuNode(Node):
 
 
 def main(args=None):
-    rclpy.init(args=args)
+    # 先停车、退出执行器，再关闭 ROS，避免退出时发布零速度遇到已失效的 context。
+    rclpy.init(args=args, signal_handler_options=SignalHandlerOptions.NO)
+    signal.signal(signal.SIGINT, signal.default_int_handler)
+    signal.signal(signal.SIGTERM, signal.default_int_handler)
     node = None
     executor = MultiThreadedExecutor(num_threads=4)
     try:
