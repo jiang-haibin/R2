@@ -1,0 +1,13 @@
+<!-- R2 台面极简行为树（NavigateToPose）：
+     彻底移除官方默认的 BackUp（盲目倒车）与 Spin（原地自旋）恢复行为，
+     避开前倾 MID-360 车尾仰角盲区掉台/撞塔风险；遇阻立即返回失败交由 r2_task 切 MODE_STOP。 -->
+<root main_tree_to_execute="MainTree">
+  <BehaviorTree ID="MainTree">
+    <PipelineSequence name="NavigateOnPlatform">
+      <RateController hz="2.0">
+        <ComputePathToPose goal="{goal}" path="{path}" planner_id="GridBased"/>
+      </RateController>
+      <FollowPath path="{path}" controller_id="FollowPath" goal_checker_id="general_goal_checker"/>
+    </PipelineSequence>
+  </BehaviorTree>
+</root>

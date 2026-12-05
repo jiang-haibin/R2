@@ -1,0 +1,874 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>R2 全链路实景沙盘：四坐标系 × 5 幕流程 × Nav2 指令 × 4 舵轮</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    :root {
+      --background: #f4f7fa; --card: #ffffff; --border: #d5dfe8; --card-border: #d5dfe8;
+      --foreground: #182430; --muted-foreground: #526577;
+      --primary: #0d8a8a; --primary-foreground: #ffffff;
+      --success: #16805c; --warning: #c27803; --error: #d13438; --chart-2: #3b82f6;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --background: #0d1117; --card: #161b22; --border: #2f3944; --card-border: #2f3944;
+        --foreground: #e6edf3; --muted-foreground: #9aa8b6;
+        --primary: #14b8a6; --primary-foreground: #062224;
+        --success: #34d399; --warning: #f59e0b; --error: #f87171; --chart-2: #60a5fa;
+      }
+    }
+    .btn { transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease; }
+    .frame-row { cursor: pointer; transition: border-color 0.15s ease, background-color 0.15s ease; }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-3 sm:p-4">
+  <div class="max-w-[1320px] mx-auto space-y-3 min-w-0">
+    <!-- 顶栏：标题 + 5 幕剧情导航 -->
+    <header class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 space-y-2.5">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h1 class="text-base font-bold text-[var(--foreground)] m-0">R2 全链路实景沙盘：四坐标系转换 × Nav2 发送链 × 4 舵轮</h1>
+          <p class="text-xs text-[var(--muted-foreground)] mt-0.5 m-0">
+            左图可随时切看 4 套坐标系各自的原点与随动网格；第 4/5 幕可直接点击 L1 白区放红旗，或打开「原地转头」看车体系速度分解
+          </p>
+        </div>
+        <span id="stage-badge" class="font-mono text-xs px-2.5 py-1 rounded-md border"></span>
+      </div>
+
+      <!-- 5 幕切换 + 当前幕专属互动控件 -->
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--card-border)] text-xs">
+        <div class="inline-flex flex-wrap rounded-lg border border-[var(--border)] bg-[var(--background)] p-0.5 gap-0.5">
+          <button data-act="0" type="button" class="btn px-2.5 py-1.5 rounded-md font-medium">1. 扫图摆正</button>
+          <button data-act="1" type="button" class="btn px-2.5 py-1.5 rounded-md font-medium">2. 发车缓漂</button>
+          <button data-act="2" type="button" class="btn px-2.5 py-1.5 rounded-md font-medium">3. 拼图拽回</button>
+          <button data-act="3" type="button" class="btn px-2.5 py-1.5 rounded-md font-medium">4. 点图导航</button>
+          <button data-act="4" type="button" class="btn px-2.5 py-1.5 rounded-md font-medium">5. MCU转舵轮</button>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <!-- 幕 4/5 专属：锁位转车头观察速度按 base_link 怎么变 -->
+          <div id="yaw-controls" class="hidden flex flex-wrap items-center gap-2">
+            <label class="inline-flex items-center gap-1.5 px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--background)] cursor-pointer select-none">
+              <input id="chk-lock" type="checkbox" class="accent-[var(--primary)]" />
+              <span>原地锁位转头看分解</span>
+            </label>
+            <label class="inline-flex items-center gap-1.5 text-[var(--muted-foreground)]">
+              <span>车头</span>
+              <input id="yaw-slider" type="range" min="-180" max="180" value="90" step="1" class="w-24 accent-[var(--primary)]" />
+              <span id="yaw-val" class="font-mono tabular-nums text-[var(--foreground)] w-10 text-right">90°</span>
+            </label>
+            <button id="btn-spin" type="button" class="btn px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--background)] hover:opacity-80">转一圈</button>
+          </div>
+          <button id="btn-primary" type="button" class="btn px-3 py-1.5 rounded-md font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90">动作</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- 主工作区：左 大幅赛场地图 + 4坐标系网格切换 | 右 三联实时监视仪 -->
+    <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1.28fr)_minmax(340px,1fr)] gap-3 items-start">
+      <!-- 左侧卡片：赛场实景地图 + 4套坐标系网格切换条 -->
+      <section class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 space-y-2.5">
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span id="map-title" class="font-bold text-[var(--foreground)]"></span>
+          <div class="inline-flex flex-wrap items-center gap-1">
+            <span class="text-[var(--muted-foreground)] mr-0.5">显示网格:</span>
+            <button data-frame="map" type="button" class="btn px-2 py-0.5 rounded border font-mono">map</button>
+            <button data-frame="odom" type="button" class="btn px-2 py-0.5 rounded border font-mono">odom</button>
+            <button data-frame="base" type="button" class="btn px-2 py-0.5 rounded border font-mono">base_link</button>
+            <button data-frame="lidar" type="button" class="btn px-2 py-0.5 rounded border font-mono">mid360</button>
+          </div>
+        </div>
+
+        <div class="rounded-lg border border-[var(--card-border)] bg-[var(--background)] overflow-hidden">
+          <canvas id="map-canvas" class="block w-full h-[430px] cursor-crosshair"></canvas>
+        </div>
+
+        <div class="rounded-lg border border-[var(--card-border)] bg-[var(--background)] px-3 py-2 text-xs leading-relaxed">
+          <span class="font-bold text-[var(--primary)]">当前幕要点：</span>
+          <span id="story-explain" class="text-[var(--foreground)]"></span>
+        </div>
+      </section>
+
+      <!-- 右侧三联实时监视仪 -->
+      <aside class="space-y-3 min-w-0">
+        <!-- 区块 A：4 个坐标系实时数值对照（点击切网格） -->
+        <section class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 space-y-2">
+          <div class="flex items-center justify-between gap-2 text-xs">
+            <h2 class="font-bold text-[var(--foreground)] m-0 text-xs">A. 同一瞬间在 4 个坐标系里的真实坐标（点行切左图网格）</h2>
+            <span id="ref-obj-label" class="font-mono text-[var(--muted-foreground)]"></span>
+          </div>
+          <div id="frame-table" class="grid grid-cols-1 gap-1.5 text-xs"></div>
+        </section>
+
+        <!-- 区块 B：Nav2 → r2_mcu 实时话题与安检指令流 -->
+        <section class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 space-y-2">
+          <div class="flex items-center justify-between gap-2 text-xs">
+            <h2 class="font-bold text-[var(--foreground)] m-0 text-xs">B. Nav2 发给谁·怎么发（实时话题数据流）</h2>
+            <span id="mcu-pill" class="font-mono px-2 py-0.5 rounded border text-xs"></span>
+          </div>
+          <div id="cmd-panel" class="space-y-1.5 text-xs font-mono"></div>
+        </section>
+
+        <!-- 区块 C：4 舵轮实时逆运动学解算透视图 -->
+        <section class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 space-y-1.5">
+          <div class="flex items-center justify-between gap-2 text-xs">
+            <h2 class="font-bold text-[var(--foreground)] m-0 text-xs">C. 下位机按 base_link 速度解算 4 个舵轮（实时转角 & 轮速）</h2>
+            <span id="wd-label" class="font-mono text-[var(--muted-foreground)]"></span>
+          </div>
+          <div class="rounded-lg border border-[var(--card-border)] bg-[var(--background)] overflow-hidden">
+            <canvas id="swerve-canvas" class="block w-full h-[176px]"></canvas>
+          </div>
+        </section>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    const state = {
+      act: 3,               // 默认落在第 4 幕（最综合：点图导航 + 四坐标系 + Nav2指令 + 4舵轮），也可切 1..5 幕
+      activeFrame: 'base',  // 'map' | 'odom' | 'base' | 'lidar'
+      t: 0,
+      // 幕 1：扫图摆正
+      scanAligned: false,
+      alignLerp: 0,
+      // 幕 2：漂移进度暂停开关
+      driftPaused: false,
+      driftPhase: 0.4,
+      // 幕 3：拼图拽回
+      matched: false,
+      matchLerp: 0,
+      // 幕 4/5：导航与原地转头观察
+      odomInit: { x: -2.20, y: -1.20, yaw: (12 * Math.PI) / 180 }, // 故意带 12° 初始发车偏角，凸显 odom 与 map 的区别
+      car: { x: -2.20, y: 0.40, yaw: Math.PI / 2 },
+      goal: { x: -1.10, y: 2.15 },
+      lockInPlace: false,
+      autoSpin: false,
+      navStop: false,
+      rawCmd: { vx: 0, vy: 0, wz: 0 },
+      smoothCmd: { vx: 0, vy: 0, wz: 0 },
+      mcuCmd: { vx: 0, vy: 0, wz: 0 },
+      wheelSpin: 0,
+      watchdogAge: 0.02
+    };
+
+    const mapCanvas = document.getElementById('map-canvas');
+    const swerveCanvas = document.getElementById('swerve-canvas');
+    const mapTitle = document.getElementById('map-title');
+    const stageBadge = document.getElementById('stage-badge');
+    const storyExplain = document.getElementById('story-explain');
+    const refObjLabel = document.getElementById('ref-obj-label');
+    const frameTable = document.getElementById('frame-table');
+    const cmdPanel = document.getElementById('cmd-panel');
+    const mcuPill = document.getElementById('mcu-pill');
+    const wdLabel = document.getElementById('wd-label');
+    const btnPrimary = document.getElementById('btn-primary');
+    const yawControls = document.getElementById('yaw-controls');
+    const chkLock = document.getElementById('chk-lock');
+    const yawSlider = document.getElementById('yaw-slider');
+    const yawVal = document.getElementById('yaw-val');
+    const btnSpin = document.getElementById('btn-spin');
+    const actBtns = Array.from(document.querySelectorAll('[data-act]'));
+    const frameBtns = Array.from(document.querySelectorAll('[data-frame]'));
+
+    function cssVar(name, fallback) {
+      const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+      return v || fallback;
+    }
+
+    function getPalette() {
+      const isLight = (document.documentElement.classList.contains('light') || !window.matchMedia('(prefers-color-scheme: dark)').matches);
+      return {
+        isLight,
+        fg: cssVar('--foreground', isLight ? '#182430' : '#e6edf3'),
+        muted: cssVar('--muted-foreground', isLight ? '#526577' : '#9aa8b6'),
+        card: cssVar('--card', isLight ? '#ffffff' : '#161b22'),
+        bg: cssVar('--background', isLight ? '#f4f7fa' : '#0d1117'),
+        border: cssVar('--card-border', isLight ? '#d5dfe8' : '#2f3944'),
+        primary: cssVar('--primary', '#0d8a8a'),
+        success: cssVar('--success', '#16805c'),
+        warning: cssVar('--warning', '#c27803'),
+        error: cssVar('--error', '#d13438'),
+        chart2: cssVar('--chart-2', '#3b82f6'),
+        l1Fill: isLight ? 'rgba(220,140,120,0.20)' : 'rgba(220,140,120,0.14)',
+        l2Fill: isLight ? 'rgba(130,145,160,0.28)' : 'rgba(148,163,184,0.20)',
+        tfFill: isLight ? 'rgba(245,170,50,0.28)' : 'rgba(245,170,50,0.18)',
+        okBg: isLight ? 'rgba(22,128,92,0.12)' : 'rgba(52,211,153,0.15)',
+        errBg: isLight ? 'rgba(209,52,56,0.12)' : 'rgba(248,113,113,0.16)',
+        warnBg: isLight ? 'rgba(194,120,3,0.12)' : 'rgba(245,158,11,0.16)',
+        priBg: isLight ? 'rgba(13,138,138,0.13)' : 'rgba(20,184,166,0.17)',
+        blueBg: isLight ? 'rgba(59,130,246,0.11)' : 'rgba(96,165,250,0.15)',
+        panelBg: isLight ? 'rgba(100,116,139,0.08)' : 'rgba(148,163,184,0.10)',
+        occBlack: isLight ? 'rgba(20,30,40,0.82)' : 'rgba(6,10,14,0.88)',
+        freeWhite: isLight ? 'rgba(255,255,255,0.94)' : 'rgba(230,238,245,0.16)',
+        pillBg: isLight ? 'rgba(255,255,255,0.90)' : 'rgba(13,17,23,0.88)'
+      };
+    }
+
+    function fmt(n, d = 2) { return (n >= 0 ? '+' : '') + n.toFixed(d); }
+    function wrapRad(a) { return Math.atan2(Math.sin(a), Math.cos(a)); }
+
+    function toFrame2D(px, py, f) {
+      const dx = px - f.x, dy = py - f.y;
+      const c = Math.cos(f.yaw), s = Math.sin(f.yaw);
+      return { x: c * dx + s * dy, y: -s * dx + c * dy };
+    }
+
+    function prepCanvas(canvas) {
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+      const W = Math.max(10, Math.round(rect.width));
+      const H = Math.max(10, Math.round(rect.height));
+      if (canvas.width !== W * dpr || canvas.height !== H * dpr) {
+        canvas.width = W * dpr; canvas.height = H * dpr;
+      }
+      const ctx = canvas.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, W, H);
+      return { ctx, W, H };
+    }
+
+    function makeTr(W, H) {
+      const xMin = -4.20, xMax = 0.65, yMin = -3.20, yMax = 3.25;
+      const padT = 16, padB = 24, padL = 34, padR = 12;
+      const scale = Math.min((W - padL - padR) / (xMax - xMin), (H - padT - padB) / (yMax - yMin));
+      const ox = padL + (W - padL - padR - (xMax - xMin) * scale) / 2 - xMin * scale;
+      const oy = padT + (H - padT - padB - (yMax - yMin) * scale) / 2 + yMax * scale;
+      return {
+        scale, W, H, xMin, xMax, yMin, yMax,
+        sx: x => ox + x * scale,
+        sy: y => oy - y * scale,
+        sw: m => m * scale,
+        wx: px => (px - ox) / scale,
+        wy: py => (oy - py) / scale
+      };
+    }
+
+    const FIELD_CLOUD = (() => {
+      const pts = [];
+      for (let y = -3.0; y <= 3.0; y += 0.16) {
+        if (y < -1.8 || y > -0.8) pts.push([-3.0, y]);
+      }
+      for (let x = -3.0; x <= 0.15; x += 0.17) pts.push([x, 3.0], [x, -3.0]);
+      for (let y = -1.5; y <= 1.5; y += 0.15) pts.push([-1.5, y]);
+      for (let x = -1.5; x <= 0.15; x += 0.15) pts.push([x, 1.5], [x, -1.5]);
+      for (let a = 0; a < Math.PI * 2; a += 0.35) pts.push([0.135 * Math.cos(a), 0.135 * Math.sin(a)]);
+      return pts;
+    })();
+
+    function drawArrow(ctx, x1, y1, x2, y2, col, lw = 2, dash = []) {
+      const dx = x2 - x1, dy = y2 - y1;
+      if (Math.hypot(dx, dy) < 2) return;
+      const ang = Math.atan2(dy, dx);
+      ctx.save();
+      ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = lw;
+      ctx.setLineDash(dash);
+      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+      ctx.setLineDash([]);
+      const hl = 7;
+      ctx.beginPath();
+      ctx.moveTo(x2, y2);
+      ctx.lineTo(x2 - hl * Math.cos(ang - 0.42), y2 - hl * Math.sin(ang - 0.42));
+      ctx.lineTo(x2 - hl * Math.cos(ang + 0.42), y2 - hl * Math.sin(ang + 0.42));
+      ctx.closePath(); ctx.fill();
+      ctx.restore();
+    }
+
+    function drawPill(ctx, x, y, text, color, p) {
+      ctx.save();
+      ctx.font = 'bold 12px monospace';
+      const w = ctx.measureText(text).width + 8;
+      const h = 18;
+      const W = ctx.canvas.width / (window.devicePixelRatio || 1);
+      const H = ctx.canvas.height / (window.devicePixelRatio || 1);
+      const bx = Math.max(36, Math.min(W - w - 4, x - w / 2));
+      const by = Math.max(8, Math.min(H - h - 24, y - h / 2));
+      ctx.fillStyle = p.pillBg;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.1;
+      ctx.fillRect(bx, by, w, h);
+      ctx.strokeRect(bx, by, w, h);
+      ctx.fillStyle = color;
+      ctx.textAlign = 'left';
+      ctx.fillText(text, bx + 4, by + 13);
+      ctx.restore();
+    }
+
+    function drawFrameGrid(ctx, tr, frame, color) {
+      const { sx, sy } = tr;
+      ctx.save();
+      ctx.translate(sx(frame.x), sy(frame.y));
+      ctx.rotate(-frame.yaw);
+      ctx.strokeStyle = color;
+      ctx.globalAlpha = 0.25;
+      ctx.lineWidth = 0.9;
+      const step = tr.sw(0.5);
+      for (let i = -14; i <= 14; i++) {
+        ctx.beginPath(); ctx.moveTo(i * step, -14 * step); ctx.lineTo(i * step, 14 * step); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(-14 * step, i * step); ctx.lineTo(14 * step, i * step); ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function drawTriad(ctx, tr, frame, lenM, label, col, active) {
+      const { sx, sy } = tr;
+      const c = Math.cos(frame.yaw), s = Math.sin(frame.yaw);
+      const x0 = sx(frame.x), y0 = sy(frame.y);
+      const xx = sx(frame.x + c * lenM), xy = sy(frame.y + s * lenM);
+      const yx = sx(frame.x - s * lenM * 0.8), yy = sy(frame.y + c * lenM * 0.8);
+      drawArrow(ctx, x0, y0, xx, xy, col, active ? 2.8 : 1.7);
+      drawArrow(ctx, x0, y0, yx, yy, col, active ? 2.1 : 1.3, active ? [] : [4, 3]);
+      ctx.beginPath(); ctx.arc(x0, y0, active ? 4.8 : 3.2, 0, Math.PI * 2);
+      ctx.fillStyle = col; ctx.fill();
+      ctx.font = active ? 'bold 12px sans-serif' : '12px sans-serif';
+      ctx.fillStyle = col; ctx.textAlign = 'left';
+      ctx.fillText(label, x0 + 6, y0 + 14);
+      if (active) {
+        ctx.font = 'bold 12px monospace';
+        ctx.fillText('+X', xx + 3, xy + 4);
+        ctx.fillText('+Y', yx + 3, yy + 4);
+      }
+    }
+
+    function drawCar(ctx, tr, x, y, yaw, strokeCol, fillCol, dashed = false) {
+      const { sx, sy, sw } = tr;
+      ctx.save();
+      ctx.translate(sx(x), sy(y));
+      ctx.rotate(-yaw);
+      ctx.fillStyle = fillCol;
+      ctx.strokeStyle = strokeCol;
+      ctx.lineWidth = 2;
+      if (dashed) ctx.setLineDash([5, 3]);
+      const h = sw(0.325);
+      ctx.fillRect(-h, -h, h * 2, h * 2);
+      ctx.strokeRect(-h, -h, h * 2, h * 2);
+      ctx.setLineDash([]);
+      ctx.fillStyle = strokeCol;
+      ctx.beginPath(); ctx.moveTo(h, 0); ctx.lineTo(h - 7, -5); ctx.lineTo(h - 7, 5); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.arc(sw(0.18), 0, 3.5, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+
+    function computeL1Path(from, to) {
+      const pts = [{ x: from.x, y: from.y }];
+      const inWestA = from.x < -1.65 && Math.abs(from.y) < 1.65;
+      const inNorthB = to.y > 1.65 && to.x > -1.75;
+      const inSouthB = to.y < -1.65 && to.x > -1.75;
+      const inNorthA = from.y > 1.65 && from.x > -1.75;
+      const inSouthA = from.y < -1.65 && from.x > -1.75;
+      const inWestB = to.x < -1.65 && Math.abs(to.y) < 1.65;
+      if ((inWestA && inNorthB) || (inNorthA && inWestB)) pts.push({ x: -2.20, y: 2.15 });
+      else if ((inWestA && inSouthB) || (inSouthA && inWestB)) pts.push({ x: -2.20, y: -2.15 });
+      else if ((inNorthA && inSouthB) || (inSouthA && inNorthB)) {
+        pts.push({ x: -2.25, y: from.y > 0 ? 2.15 : -2.15 });
+        pts.push({ x: -2.25, y: to.y > 0 ? 2.15 : -2.15 });
+      }
+      pts.push({ x: to.x, y: to.y });
+      return pts;
+    }
+
+    // 统一计算当前这一帧全部 4 个坐标系原点、参考目标与速度状态
+    function getFrameSnapshot() {
+      const mapFrame = { x: 0, y: 0, yaw: 0 };
+      let odomFrame = { ...state.odomInit };
+      let baseFrame = { x: state.car.x, y: state.car.y, yaw: state.car.yaw };
+      let estBase = null;
+      let refName = '目标红旗';
+      let refPtMap = { x: state.goal.x, y: state.goal.y };
+      let extra = {};
+
+      if (state.act === 0) {
+        const frac = 1 - state.alignLerp;
+        const ang = 0.40 * frac, tx = -0.65 * frac, ty = -0.55 * frac;
+        const c = Math.cos(ang), s = Math.sin(ang);
+        // 扫图时的车体、雷达与扫图原点 pcd/odom 与歪点云刚性绑定，摆正对齐时一起旋转平移扣回赛场！
+        const carTrueX = -2.20, carTrueY = -0.60;
+        const odomTrueX = -2.20, odomTrueY = -1.60;
+        baseFrame = {
+          x: c * carTrueX - s * carTrueY + tx,
+          y: s * carTrueX + c * carTrueY + ty,
+          yaw: Math.PI / 2 + ang
+        };
+        odomFrame = {
+          x: c * odomTrueX - s * odomTrueY + tx,
+          y: s * odomTrueX + c * odomTrueY + ty,
+          yaw: ang
+        };
+        refName = 'L2西北角(扫图点)';
+        refPtMap = { x: c * (-1.5) - s * 1.5 + tx, y: s * (-1.5) + c * 1.5 + ty };
+        extra = { ang, tx, ty, carTrue: { x: carTrueX, y: carTrueY, yaw: Math.PI / 2 } };
+      } else if (state.act === 1) {
+        const prog = (Math.sin(state.driftPhase) + 1) * 0.5;
+        const trueY = -1.20 + 2.70 * prog;
+        baseFrame = { x: -2.20, y: trueY, yaw: Math.PI / 2 };
+        odomFrame = { x: -2.20, y: -1.20, yaw: 0 };
+        estBase = { x: -2.20 + 0.36 * prog, y: trueY + 0.24 * prog, yaw: Math.PI / 2 - 0.14 * prog };
+        refName = '漂移估计车心';
+        refPtMap = { x: estBase.x, y: estBase.y };
+        extra = { prog, errCm: Math.hypot(estBase.x - baseFrame.x, estBase.y - baseFrame.y) * 100 };
+      } else if (state.act === 2) {
+        const rem = 1 - state.matchLerp;
+        // 物理真车一直稳停在 (-2.20, +1.30) 不动；
+        // RViz 里的估计车体 base_link、雷达与实时黄点云绑定在 odom 上，拼图拽动 map→odom 时整体一起拉回真车！
+        const trueCar = { x: -2.20, y: 1.30, yaw: Math.PI / 2 };
+        odomFrame = { x: -2.20 - 0.36 * state.matchLerp, y: -1.20 - 0.24 * state.matchLerp, yaw: 0 };
+        baseFrame = { x: odomFrame.x + 0.36, y: odomFrame.y + 2.74, yaw: Math.PI / 2 };
+        estBase = baseFrame;
+        refName = '估计车心(RViz)';
+        refPtMap = { x: baseFrame.x, y: baseFrame.y };
+        extra = { rem, trueCar, errCm: Math.hypot(baseFrame.x - trueCar.x, baseFrame.y - trueCar.y) * 100 };
+      }
+
+      const lidarFrame = {
+        x: baseFrame.x + 0.18 * Math.cos(baseFrame.yaw),
+        y: baseFrame.y + 0.18 * Math.sin(baseFrame.yaw),
+        yaw: baseFrame.yaw
+      };
+
+      // 计算参考点在 4 个坐标系里的各自坐标
+      const ptInMap = { x: refPtMap.x, y: refPtMap.y };
+      const ptInOdom = toFrame2D(refPtMap.x, refPtMap.y, odomFrame);
+      const ptInBase = toFrame2D(refPtMap.x, refPtMap.y, baseFrame);
+      // 雷达 3D (高 0.60m, 俯倾 20°, 位于 base_link 前 +0.18m)
+      const dxL = ptInBase.x - 0.18, dyL = ptInBase.y, dzL = -0.60;
+      const pRad = (20 * Math.PI) / 180;
+      const ptInLidar = {
+        x: Math.cos(pRad) * dxL - Math.sin(pRad) * dzL,
+        y: dyL,
+        z: Math.sin(pRad) * dxL + Math.cos(pRad) * dzL
+      };
+      const carInOdom = toFrame2D(baseFrame.x, baseFrame.y, odomFrame);
+
+      return { mapFrame, odomFrame, baseFrame, lidarFrame, estBase, refName, ptInMap, ptInOdom, ptInBase, ptInLidar, carInOdom, extra };
+    }
+
+    function stepPhysics(dt) {
+      state.alignLerp += ((state.scanAligned ? 1 : 0) - state.alignLerp) * Math.min(1, dt * 4.5);
+      state.matchLerp += ((state.matched ? 1 : 0) - state.matchLerp) * Math.min(1, dt * 4.5);
+      if (state.act === 1 && !state.driftPaused) state.driftPhase += dt * 0.85;
+
+      if (state.act === 3 || state.act === 4) {
+        if (state.autoSpin) {
+          state.car.yaw = wrapRad(state.car.yaw + dt * 1.15);
+          yawSlider.value = String(Math.round(state.car.yaw * 180 / Math.PI));
+        }
+        const path = computeL1Path(state.car, state.goal);
+        const wp = path.length > 2 && Math.hypot(path[1].x - state.car.x, path[1].y - state.car.y) > 0.18 ? path[1] : state.goal;
+        const dx = wp.x - state.car.x, dy = wp.y - state.car.y;
+        const dist = Math.hypot(dx, dy);
+
+        if (dist < 0.04) {
+          state.rawCmd = { vx: 0, vy: 0, wz: 0 };
+        } else {
+          const spd = Math.min(0.28, dist * 0.85);
+          const wx = (dx / dist) * spd, wy = (dy / dist) * spd;
+          const c = Math.cos(state.car.yaw), s = Math.sin(state.car.yaw);
+          const jit = 0.012 * Math.sin(state.t * 14);
+          state.rawCmd.vx = Math.max(-0.28, Math.min(0.28, c * wx + s * wy + jit));
+          state.rawCmd.vy = Math.max(-0.25, Math.min(0.25, -s * wx + c * wy - jit));
+          if (state.lockInPlace) {
+            state.rawCmd.wz = 0; // 锁位观察纯全向 (vx, vy) 随车头分解
+          } else {
+            const targetYaw = Math.atan2(dy, dx);
+            const dyaw = wrapRad(targetYaw - state.car.yaw);
+            state.rawCmd.wz = Math.max(-0.45, Math.min(0.45, dyaw * 0.8));
+          }
+        }
+
+        const acc = 0.8 * dt, accW = 1.4 * dt;
+        const clampS = (cur, tgt, lim) => cur + Math.max(-lim, Math.min(lim, tgt - cur));
+        state.smoothCmd.vx = clampS(state.smoothCmd.vx, state.rawCmd.vx, acc);
+        state.smoothCmd.vy = clampS(state.smoothCmd.vy, state.rawCmd.vy, acc);
+        state.smoothCmd.wz = clampS(state.smoothCmd.wz, state.rawCmd.wz, accW);
+
+        if (state.navStop) {
+          state.mcuCmd = { vx: 0, vy: 0, wz: 0 };
+          state.watchdogAge = Math.min(0.25, state.watchdogAge + dt);
+        } else {
+          let { vx, vy, wz } = state.smoothCmd;
+          const mag = Math.hypot(vx, vy);
+          if (mag > 0.30) { vx *= 0.30 / mag; vy *= 0.30 / mag; }
+          state.mcuCmd = { vx, vy, wz };
+          state.watchdogAge = (state.t % 0.05);
+        }
+
+        if (!state.lockInPlace) {
+          const c = Math.cos(state.car.yaw), s = Math.sin(state.car.yaw);
+          const mvx = c * state.mcuCmd.vx - s * state.mcuCmd.vy;
+          const mvy = s * state.mcuCmd.vx + c * state.mcuCmd.vy;
+          state.car.x += mvx * dt * 2.0;
+          state.car.y += mvy * dt * 2.0;
+          state.car.yaw = wrapRad(state.car.yaw + state.mcuCmd.wz * dt * 2.0);
+          yawSlider.value = String(Math.round(state.car.yaw * 180 / Math.PI));
+        }
+        state.wheelSpin += (Math.hypot(state.mcuCmd.vx, state.mcuCmd.vy) + Math.abs(state.mcuCmd.wz) * 0.28) * dt * 28;
+      } else {
+        state.rawCmd = { vx: 0, vy: 0, wz: 0 };
+        state.smoothCmd = { vx: 0, vy: 0, wz: 0 };
+        state.mcuCmd = { vx: 0, vy: 0, wz: 0 };
+      }
+    }
+
+    function drawAll(snap) {
+      const p = getPalette();
+
+      // === 1. 左侧地图画布 ===
+      const { ctx, W, H } = prepCanvas(mapCanvas);
+      const tr = makeTr(W, H);
+      const { sx, sy, sw } = tr;
+      const is2D = state.act === 3 || state.act === 4;
+
+      if (is2D) {
+        ctx.fillStyle = p.occBlack;
+        ctx.fillRect(sx(-4.20), sy(3.25), sw(4.85), sw(6.45));
+        ctx.fillStyle = p.freeWhite;
+        ctx.fillRect(sx(-2.95), sy(2.95), sw(2.95), sw(5.90));
+        ctx.fillStyle = p.occBlack;
+        ctx.fillRect(sx(-1.53), sy(1.53), sw(1.56), sw(3.06));
+      } else {
+        ctx.fillStyle = p.tfFill; ctx.fillRect(sx(-4.0), sy(-0.8), sw(1.0), sw(1.0));
+        ctx.strokeStyle = p.warning; ctx.lineWidth = 1; ctx.strokeRect(sx(-4.0), sy(-0.8), sw(1.0), sw(1.0));
+        ctx.fillStyle = p.l1Fill; ctx.fillRect(sx(-3.0), sy(3.0), sw(3.0), sw(6.0));
+        ctx.strokeStyle = p.fg; ctx.lineWidth = 1.3; ctx.strokeRect(sx(-3.0), sy(3.0), sw(3.0), sw(6.0));
+        ctx.fillStyle = p.l2Fill; ctx.fillRect(sx(-1.5), sy(1.5), sw(1.5), sw(3.0));
+        ctx.strokeStyle = p.chart2; ctx.lineWidth = 1.4; ctx.strokeRect(sx(-1.5), sy(1.5), sw(1.5), sw(3.0));
+      }
+
+      // 铺上当前选中坐标系自己的网格！（跟着转/偏！）
+      const activeObj = {
+        map:   { f: snap.mapFrame,   col: p.chart2 },
+        odom:  { f: snap.odomFrame,  col: p.warning },
+        base:  { f: snap.baseFrame,  col: p.success },
+        lidar: { f: snap.lidarFrame, col: p.primary }
+      }[state.activeFrame];
+      drawFrameGrid(ctx, tr, activeObj.f, activeObj.col);
+
+      // 边缘米制刻度（始终按 map 方便估算大小）
+      ctx.font = '12px monospace'; ctx.fillStyle = p.muted;
+      ctx.textAlign = 'center';
+      for (let gx = -4; gx <= 0; gx++) ctx.fillText(`${gx}`, sx(gx), H - 7);
+      ctx.textAlign = 'right';
+      ctx.fillText('X(m)', W - 6, H - 7);
+      for (let gy = -3; gy <= 3; gy++) ctx.fillText(`${gy}`, 28, sy(gy) + 4);
+
+      // 分幕专属元素
+      if (state.act === 0) {
+        const { ang, tx, ty, carTrue } = snap.extra;
+        const c = Math.cos(ang), s = Math.sin(ang);
+        // 赛场正确位置上的扫图车虚线目标位（摆正后实车框与点云将一起扣合到这里）
+        if (state.alignLerp < 0.96) {
+          drawCar(ctx, tr, carTrue.x, carTrue.y, carTrue.yaw, p.muted, 'transparent', true);
+        }
+        ctx.fillStyle = state.alignLerp > 0.85 ? p.success : p.primary;
+        FIELD_CLOUD.forEach(([px, py]) => {
+          ctx.beginPath(); ctx.arc(sx(c * px - s * py + tx), sy(s * px + c * py + ty), 2.5, 0, Math.PI * 2); ctx.fill();
+        });
+        ctx.beginPath(); ctx.arc(sx(snap.ptInMap.x), sy(snap.ptInMap.y), 6, 0, Math.PI * 2);
+        ctx.fillStyle = p.warning; ctx.fill();
+        drawPill(ctx, sx(snap.ptInMap.x), sy(snap.ptInMap.y) - 24, `L2角(${snap.ptInMap.x.toFixed(2)},${snap.ptInMap.y.toFixed(2)})`, p.warning, p);
+      } else if (state.act === 1) {
+        ctx.strokeStyle = p.success; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(sx(-2.2), sy(-1.2)); ctx.lineTo(sx(snap.baseFrame.x), sy(snap.baseFrame.y)); ctx.stroke();
+        ctx.strokeStyle = p.error; ctx.lineWidth = 1.8; ctx.setLineDash([5, 4]);
+        ctx.beginPath(); ctx.moveTo(sx(-2.2), sy(-1.2)); ctx.lineTo(sx(snap.estBase.x), sy(snap.estBase.y)); ctx.stroke();
+        ctx.setLineDash([]);
+        drawCar(ctx, tr, snap.estBase.x, snap.estBase.y, snap.estBase.yaw, p.error, p.errBg, true);
+        drawPill(ctx, sx(snap.estBase.x) + 36, sy(snap.estBase.y) - 22, `漂移估(${snap.estBase.x.toFixed(2)},${snap.estBase.y.toFixed(2)})`, p.error, p);
+      } else if (state.act === 2) {
+        const { rem, trueCar, errCm } = snap.extra;
+        // 赛前已摆正青底图（固定不动）
+        ctx.fillStyle = p.primary; ctx.globalAlpha = 0.5;
+        FIELD_CLOUD.forEach(([px, py]) => { ctx.beginPath(); ctx.arc(sx(px), sy(py), 2.1, 0, Math.PI * 2); ctx.fill(); });
+        ctx.globalAlpha = 1;
+        // 物理真车参考轮廓（现实中车一直停在 (-2.20, 1.30) 没瞬移）
+        drawCar(ctx, tr, trueCar.x, trueCar.y, trueCar.yaw, p.muted, p.panelBg, true);
+        if (rem > 0.08) {
+          drawPill(ctx, sx(trueCar.x) - 52, sy(trueCar.y), '物理真车(不动)', p.muted, p);
+        }
+        // 实时黄点云：与估计车体 base_link、odom 绑定为一个刚体整体一起被拉回！
+        ctx.fillStyle = p.warning;
+        FIELD_CLOUD.filter(([px, py]) => Math.hypot(px + 2.2, py - 1.3) < 2.2).forEach(([px, py]) => {
+          ctx.beginPath(); ctx.arc(sx(px + 0.36 * rem), sy(py + 0.24 * rem), 3.1, 0, Math.PI * 2); ctx.fill();
+        });
+        drawArrow(ctx, sx(-2.2), sy(-1.2), sx(snap.odomFrame.x), sy(snap.odomFrame.y), p.chart2, 2.3);
+        drawPill(ctx, sx(snap.baseFrame.x), sy(snap.baseFrame.y) - 30, `RViz车(${snap.baseFrame.x.toFixed(2)},${snap.baseFrame.y.toFixed(2)}) 误${errCm.toFixed(0)}cm`, errCm < 2 ? p.success : p.error, p);
+      } else {
+        // 幕 4 & 5：路径 + 红旗 + 车体系 vx(绿) / vy(蓝) / 合速度(红)
+        const path = computeL1Path(snap.baseFrame, state.goal);
+        ctx.strokeStyle = p.primary; ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        path.forEach((pt, i) => i === 0 ? ctx.moveTo(sx(pt.x), sy(pt.y)) : ctx.lineTo(sx(pt.x), sy(pt.y)));
+        ctx.stroke();
+
+        const gx = sx(state.goal.x), gy = sy(state.goal.y);
+        ctx.strokeStyle = p.error; ctx.lineWidth = 2.2;
+        ctx.beginPath(); ctx.moveTo(gx, gy); ctx.lineTo(gx, gy - 18); ctx.stroke();
+        ctx.fillStyle = p.error;
+        ctx.beginPath(); ctx.moveTo(gx, gy - 18); ctx.lineTo(gx + 13, gy - 13); ctx.lineTo(gx, gy - 8); ctx.closePath(); ctx.fill();
+        drawPill(ctx, gx, gy - 28, `红旗(${state.goal.x.toFixed(2)},${state.goal.y.toFixed(2)})`, p.error, p);
+
+        // 车体系 vx/vy 矢量分解
+        const c = Math.cos(snap.baseFrame.yaw), s = Math.sin(snap.baseFrame.yaw);
+        const sc = 3.2;
+        const vxe = { x: snap.baseFrame.x + c * state.mcuCmd.vx * sc, y: snap.baseFrame.y + s * state.mcuCmd.vx * sc };
+        const vye = { x: snap.baseFrame.x - s * state.mcuCmd.vy * sc, y: snap.baseFrame.y + c * state.mcuCmd.vy * sc };
+        const tot = { x: vxe.x - s * state.mcuCmd.vy * sc, y: vxe.y + c * state.mcuCmd.vy * sc };
+        drawArrow(ctx, sx(snap.baseFrame.x), sy(snap.baseFrame.y), sx(vxe.x), sy(vxe.y), p.success, 2.5);
+        drawArrow(ctx, sx(snap.baseFrame.x), sy(snap.baseFrame.y), sx(vye.x), sy(vye.y), p.chart2, 2.5);
+        drawArrow(ctx, sx(snap.baseFrame.x), sy(snap.baseFrame.y), sx(tot.x), sy(tot.y), p.error, 2.0);
+      }
+
+      // 真车体 + 4 套坐标轴同屏画齐（选中者加粗标 +X/+Y）
+      drawCar(ctx, tr, snap.baseFrame.x, snap.baseFrame.y, snap.baseFrame.yaw, state.navStop && is2D ? p.error : p.success, state.navStop && is2D ? p.errBg : p.okBg, false);
+      drawTriad(ctx, tr, snap.mapFrame,   0.56, 'map',       p.chart2,  state.activeFrame === 'map');
+      drawTriad(ctx, tr, snap.odomFrame,  0.50, 'odom',      p.warning, state.activeFrame === 'odom');
+      drawTriad(ctx, tr, snap.baseFrame,  0.54, 'base_link', p.success, state.activeFrame === 'base');
+      drawTriad(ctx, tr, snap.lidarFrame, 0.36, 'mid360',    p.primary, state.activeFrame === 'lidar');
+
+      // === 2. 右侧区块 A：4 个坐标系实时对照表 ===
+      refObjLabel.textContent = `观测对象：${snap.refName}`;
+      const rows = [
+        {
+          id: 'map', col: p.chart2, bg: p.blueBg,
+          name: '① map (赛场中心 · 全局规划看它)',
+          v1: `${snap.refName}: (${fmt(snap.ptInMap.x)}, ${fmt(snap.ptInMap.y)}) m`,
+          v2: `车底 base_link: (${fmt(snap.baseFrame.x)}, ${fmt(snap.baseFrame.y)}, ${Math.round(snap.baseFrame.yaw * 180 / Math.PI)}°)`
+        },
+        {
+          id: 'odom', col: p.warning, bg: p.warnBg,
+          name: '② odom (发车草稿纸 · 局部DWB看它)',
+          v1: `${snap.refName}: (${fmt(snap.ptInOdom.x)}, ${fmt(snap.ptInOdom.y)}) m`,
+          v2: `图钉位 map→odom: (${fmt(snap.odomFrame.x)}, ${fmt(snap.odomFrame.y)}) · 车在odom: (${fmt(snap.carInOdom.x)}, ${fmt(snap.carInOdom.y)})`
+        },
+        {
+          id: 'base', col: p.success, bg: p.okBg,
+          name: '③ base_link (车心随车转 · 速度参考系!)',
+          v1: `${snap.refName}: 前 ${fmt(snap.ptInBase.x)} m, 左 ${fmt(snap.ptInBase.y)} m`,
+          v2: `车自己恒为 (0.00, 0.00) · Nav2 速度永远按本系写`
+        },
+        {
+          id: 'lidar', col: p.primary, bg: p.priBg,
+          name: '④ mid360_link (车头+18cm · 高60cm · 倾20°)',
+          v1: `${snap.refName}: (${fmt(snap.ptInLidar.x)}, ${fmt(snap.ptInLidar.y)}, z=${fmt(snap.ptInLidar.z)}) m`,
+          v2: `原始激光点云系，先转平回 ③ 再做 z∈[0.08,1.2] 切片`
+        }
+      ];
+
+      frameTable.innerHTML = rows.map(r => {
+        const on = state.activeFrame === r.id;
+        return `
+          <div data-pick="${r.id}" class="frame-row rounded-lg border px-2.5 py-1.5"
+               style="border-color:${on ? r.col : p.border};background:${on ? r.bg : p.bg};border-width:${on ? '2px' : '1px'}">
+            <div class="flex items-center justify-between font-bold" style="color:${r.col}">
+              <span>${r.name}</span>
+              <span class="font-normal text-[var(--muted-foreground)]">${on ? '● 网格已显' : '点切'}</span>
+            </div>
+            <div class="font-mono text-[var(--foreground)] mt-0.5">${r.v1}</div>
+            <div class="font-mono text-[var(--muted-foreground)]">${r.v2}</div>
+          </div>
+        `;
+      }).join('');
+      frameTable.querySelectorAll('[data-pick]').forEach(el => {
+        el.addEventListener('click', () => { state.activeFrame = el.dataset.pick; syncControls(); });
+      });
+
+      // === 3. 右侧区块 B：Nav2 → r2_mcu 实时指令流 ===
+      const open = is2D && !state.navStop;
+      mcuPill.textContent = is2D ? (open ? 'MODE_NAV 放行' : 'MODE_STOP 锁死') : '定位准备阶段 (STOP)';
+      mcuPill.style.color = open ? p.success : (is2D ? p.error : p.muted);
+      mcuPill.style.borderColor = open ? p.success : (is2D ? p.error : p.border);
+      mcuPill.style.background = open ? p.okBg : (is2D ? p.errBg : p.panelBg);
+
+      const remDist = Math.hypot(state.goal.x - snap.baseFrame.x, state.goal.y - snap.baseFrame.y);
+      const spdMag = Math.hypot(state.mcuCmd.vx, state.mcuCmd.vy);
+      const linesB = is2D ? [
+        { k: '① Action /navigate_to_pose (map系)', v: `goal=(${state.goal.x.toFixed(2)}, ${state.goal.y.toFixed(2)})  余距 ${remDist.toFixed(2)}m`, c: p.error },
+        { k: '② DWB → /cmd_vel_nav_raw (base_link)', v: `vx=${fmt(state.rawCmd.vx)}  vy=${fmt(state.rawCmd.vy)}  wz=${fmt(state.rawCmd.wz)}`, c: p.muted },
+        { k: '③ 平滑 → /cmd_vel_nav 给 r2_mcu', v: `vx=${fmt(state.smoothCmd.vx)}  vy=${fmt(state.smoothCmd.vy)}  wz=${fmt(state.smoothCmd.wz)}`, c: p.primary },
+        { k: '④ r2_mcu 放行 → 下位机 / Gazebo', v: `vx=${fmt(state.mcuCmd.vx)}  vy=${fmt(state.mcuCmd.vy)}  wz=${fmt(state.mcuCmd.wz)}  |v|=${spdMag.toFixed(2)}≤0.30`, c: open ? p.success : p.error }
+      ] : [
+        { k: '当前处于定位/地图准备幕（未切 MODE_NAV）', v: 'r2_mcu 默认锁定 MODE_STOP，输出全 0.00', c: p.muted },
+        { k: '进入第 4 或第 5 幕即可点图放红旗：', v: '实时观察 Nav2 发往 r2_mcu 的 20Hz 全向速度流', c: p.primary }
+      ];
+      cmdPanel.innerHTML = linesB.map(it => `
+        <div class="rounded-md border border-[var(--card-border)] bg-[var(--background)] px-2 py-1">
+          <div class="text-[var(--muted-foreground)] font-sans font-semibold">${it.k}</div>
+          <div style="color:${it.c}">${it.v}</div>
+        </div>
+      `).join('');
+
+      // === 4. 右侧区块 C：4 舵轮实时解算特写 ===
+      const { ctx: sCtx, W: sW, H: sH } = prepCanvas(swerveCanvas);
+      wdLabel.textContent = open ? `看门狗 ${state.watchdogAge.toFixed(2)}s / 0.25s` : '四轮锁停 0.00 m/s';
+
+      const cx = sW * 0.5, cy = sH * 0.54;
+      const halfPx = Math.min(sH * 0.34, 52);
+      sCtx.fillStyle = p.panelBg; sCtx.strokeStyle = p.fg; sCtx.lineWidth = 1.5;
+      sCtx.fillRect(cx - halfPx, cy - halfPx, halfPx * 2, halfPx * 2);
+      sCtx.strokeRect(cx - halfPx, cy - halfPx, halfPx * 2, halfPx * 2);
+
+      // 车头朝上 + 中央速度合成箭
+      sCtx.font = 'bold 12px sans-serif'; sCtx.fillStyle = p.muted; sCtx.textAlign = 'center';
+      sCtx.fillText('▲ 车头 +X (左为 +Y)', cx, cy - halfPx - 7);
+      const { vx, vy, wz } = state.mcuCmd;
+      if (Math.hypot(vx, vy) > 0.01) {
+        // 屏幕里 +X 向上 (-y), +Y 向左 (-x)
+        drawArrow(sCtx, cx, cy, cx - vy * 150, cy - vx * 150, p.error, 2.2);
+      }
+
+      const L = 0.26;
+      const wheels = [
+        { tag: 'FL前左', rx: +L, ry: +L, px: cx - halfPx * 0.78, py: cy - halfPx * 0.78, lx: 10, al: 'left' },
+        { tag: 'FR前右', rx: +L, ry: -L, px: cx + halfPx * 0.78, py: cy - halfPx * 0.78, lx: sW - 10, al: 'right' },
+        { tag: 'RL后左', rx: -L, ry: +L, px: cx - halfPx * 0.78, py: cy + halfPx * 0.78, lx: 10, al: 'left' },
+        { tag: 'RR后右', rx: -L, ry: -L, px: cx + halfPx * 0.78, py: cy + halfPx * 0.78, lx: sW - 10, al: 'right' }
+      ];
+
+      wheels.forEach(w => {
+        const wvx = vx - wz * w.ry;
+        const wvy = vy + wz * w.rx;
+        const spd = Math.hypot(wvx, wvy);
+        const deg = spd > 0.005 ? Math.round(Math.atan2(wvy, wvx) * 180 / Math.PI) : 0;
+        const canvasAng = spd > 0.005 ? Math.atan2(-wvx, -wvy) : -Math.PI / 2;
+
+        sCtx.save();
+        sCtx.translate(w.px, w.py);
+        sCtx.rotate(canvasAng + Math.PI / 2);
+        sCtx.fillStyle = spd > 0.008 ? p.primary : p.muted;
+        sCtx.fillRect(-6, -13, 12, 26);
+        sCtx.strokeStyle = p.bg; sCtx.lineWidth = 1.5;
+        const off = state.wheelSpin % 10;
+        for (let k = -10; k <= 10; k += 10) {
+          const yy = ((k + off + 13) % 26) - 13;
+          sCtx.beginPath(); sCtx.moveTo(-5, yy); sCtx.lineTo(5, yy); sCtx.stroke();
+        }
+        sCtx.restore();
+
+        sCtx.font = '12px monospace';
+        sCtx.fillStyle = spd > 0.008 ? p.primary : p.muted;
+        sCtx.textAlign = w.al;
+        sCtx.fillText(`${w.tag} ${deg}°`, w.lx, w.py - 2);
+        sCtx.fillStyle = p.fg;
+        sCtx.fillText(`${spd.toFixed(2)} m/s`, w.lx, w.py + 13);
+      });
+    }
+
+    function syncControls() {
+      const p = getPalette();
+      const onCls = ['bg-[var(--primary)]', 'text-[var(--primary-foreground)]'];
+      const offCls = ['text-[var(--muted-foreground)]', 'hover:text-[var(--foreground)]'];
+      actBtns.forEach(b => {
+        const on = Number(b.dataset.act) === state.act;
+        b.classList.remove(...onCls, ...offCls);
+        b.classList.add(...(on ? onCls : offCls));
+      });
+
+      const fColors = { map: p.chart2, odom: p.warning, base: p.success, lidar: p.primary };
+      frameBtns.forEach(b => {
+        const fid = b.dataset.frame;
+        const on = fid === state.activeFrame;
+        b.style.borderColor = on ? fColors[fid] : p.border;
+        b.style.color = on ? fColors[fid] : p.muted;
+        b.style.background = on ? p.panelBg : 'transparent';
+        b.style.fontWeight = on ? '700' : '400';
+      });
+
+      const isNavAct = state.act === 3 || state.act === 4;
+      yawControls.classList.toggle('hidden', !isNavAct);
+      chkLock.checked = state.lockInPlace;
+      btnSpin.textContent = state.autoSpin ? '⏸ 停转' : '转一圈';
+      yawVal.textContent = `${Math.round(state.car.yaw * 180 / Math.PI)}°`;
+
+      const infos = [
+        { title: '第 1 幕：赛前扫图歪点云 + 扫图车整体摆正对齐 map', badge: '幕1 · 赛前对齐', btn: state.scanAligned ? '打回歪图' : '一键摆正对齐', text: '点右上「一键摆正对齐」：扫图车(base_link)、mid360、扫图原点与蓝点云作为一个刚体整体一起旋正平移，扣回赛场正位与 L2(-1.50,+1.50)。' },
+        { title: '第 2 幕：赛中发车钉下 odom 草稿纸与缓慢漂移', badge: '幕2 · odom 缓漂', btn: state.driftPaused ? '继续行驶' : '暂停观察坐标', text: '切到 odom 网格看：发车图钉固定，车在 odom 里平滑推进但误差渐涨，红虚影与真车越拉越远。' },
+        { title: '第 3 幕：拼图拽动 map→odom，RViz 估计车体与黄点云整体归真', badge: '幕3 · map→odom', btn: state.matched ? '重演漂移错位' : '执行旧图拼图拽回', text: '物理真车(灰虚框)一直不动；点「执行旧图拼图拽回」，odom 图钉、估计车体 base_link 和实时黄点云作为一个整体一起拉回扣合真车，同时车在 odom 里的局部坐标 (+0.36,+2.74) 纹丝不动！' },
+        { title: '第 4 幕：2D 封坡口黑白图导航（点 L1 白区放红旗！）', badge: '幕4 · 全向 Nav2', btn: '随机换红旗目标', text: '勾上「原地锁位转头看分解」再点「转一圈」：亲眼看到 map/odom 坐标丝毫不变，而 base_link 目标坐标、Nav2 的 (vx,vy) 与 4 舵轮转角全同步旋转，推力红箭始终指着红旗！' },
+        { title: '第 5 幕：/cmd_vel_nav 过 r2_mcu 阀门驱动 4 舵轮', badge: '幕5 · MCU→4舵轮', btn: state.navStop ? '恢复 MODE_NAV 运行' : '突发：切 MODE_STOP 急停', text: 'Nav2 从不直接控轮子，发出的 base_link 速度必须过 r2_mcu 阀门与 0.25s 看门狗，再由下位机拆给 4 个舵轮；点急停瞬间全归零！' }
+      ][state.act];
+
+      mapTitle.textContent = infos.title;
+      stageBadge.textContent = infos.badge;
+      stageBadge.style.color = p.primary;
+      stageBadge.style.borderColor = p.primary;
+      stageBadge.style.background = p.priBg;
+      btnPrimary.textContent = infos.btn;
+      storyExplain.textContent = infos.text;
+    }
+
+    mapCanvas.addEventListener('click', ev => {
+      if (state.act !== 3 && state.act !== 4) return;
+      const rect = mapCanvas.getBoundingClientRect();
+      const tr = makeTr(rect.width, rect.height);
+      const wx = tr.wx(ev.clientX - rect.left);
+      const wy = tr.wy(ev.clientY - rect.top);
+      const inL1 = wx >= -2.75 && wx <= -0.25 && wy >= -2.75 && wy <= 2.75;
+      const inL2 = wx >= -1.65 && wx <= 0.1 && wy >= -1.65 && wy <= 1.65;
+      if (inL1 && !inL2) {
+        state.goal.x = wx; state.goal.y = wy; state.navStop = false;
+        syncControls();
+      }
+    });
+
+    actBtns.forEach(b => b.addEventListener('click', () => {
+      state.act = Number(b.dataset.act);
+      if (state.act === 3 || state.act === 4) state.navStop = false;
+      syncControls();
+    }));
+
+    frameBtns.forEach(b => b.addEventListener('click', () => {
+      state.activeFrame = b.dataset.frame;
+      syncControls();
+    }));
+
+    chkLock.addEventListener('change', e => {
+      state.lockInPlace = e.target.checked;
+      if (!state.lockInPlace) state.autoSpin = false;
+      syncControls();
+    });
+
+    yawSlider.addEventListener('input', e => {
+      state.autoSpin = false;
+      state.lockInPlace = true;
+      state.car.yaw = (Number(e.target.value) * Math.PI) / 180;
+      syncControls();
+    });
+
+    btnSpin.addEventListener('click', () => {
+      state.lockInPlace = true;
+      state.autoSpin = !state.autoSpin;
+      syncControls();
+    });
+
+    btnPrimary.addEventListener('click', () => {
+      if (state.act === 0) state.scanAligned = !state.scanAligned;
+      else if (state.act === 1) state.driftPaused = !state.driftPaused;
+      else if (state.act === 2) state.matched = !state.matched;
+      else if (state.act === 3) {
+        const spots = [[-2.2, 2.2], [-2.2, -2.2], [-0.9, 2.2], [-0.9, -2.2], [-2.2, 0.0]];
+        const pick = spots[Math.floor(Math.random() * spots.length)];
+        state.goal.x = pick[0]; state.goal.y = pick[1];
+      } else state.navStop = !state.navStop;
+      syncControls();
+    });
+
+    let lastTs = performance.now();
+    function loop(now) {
+      const dt = Math.min(0.05, (now - lastTs) / 1000);
+      lastTs = now;
+      state.t += dt;
+      stepPhysics(dt);
+      const snap = getFrameSnapshot();
+      yawVal.textContent = `${Math.round(snap.baseFrame.yaw * 180 / Math.PI)}°`;
+      drawAll(snap);
+      requestAnimationFrame(loop);
+    }
+
+    window.addEventListener('themechange', syncControls);
+    syncControls();
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+<!-- R2 多航点极简行为树（NavigateThroughPoses）：
+     同样彻底禁止 BackUp / Spin，供进场或台面多段折线巡航使用。 -->
+<root main_tree_to_execute="MainTree">
+  <BehaviorTree ID="MainTree">
+    <PipelineSequence name="NavigateThroughPosesOnPlatform">
+      <RateController hz="2.0">
+        <Sequence name="ComputeMultiGoalPath">
+          <RemovePassedGoals input_goals="{goals}" output_goals="{goals}" radius="0.30"/>
+          <ComputePathThroughPoses goals="{goals}" path="{path}" planner_id="GridBased"/>
+        </Sequence>
+      </RateController>
+      <FollowPath path="{path}" controller_id="FollowPath" goal_checker_id="general_goal_checker"/>
+    </PipelineSequence>
+  </BehaviorTree>
+</root>

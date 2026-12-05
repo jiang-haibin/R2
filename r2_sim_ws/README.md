@@ -1,195 +1,282 @@
-# R2 国赛场地手动扫图指南
+# R2 仿真工作空间使用手册（`r2_sim_ws`）
 
-在上位机3用键盘移动一台虚拟 MID-360，边扫描边用 FAST-LIO2 建图，查看对照 Gazebo 真值的轨迹误差，最后保存 PCD 点云。运行环境为 Ubuntu 22.04、ROS 2 Humble 和 Gazebo Fortress。2026-11-24 用户反馈使用流程已跑通。
+运行环境：**上位机3**（Ubuntu 22.04 + ROS 2 Humble + Gazebo Fortress），目录 `/home/rc/r2_sim_ws`。
 
-## MCU 通信与理想底盘
+> **使用前先记住 2 条规则：**
+> 1. **每个新开终端的第一条命令固定都是**：`source ~/r2_sim_ws/scripts/activate_ros.sh`（自动加载 Humble、Livox、LIO、`r2_ws`、`r2_sim_ws` 并锁死仿真域 `ROS_DOMAIN_ID=87`）。
+> 2. **同一时间只运行下面 1 个功能！** 切换功能前，先在旧终端里按 `Ctrl+C` 把上一次的 Gazebo 和所有节点全关停。
 
-上位机3仿真域 87。在第一个终端启动场景和模拟 MCU。
+---
 
+## 一、先选你要做什么（4 个独立功能总表）
+
+| 功能 | 一句话说明 | 需要开几个终端 | 底层组合 | 直达 |
+| --- | --- | :---: | --- | --- |
+| **功能 1｜Nav2 鼠标指点导航** | 在 RViz2 里点地图，车自动避障开过去停稳（**日常调试最常用**） | 3 | Gazebo + `r2_mcu` + 理想定位 + `r2_nav` + RViz2 | [前往功能 1](#功能-1nav2-鼠标指点导航最常用) |
+| **功能 2｜Nav2 一键自动验收** | 不点鼠标，自动跑直行、转向、中途取消停车并出 JSON 报告 | 3 | Gazebo + `r2_mcu` + 理想定位 + `r2_nav` + 验收脚本 | [前往功能 2](#功能-2nav2-一键自动验收测试) |
+| **功能 3｜MCU 模式仲裁与手动遥控** | 不开 Nav2，测 `STOP/NAV/ALIGN/MANUAL` 切模式、键盘开车、超时停车 | 2 | Gazebo + `r2_mcu` + 手动发速/键盘 | [前往功能 3](#功能-3mcu-模式仲裁与手动遥控) |
+| **功能 4｜手动扫图与 FAST-LIO2 建图** | 不开 MCU/Nav2，键盘移动虚拟 MID-360，看 FAST-LIO2 误差并存 `.pcd` | 3～4 | Gazebo + FAST-LIO2 + 误差工具 + 键盘 | [前往功能 4](#功能-4手动扫图与-fast-lio2-定位误差测试) |
+
+> **关键区别**：功能 1、2 用的是**理想定位**（`ideal_odom:=true lio:=false`，测试 Nav2 本身）；功能 4 用的是 **FAST-LIO2 雷达定位**（`lio:=true ideal_odom:=false`）。`field.launch.py` 会**强制拦截**同时开启二者，避免争抢 TF。
+
+---
+
+<a id="l1-全向裁剪版-nav2-仿真"></a>
+<a id="功能-1nav2-鼠标指点导航最常用"></a>
+
+## 功能 1｜Nav2 鼠标指点导航（最常用）
+
+- **干什么**：在红方 L1 台面上，用预配好的 RViz2 俯视图看地图、代价地图、矩形足迹和过滤点云，用鼠标 `2D Goal Pose` 点哪、车往哪开并自动停稳。
+- **需要 3 个桌面终端**（依次启动，前一个就绪后再开下一个）：
+
+### 终端 1：启动仿真场地 + `r2_mcu` + 理想定位
+```bash
+source ~/r2_sim_ws/scripts/activate_ros.sh
+ros2 launch ~/r2_sim_ws/launch/field.launch.py mcu:=true lio:=false ideal_odom:=true
+```
+> 看到 Gazebo 窗口加载出比赛场地，且终端无报错即可继续（SSH 无桌面时末尾加 `headless:=true`）。
+
+### 终端 2：启动全向裁剪版 Nav2（含 STVL 动态障碍层与点云切片）
+```bash
+source ~/r2_sim_ws/scripts/activate_ros.sh
+ros2 launch r2_nav nav2.launch.py map:="$HOME/r2_sim_ws/maps/l1_map.yaml" use_stvl:=true
+```
+> 等待终端打印 **`Managed nodes are active`**（约 3 秒）表示 Nav2 就绪。若只想测纯静态地图、不加载点云，把 `use_stvl:=true` 改成 `use_stvl:=false`。
+
+### 终端 3：放行导航模式并打开预配好的 RViz2
+```bash
+source ~/r2_sim_ws/scripts/activate_ros.sh
+# 必须先切入 NAV 模式（r2_mcu 默认 STOP，不切的话车不会动）
+ros2 service call /set_mode r2_msgs/srv/SetMode '{mode: 1}'
+# 一键打开带全部图层的俯视图（无需手动 Add）
+rviz2 -d "$(ros2 pkg prefix --share r2_nav)/config/nav2.rviz" --ros-args -p use_sim_time:=true
+```
+
+### 怎么操作与看结果
+1. RViz2 打开后直接能看到：**黑白 L1 静态地图**（台沿与坡道口已涂黑封死）、**彩色局部代价地图**、**青色矩形车体足迹**、**橙色过滤点云**。
+2. 点击顶部工具栏 **`2D Goal Pose`**，在**白色 L1 区域内**按住左键往目标车头方向拖一下松手：
+   - RViz2 会画出**绿色全局路径**，青色车体框会沿路径平移/转向开往目标并停稳，同时 Gazebo 窗口里的 `0.65 × 0.65 m` 简化车体与顶部 MID-360 同步移动（车体为纯视觉结构，不参与碰撞也不挡雷达射线；如需退回裸 MID-360 方块，终端 1 追加 `chassis:=false`）。
+3. **随时急停**：在任意加载了仿真环境的终端执行 `ros2 service call /set_mode r2_msgs/srv/SetMode '{mode: 0}'`，车会立刻清零速度停下。
+4. **退出**：依次在终端 3、2、1 按 `Ctrl+C`。
+
+---
+
+<a id="功能-2nav2-一键自动验收测试"></a>
+
+## 功能 2｜Nav2 一键自动验收测试
+
+- **干什么**：不人工点鼠标，用脚本自动跑红方 L1 三组固定用例（① 北行转向到点、② 转东到 L1 内侧、③ 发车 `1.5 s` 后中途取消并验证实速归零），打印完整 JSON 验收结果。
+- **需要 3 个终端**（纯验证可全在 SSH 无窗口执行）：
+
+### 终端 1：启动仿真场地 + `r2_mcu` + 理想定位
+```bash
+source ~/r2_sim_ws/scripts/activate_ros.sh
+ros2 launch ~/r2_sim_ws/launch/field.launch.py headless:=true mcu:=true lio:=false ideal_odom:=true
+```
+
+### 终端 2：启动全向裁剪版 Nav2
+```bash
+source ~/r2_sim_ws/scripts/activate_ros.sh
+ros2 launch r2_nav nav2.launch.py map:="$HOME/r2_sim_ws/maps/l1_map.yaml" use_stvl:=true
+```
+> 等待打印 **`Managed nodes are active`**。
+
+### 终端 3：执行一键自动验收脚本
+```bash
+source ~/r2_sim_ws/scripts/activate_ros.sh
+python3 ~/r2_sim_ws/tools/nav_ab_smoke.py --cancel-sec 1.5
+```
+
+### 怎么看结果与退出
+- 约 25 秒跑完，脚本自动切 `NAV`、跑完 3 组用例后自动切回 `STOP` 并输出 JSON：
+  - `case_1`、`case_2` 应为 `"action_status": 4`（`SUCCEEDED`）、`"stopped_cleanly": true`、`err_xy_m < 0.05`；
+  - `case_3` 应为 `"action_status": 5`（`CANCELED`）、`"stopped_cleanly": true`；
+  - 末尾 `"final_stop_verified": true`。
+- 退出：在终端 2、1 按 `Ctrl+C`。
+
+---
+
+<a id="mcu-通信与理想底盘"></a>
+<a id="功能-3mcu-模式仲裁与手动遥控"></a>
+
+## 功能 3｜MCU 模式仲裁与手动遥控
+
+- **干什么**：**不启动 Nav2 和 LIO**，专门验证 `r2_mcu` 的 `STOP / NAV / ALIGN / MANUAL` 模式选择、速度限幅、0.25 s 超时停车、以及键盘直接开动理想底盘。
+- **需要 2 个终端**：
+
+### 终端 1：启动仿真场地 + `r2_mcu`（不开 LIO 和理想定位）
 ```bash
 source ~/r2_sim_ws/scripts/activate_ros.sh
 ros2 launch ~/r2_sim_ws/launch/field.launch.py mcu:=true lio:=false
 ```
 
-在第二个终端切入导航速度模式，持续发送前进指令。按 Ctrl+C 停止发送，MCU 命令超时后模型停住。
+### 终端 2：二选一进行控制测试
 
+- **选项 A：测试 `NAV` 通道定向前进 + 超时自动停车**
+  ```bash
+  source ~/r2_sim_ws/scripts/activate_ros.sh
+  ros2 service call /set_mode r2_msgs/srv/SetMode '{mode: 1}'
+  ros2 topic pub -r 10 /cmd_vel_nav geometry_msgs/msg/Twist '{linear: {x: 0.18}}'
+  ```
+  > 按 `Ctrl+C` 停止发指令后，超过 0.25 s `r2_mcu` 会自动发零速让底盘停稳。
+
+- **选项 B：用键盘走 `MANUAL` 通道全向遥控小车**
+  ```bash
+  source ~/r2_sim_ws/scripts/activate_ros.sh
+  ros2 service call /set_mode r2_msgs/srv/SetMode '{mode: 3}'
+  python3 ~/r2_sim_ws/tools/teleop.py --ros-args -r /sim/mid360/cmd_vel:=/cmd_vel_manual
+  ```
+  > 焦点留在终端 2：W/S 前后、A/D 横移、Q/E 转向、空格停车、X 退出。
+
+### 如何核对实速反馈
+另开一个终端（先 `source ~/r2_sim_ws/scripts/activate_ros.sh`）：
+```bash
+# 查看 Gazebo 反馈的底盘真实平面速度（m/s、rad/s）
+ros2 topic echo /sim/chassis/odom --field twist.twist
+# 查看 r2_mcu 当前控制模式与已受理速度
+ros2 topic echo /mcu_state --once
+```
+> 说明：前进（`+X`）、左移（`+Y`）单位 m/s，逆时针转向（`+Z`）单位 rad/s；机构抓放走模拟 `McuAction`，`block_detected_valid` 恒为 `false`。退出在终端 2、1 按 `Ctrl+C`。
+
+---
+
+<a id="功能-4手动扫图与-fast-lio2-定位误差测试"></a>
+
+## 功能 4｜手动扫图与 FAST-LIO2 定位误差测试
+
+- **干什么**：**不启动 `r2_mcu` 和 Nav2**，用键盘直接推动虚拟 MID-360 扫描比赛场地，运行 FAST-LIO2 实时建图、对照 Gazebo 真值看定位误差，最后保存三维 `.pcd` 点云图。
+- **需要 3 个必需终端 + 1 个可选可视化终端**：
+
+### 终端 1：启动场地、虚拟 MID-360 与 FAST-LIO2
 ```bash
 source ~/r2_sim_ws/scripts/activate_ros.sh
-ros2 service call /set_mode r2_msgs/srv/SetMode '{mode: 1}'
-ros2 topic pub -r 10 /cmd_vel_nav geometry_msgs/msg/Twist '{linear: {x: 0.18}}'
-```
-
-`/mcu_state.commanded_velocity` 记录 MCU 已受理的命令。`/sim/chassis/cmd_vel` 把仲裁后的车体系速度送给 Gazebo，`/sim/chassis/odom` 的 `twist.twist` 根据模型位姿变化给出仿真实速。前进、左移为 m/s，逆时针转向为 rad/s。可在已加载仿真环境的终端用 `ros2 topic echo /sim/chassis/odom --field twist.twist` 观察反馈。键盘联调选择 `mode: 3` 后运行 `python3 ~/r2_sim_ws/tools/teleop.py --ros-args -r /sim/mid360/cmd_vel:=/cmd_vel_manual`。机构抓放使用模拟 Action，夹持传感器状态仍为未知。
-
-雷达光心默认位于本次轮下水平行驶面上方 **0.60 m**。默认 L1 台面场地 Z 为 0.60 m，光心 Z 为 1.20 m。换层起测时，同时指定该层的平面位置和 `surface_z`。例如地面可追加 `spawn_x:=-4.4 spawn_y:=-4.4 surface_z:=0`，L2 可追加 `spawn_x:=-0.8 spawn_y:=-0.8 surface_z:=0.90`，对应光心 Z 为 0.60 m 和 1.50 m。理想底盘在选定高度平移和转向。手动扫图的绝对光心高度仍可用 `spawn_z` 显式覆盖。以上为仿真安装口径，实车参数待机械定型。
-
-## 启动和操作
-
-在**上位机3的桌面**打开终端。每个新终端只需加载统一环境脚本（已收敛 Humble、`livox_ws`、`lio_ws`、`r2_sim_ws` 及默认 `ROS_DOMAIN_ID=87`、`ROS_LOCALHOST_ONLY=1`、`IGN_PARTITION=r2_sim_87`）：
-
-```bash
-source ~/r2_sim_ws/scripts/activate_ros.sh
-```
-
-**终端 1 打开 Gazebo 并启动定位。**
-
-```bash
 ros2 launch ~/r2_sim_ws/launch/field.launch.py
 ```
+> 默认即 `lio:=true mcu:=false ideal_odom:=false`，默认出生在红方 L1 `(-2.2, 0.5)`、雷达光心高出 L1 台面 `0.60 m`（场地绝对 `Z = 1.20 m`）。只看原始雷达不跑 FAST-LIO2 可加 `lio:=false`。
 
-**终端 2 启动误差显示。** 移动前先运行，等它开始打印误差。第一对有效位姿用于对齐起点和航向。
-
+### 终端 2：实时打印 FAST-LIO2 相对真值的误差
 ```bash
+source ~/r2_sim_ws/scripts/activate_ros.sh
 python3 ~/r2_sim_ws/tools/lio_error.py
 ```
+> 移动前先启动，第一对有效位姿用于对齐起点与航向，随后每秒打印 `XY / Z / Yaw / 3D RMSE / N`。
 
-**终端 3 控制雷达。** 焦点留在这个终端。W/S 前后，A/D 左右，Q/E 转向，空格停车，X 退出。停止输入约 0.28 秒后速度清零。
-
+### 终端 3：键盘控制虚拟雷达移动
 ```bash
+source ~/r2_sim_ws/scripts/activate_ros.sh
 python3 ~/r2_sim_ws/tools/teleop.py
 ```
+> 焦点留在终端 3：W/S 前后、A/D 左右、Q/E 转向、空格停车、X 退出（松键约 0.28 s 自动停）。
 
-**另开一个桌面终端查看点云。** Gazebo 窗口显示既定场地和雷达位置，RViz 显示算法测到的点云。若需要手动选显示项，`Fixed Frame` 用 `camera_init`，`/cloud_registered` 显示已配准扫描，`/Laser_map` 显示累计地图。
-
+### 终端 4（可选）：在 RViz2 查看 FAST-LIO2 点云与累计地图
 ```bash
+source ~/r2_sim_ws/scripts/activate_ros.sh
 rviz2 -d "$(ros2 pkg prefix --share fast_lio)/rviz/fastlio.rviz" --ros-args -p use_sim_time:=true
 ```
+> 若手动选显示项：`Fixed Frame` 为 `camera_init`，`/cloud_registered` 为当前帧，`/Laser_map` 为累计地图。
 
-**扫完后停住雷达，再保存点云。** 用已加载环境的终端运行保存命令。
+### 扫完保存 `.pcd` 点云并退出
+1. 先按空格把雷达停稳，在任意已加载仿真环境的终端执行：
+   ```bash
+   ros2 service call /map_save std_srvs/srv/Trigger '{}'
+   ```
+2. 看到返回 `success=True` 后，按终端 1 启动时打印的路径在 `~/robot_data/sim/maps/` 确认新生成的 `.pcd` 文件。
+3. 退出：终端 3 按 `X`，其余终端按 `Ctrl+C`。
+
+---
+
+<a id="常用操作切换层重建地图与排障"></a>
+
+## 五、常用操作：换层起测、地图说明与排障速查
+
+### 1. 更换出生位置与测试层（适用于功能 1～4 的终端 1）
+
+雷达光心默认位于本次轮下水平行驶面上方 **`0.60 m`**，换层时同时传该层的平面坐标和 `surface_z`（绝对高度仍可用 `spawn_z` 覆盖）：
+
+| 目标层 | 终端 1 追加参数 | 对应雷达光心场地 Z | 功能 1/2 终端 2 配套地图 |
+| --- | --- | :---: | --- |
+| **红方 L1（默认）** | 无需追加（默认 `-2.2, 0.5, surface_z:=0.60`） | `1.20 m` | `maps/l1_map.yaml` |
+| **红方 L1 窄口专项测试** | 无需追加（或出生在传递区附近） | `1.20 m` | `maps/l1_transfer_test_map.yaml` |
+| **红方 L2（3×3 m）** | `spawn_x:=-0.8 spawn_y:=-0.8 surface_z:=0.90` | `1.50 m` | `maps/l2_map.yaml` |
+| **地面区（仅扫图/调试）** | `spawn_x:=-4.4 spawn_y:=-4.4 surface_z:=0` | `0.60 m` | `maps/entry_map.yaml`（爬坡待带重力 3D 模型） |
+
+### 2. 四张二维地图有什么区别 & 怎么重新生成
+
+| 地图文件 | 适用场景 | 边界处理 |
+| --- | --- | --- |
+| `maps/l1_map.yaml` | **L1 正式巡航（默认）** | 台沿内缩涂黑 + **坡道/传递区口彻底封死**（满足规则上台后不回地面） |
+| `maps/l1_transfer_test_map.yaml` | L1 过 `1.00 m` 窄口专项测试 | 打通红/蓝方 `1.00 m` 传递区开口，用于测矩形足迹过窄口 |
+| `maps/l2_map.yaml` | L2 台面巡航 | 仅 `3×3 m` 顶面空闲，四周悬崖与中央圆柱 `(0,0)` 涂黑 |
+| `maps/entry_map.yaml` | 地面进场地图（预留） | 地面→坡道→传递区→L1 打通，坡道外悬崖与南侧楼梯涂黑 |
+
+修改 `worlds/nvwa_v3.sdf` 后，运行下面一条命令即可重新生成全套 `600×600 px @ 0.02 m/px` 地图与 `maps/waypoints.yaml`（自带逐厘米连通性与封口自检）：
 
 ```bash
-ros2 service call /map_save std_srvs/srv/Trigger '{}'
+source ~/r2_sim_ws/scripts/activate_ros.sh
+python3 ~/r2_sim_ws/tools/gen_2d_maps.py
 ```
 
-等待服务返回 `success=True`，再按终端 1 打印的完整路径确认 PCD 文件。每次启动生成一个新的目标文件名，路径在 `~/robot_data/sim/maps/`。保存完可按 X 退出键盘控制，再用 Ctrl+C 退出误差和场地进程。
+### 3. 运行中常用快捷指令（功能 1 / 功能 2 运行期间）
 
-默认起点在红方 L1，场地坐标 `(-2.2, 0.5, 1.2)` m。Z 以地面为零，默认雷达比 L1 顶面高 0.60 m，手动平移保持出生高度。换位置时指定 `spawn_x`、`spawn_y`，换行驶面时同时指定 `surface_z`。单独对照绝对高度时使用 `spawn_z`。从 SSH 启动可加 `headless:=true`，只试扫雷达可加 `lio:=false`。
+```bash
+# 切模式：0=STOP(急停)  1=NAV(导航)  2=ALIGN(精对位)  3=MANUAL(手动)
+ros2 service call /set_mode r2_msgs/srv/SetMode '{mode: 1}'
 
-## 文件和构建位置
+# 运行中动态切换地图（例如换到 L2）并清空代价地图残影
+ros2 service call /map_server/load_map nav2_msgs/srv/LoadMap "{map_url: '$HOME/r2_sim_ws/maps/l2_map.yaml'}"
+ros2 service call /global_costmap/clear_entirely_global_costmap nav2_msgs/srv/ClearEntireCostmap '{}'
+ros2 service call /local_costmap/clear_entirely_local_costmap nav2_msgs/srv/ClearEntireCostmap '{}'
 
-上位机运行目录是 `/home/rc/r2_sim_ws`，对应本仓库中的 `r2_sim_ws/`。
+# 开关前方 350 mm 抱石 Self-CropBox 点云自裁盒（use_stvl:=true 时有效）
+ros2 param set /cloud_filter carrying_block true
+```
 
-| 相对路径 | 负责的事 |
+### 4. 高频报错排障表
+
+| 现象 | 常见原因 | 立刻怎么修 |
+| --- | --- | --- |
+| **RViz2 点了 `2D Goal Pose`，绿线画出来了但车不动** | 忘了把 `r2_mcu` 从默认 `STOP (0)` 切到 `NAV (1)` | 运行 `ros2 service call /set_mode r2_msgs/srv/SetMode '{mode: 1}'`，再发一次目标 |
+| **RViz2 里 `Map` 报红字 `Empty topic name` 或 `No map received`** | 没用预设 `nav2.rviz`，手动新建的 `Map` 没填话题或 QoS 不匹配 | 改用 `rviz2 -d "$(ros2 pkg prefix --share r2_nav)/config/nav2.rviz" --ros-args -p use_sim_time:=true`；或手动把 `Topic` 填 `/map`、展开后 `Durability Policy` 改 `Transient Local` |
+| **启动 `field.launch.py` 立刻报错“禁止同时启用 lio 与 ideal_odom”** | 把功能 1/2 和功能 4 的参数混传了 | 跑 Nav2 理想定位用 `lio:=false ideal_odom:=true`；跑 FAST-LIO2 扫图用 `lio:=true ideal_odom:=false` |
+| **其他终端看不到任何话题或误差不刷新** | 新终端忘了先 `source` 仿真脚本，导致 `ROS_DOMAIN_ID` 不是 `87` | 先检查 `echo $ROS_DOMAIN_ID`，未显示 `87` 则执行 `source ~/r2_sim_ws/scripts/activate_ros.sh` |
+| **需要确认仿真数据流是否活着** | 排查时钟、雷达与定位话题 | `ros2 topic list -t --no-daemon`、`ros2 topic echo /clock --once`、`ros2 topic echo /odom --once`（功能 4 查 `/Odometry` 与 `/sim/ground_truth/odometry`） |
+
+---
+
+# 附录：目录结构、技术原理与历史验证记录
+
+## 附录 A：文件与构建位置
+
+上位机运行目录为 `/home/rc/r2_sim_ws`，对应本仓库中的 `r2_sim_ws/`。
+
+| 相对路径 | 职责 |
 | --- | --- |
-| [`worlds/nvwa_v3.sdf`](worlds/nvwa_v3.sdf) | 摆放赛场固定几何和地面标识 |
-| [`models/mid360.sdf`](models/mid360.sdf) | 定义单雷达、内置 IMU 和 Gazebo 速度插件 |
-| [`config/field_bridge.yaml`](config/field_bridge.yaml) | 配置 Gazebo 和 ROS 之间的话题方向 |
-| [`config/mid360_fastlio.yaml`](config/mid360_fastlio.yaml) | 设置 FAST-LIO2 的输入、点云滤波和外参 |
-| [`launch/field.launch.py`](launch/field.launch.py) | 启动场地、生成雷达、配置通信域并按需启动定位 |
-| [`scripts/activate_ros.sh`](scripts/activate_ros.sh) 和 [`scripts/build_ros.sh`](scripts/build_ros.sh) | 一键加载仿真运行环境与隔离构建仿真插件 |
-| [`tools/teleop.py`](tools/teleop.py) 和 [`tools/lio_error.py`](tools/lio_error.py) | 分别负责终端键盘和轨迹误差显示 |
+| [`worlds/nvwa_v3.sdf`](worlds/nvwa_v3.sdf) | 女娲补天竞技赛 V3 固定几何与地面标识（原点在场地中心，X 东、Y 北、Z 上） |
+| [`models/mid360.sdf`](models/mid360.sdf) | 无重力平面理想底盘刚体（默认带 `0.65 × 0.65 m` 纯视觉简化车体与车头指示，可由 `chassis:=false` 隐藏）、内置 200 Hz IMU、速度控制/里程计与 MID-360 扫描插件 |
+| [`config/field_bridge.yaml`](config/field_bridge.yaml) | Gazebo ↔ ROS 2 话题桥接（`/clock`、`/livox/imu`、速度、`/sim/chassis/odom`） |
+| [`config/mid360_fastlio.yaml`](config/mid360_fastlio.yaml) | 功能 4 中 FAST-LIO2 的话题、点云滤波与零外参配置 |
+| [`launch/field.launch.py`](launch/field.launch.py) | 统一仿真启动入口（按参数切换功能 1/2/3/4，校验域 `87` 并拦截实机域 `81`） |
+| [`scripts/activate_ros.sh`](scripts/activate_ros.sh) / [`scripts/build_ros.sh`](scripts/build_ros.sh) | 一键加载仿真运行环境 / 隔离构建 `livox_mid360_gz_sim` 插件 |
+| [`tools/gen_2d_maps.py`](tools/gen_2d_maps.py) / `maps/` | 从 `nvwa_v3.sdf` 导出四张 2D 占据图与 `waypoints.yaml` |
+| [`tools/sim_ideal_odom.py`](tools/sim_ideal_odom.py) / [`tools/nav_ab_smoke.py`](tools/nav_ab_smoke.py) | 阶段 1 理想定位 TF/`/odom` 适配与红方 L1 Nav2 一键验收脚本 |
+| [`tools/teleop.py`](tools/teleop.py) / [`tools/lio_error.py`](tools/lio_error.py) | 终端键盘控制与 FAST-LIO2 相对真值的实时误差显示 |
+| [`tools/mount_height.py`](tools/mount_height.py) | 本机离线 Open3D 射线试验脚本（评估雷达安装高度、前倾角与盖板遮挡） |
 
-上位机的 MID-360 插件源码在 `r2_sim_ws/src/livox_mid360_gz_sim/`，由 `colcon` 构建到 `r2_sim_ws/install/`。FAST-LIO2 独立构建在 `~/lio_ws/install/`，源码在 `~/lio_ws/src/FAST_LIO_ROS2/`。两个构建都复用 `~/livox_ws` 的消息定义。场景 SDF、桥接 YAML 和本项目 Python 入口由运行时直接读取。点云及日志存放在 `~/robot_data/sim/`。
+上位机 MID-360 扫描插件构建于 `~/r2_sim_ws/install/`（重编命令：`bash ~/r2_sim_ws/scripts/build_ros.sh --packages-select livox_mid360_gz_sim`）；FAST-LIO2 独立构建于 `~/lio_ws/install/`；`r2_nav` / `r2_mcu` 等业务包构建于 `~/r2_ws/install/`（重编命令：`bash ~/r2_ws/scripts/build_ros.sh`）。点云地图和验收记录统一存放在 `~/robot_data/sim/`。
 
-## MID-360 仿真怎么部署进去
 
-### 1. 把扫描算法编成 Gazebo 能加载的插件
+## 附录 B：MID-360 仿真插件与技术原理
 
-使用第三方 `livox_mid360_gz_sim` 的固定版本。上位机直拉较慢，当时在电脑上核对提交 `f098433a5d662041392d45dee75df1a6b05c74b9` 后打包传到上位机的 `~/r2_sim_ws/src/livox_mid360_gz_sim/`。编译时用 Fortress 开发库，并从 `~/livox_ws` 加载已经编译好的 `livox_ros_driver2/msg/CustomMsg` 定义。实机驱动进程不需要启动。 [固定版本源码](https://github.com/jongbob1918/livox_mid360_gz_sim_ros2/tree/f098433a5d662041392d45dee75df1a6b05c74b9)
+1. **非重复扫描模拟**：使用固定版本 [`livox_mid360_gz_sim`](https://github.com/jongbob1918/livox_mid360_gz_sim_ros2/tree/f098433a5d662041392d45dee75df1a6b05c74b9)（`f098433a5d662041392d45dee75df1a6b05c74b9`），按 `mid360-real-centr.csv`（800,000 条射线图案）以 10 Hz、每帧隔点采 10,000 条射线，在扫描区间内插值位姿并与 SDF 的 box/plane 碰撞体求交（圆柱基座用六个交叉方盒近似），直接发布 `livox_ros_driver2/msg/CustomMsg`（`/livox/lidar`）、`PointCloud2`（`/livox/lidar/points`）和真值 `/sim/ground_truth/odometry`。
+2. **速度与定位数据流**：
+   - **功能 1 / 2（Nav2 理想定位）**：`controller_server → /cmd_vel_nav_raw → velocity_smoother → /cmd_vel_nav → r2_mcu → /sim/chassis/cmd_vel → Gazebo`；反馈由 `/sim/chassis/odom → sim_ideal_odom.py → /odom + TF (map→odom→base_link→mid360_link/base_footprint)` 闭环。
+   - **功能 4（FAST-LIO2 扫图）**：`teleop.py → /sim/mid360/cmd_vel → Gazebo`；FAST-LIO2（`FAST_LIO_ROS2` 固定提交 [`2fffc570`](https://github.com/Ericsii/FAST_LIO_ROS2/tree/2fffc570a25d0df172720bac034fbdb6a13d2162)）消费 `/livox/lidar` 与 `/livox/imu` 发布 `/Odometry`，`lio_error.py` 独立对齐 `/sim/ground_truth/odometry` 计算 `XY / Z / Yaw / 3D RMSE`。
+   - 单独检查虚拟雷达频率（功能 4 加 `lio:=false` 后执行）：`ros2 topic type /livox/lidar`、`ros2 topic hz /livox/lidar`。
 
-下面是上位机已有源码和依赖时，使用隔离构建脚本复现这一步的构建命令。
+<a id="上位机3-验证记录"></a>
 
-```bash
-bash ~/r2_sim_ws/scripts/build_ros.sh --packages-select livox_mid360_gz_sim
-```
+## 附录 C：上位机3 历史验证记录
 
-CMake 会生成实际的 C++ 共享库 `build/livox_mid360_gz_sim/liblivox_mid360_gz_sim_plugin.so`。`install/livox_mid360_gz_sim/lib/` 下同名文件指向它。扫描图案 `mid360-real-centr.csv` 随包安装到 `share/livox_mid360_gz_sim/config/`。当你执行 `source ~/r2_sim_ws/scripts/activate_ros.sh` 时，包的环境钩子把库所在目录加到 Fortress 的 `IGN_GAZEBO_SYSTEM_PLUGIN_PATH`，Gazebo 才能按库名找到它。
-
-### 2. 让雷达模型声明插件，再生成到比赛场地
-
-`models/mid360.sdf` 定义雷达刚体 `mid360_link`。文件中给这个模型挂了扫描插件和 `VelocityControl`，还在 `mid360_link` 下定义了 Gazebo 自带的 IMU。下面是扫描插件的实际关键配置节选。 [雷达模型](models/mid360.sdf)
-
-```xml
-<plugin filename="liblivox_mid360_gz_sim_plugin.so"
-        name="livox_mid360_gz_sim::LivoxMid360GzPlugin">
-  <link_name>mid360_link</link_name>
-  <frame_id>mid360_link</frame_id>
-  <topic>/livox/lidar</topic>
-  <csv_file_name>__MID360_PATTERN__</csv_file_name>
-  <update_rate>10.0</update_rate>
-  <samples>20000</samples>
-  <downsample>2</downsample>
-</plugin>
-```
-
-`field.launch.py` 通过 ROS 包索引取得 CSV 的绝对路径，替换 `__MID360_PATTERN__`，然后把整段模型 XML 交给 `ros_gz_sim create`。`create` 调用世界 `nvwa_v3` 的生成服务，Gazebo 在指定位置创建模型并加载它的 `.so`。因此只在 Gazebo 打开 `worlds/nvwa_v3.sdf` 会看到场地，要用 `field.launch.py` 才会插入雷达。 [模型生成代码](launch/field.launch.py)
-
-### 3. 插件怎么算出 MID-360 的扫描
-
-插件从 CSV 读取每条射线的角度，按图案顺序发射。它以两次更新之间的模拟时间作为扫描区间，在区间内插值雷达的平移与旋转，让每条射线从其采样时刻对应的位姿出发。射线和场地 SDF 里的方盒、平面碰撞体求交，再应用距离噪声和丢点配置。目标为 10 Hz，每帧从 20000 个图案位置隔点取样，发布 10000 条发射记录。无回波槽位保留为零坐标，所以发射记录数会大于有效回波数。
-
-`CustomMsg` 的 `header.stamp` 和 `timebase` 对应扫描起点，`offset_time` 是每个点相对起点的纳秒偏移。插件直接向 ROS 2 发 `/livox/lidar`，另提供用于显示的 `/livox/lidar/points` 和用于评估的 `/sim/ground_truth/odometry`。200 Hz 的 IMU 数据和 `/clock` 由 `ros_gz_bridge` 转回 ROS。FAST-LIO2 走原有的 Livox 消息接口，仿真雷达和 IMU 同轴同原点。 [扫描与消息发布源码](https://github.com/jongbob1918/livox_mid360_gz_sim_ros2/blob/f098433a5d662041392d45dee75df1a6b05c74b9/src/livox_mid360_gz_plugin.cpp) · [桥接配置](config/field_bridge.yaml)
-
-如果想单独看雷达，按上手步骤加载仿真环境，把场地命令加上 `lio:=false`。另开同一 ROS 域的终端，用下面两条看消息类型和实际频率。启动日志出现 `Loaded 800000 CSV rays` 表示整个扫描图案已加载。比赛场地的有效回波数还取决于射线能打到多少碰撞表面。
-
-```bash
-ros2 topic type /livox/lidar
-ros2 topic hz /livox/lidar
-```
-
-## 技术路线
-
-### 1. 用 SDF 摆出场地，给虚拟雷达提供可测表面
-
-场地取女娲补天竞技赛 V3 的图 1–4、术语定义和附录 3。坐标原点是场地中心，X 向图上东侧，Y 向北侧，Z 向上。场内地面 11 × 11 m，L1 6 × 6 m、顶面高 0.60 m，L2 3 × 3 m、顶面高 0.90 m。SDF 的 `visual` 定义你在 Gazebo 看到的形状，`collision` 定义模拟扫描可查询的形状。当前扫描插件查询方盒和平面，坡道用斜盒，圆柱基座的扫描外轮廓用六个交叉方盒近似，地面标识只配置 `visual`。 [国赛组委会 V3 发布页](https://www.robocon.org.cn/sys-nd/136.html)
-
-### 2. 把按键传给雷达，把传感器读数传回 ROS
-
-`teleop.py` 将按键变为速度消息 `Twist`，发到 `/sim/mid360/cmd_vel`。桥接把它送给 Gazebo 的 `VelocityControl` 插件，由插件移动单个雷达刚体。下面一行用单调时钟判断按键命令是否仍有效，循环超时后发布零速度。 [键盘实现](tools/teleop.py)
-
-```python
-publisher.publish(command if time.monotonic() < expires else Twist())
-```
-
-雷达扫描插件沿 CSV 指定的非重复图案取样，并在一帧内插值各条射线发出时的雷达位姿。以 10 Hz 为目标发布 `/livox/lidar`，消息 `CustomMsg` 带逐点时间 `offset_time`。仿真 IMU 和仿真时钟分别经桥接成为 `/livox/imu` 与 `/clock`。雷达点云与真值来自扫描插件的 ROS 发布接口。 [雷达模型](models/mid360.sdf) · [桥接配置](config/field_bridge.yaml)
-
-### 3. FAST-LIO2 用点云和 IMU 同时跟踪位置并建图
-
-IMU 提供旋转和加速度，逐点时间让算法能补偿同一帧扫描期间的运动。FAST-LIO2 将点云和已累积地图匹配，再更新位姿与局部地图。当前仿真让雷达和 IMU 共轴、同原点，因此使用单位旋转和零平移外参。实车要换成测得的雷达至 IMU 外参。下面是仿真配置中直接接入两路数据的部分。 [定位参数](config/mid360_fastlio.yaml)
-
-```yaml
-common:
-  lid_topic: /livox/lidar
-  imu_topic: /livox/imu
-  time_sync_en: false
-  time_offset_lidar_to_imu: 0.0
-```
-
-`field.launch.py` 为 FAST-LIO2 设置 `use_sim_time=True`，让这些时间戳都对应 Gazebo 仿真时间。输出 `/Odometry` 是估计的连续位姿，扫描结果用 `/cloud_registered` 和 `/Laser_map` 查看，`/map_save` 保存 PCD。这条链路用于同次建图期间的里程计评估。 [启动入口](launch/field.launch.py)
-
-### 4. 让误差工具单独比较估计位姿和真值
-
-`lio_error.py` 取 `/Odometry` 的估计时间戳，在两帧 `/sim/ground_truth/odometry` 之间插值真值。两帧需夹住该估计时刻，间隔最多 0.15 s。先在第一对有效样本上对齐起点与航向，再对后续轨迹求差。真值话题只用于评估。 [误差实现](tools/lio_error.py)
-
-| 输出 | 含义 |
-| --- | --- |
-| `XY` | 当前水平距离误差，单位 m |
-| `Z` | 当前垂直误差，单位 m，正值表示估计更高 |
-| `Yaw` | 当前航向误差绝对值，单位度 |
-| `3D RMSE` | 对齐以来，所有已配对三维位置误差的均方根，单位 m |
-| `N` | 已纳入计算的样本数 |
-
-## 用数据流排查
-
-先按上手步骤加载环境。`field.launch.py` 默认继承启动终端的 `ROS_DOMAIN_ID`（未预设时为 `87`）；在其他终端看不到数据时，先用 `echo $ROS_DOMAIN_ID` 确认观察终端与启动仿真时使用的 `domain_id` 完全一致，再运行下面的检查命令。
-
-```bash
-ros2 topic list -t --no-daemon
-ros2 topic echo /clock --once
-ros2 topic echo /Odometry --once
-```
-
-若有时钟，继续确认 `/livox/lidar` 为 `livox_ros_driver2/msg/CustomMsg`，`/livox/imu` 为 `sensor_msgs/msg/Imu`。定位启动日志会在 IMU 初始化、地图初始化后给出提示。若能收到 `/Odometry` 但误差不刷新，再检查 `/sim/ground_truth/odometry` 是否同步发布。
-
-## 第三方版本
-
-- MID-360 扫描插件固定到 `f098433a5d662041392d45dee75df1a6b05c74b9`。该版本按实际 CSV 图案发射非重复扫描，每帧处理 10000 条射线（从 20000 个位置隔点采样），目标 10 Hz。 [插件源码](https://github.com/jongbob1918/livox_mid360_gz_sim_ros2/tree/f098433a5d662041392d45dee75df1a6b05c74b9)
-- FAST-LIO2 使用 `FAST_LIO_ROS2` 的 `2fffc570a25d0df172720bac034fbdb6a13d2162` 和提交固定的 ikd-Tree。只加载 `livox_ws` 的 ROS 消息定义。 [定位源码](https://github.com/Ericsii/FAST_LIO_ROS2/tree/2fffc570a25d0df172720bac034fbdb6a13d2162)
-
-## 上位机3 验证记录
-
-2026-11-24（东京时间）。场景与模型均通过 Fortress 的 `ign sdf -k`。MID-360 插件构建在 `/home/rc/r2_sim_ws/install/`，FAST-LIO2 构建在 `/home/rc/lio_ws/install/`。Gazebo 桌面和无窗口启动均通过。通过实际键盘程序检查前后、左右、转向，以及松键后停止。
-
-默认 `spawn_z=1.2 m` 的桌面短测中，首帧的 10000 条发射记录里有 110 个非零回波。对 126 个时间对齐的估计位姿，累计三维位置 RMSE 为 0.323 m，其中一次打印的水平误差为 0.613 m。该数字对应这条短路线、雷达高度和点云配置。此场景开阔且固定结构低，回波稀疏是已观察到的条件。
-
-成功保存的桌面试扫点云位于 `/home/rc/robot_data/sim/maps/nvwa-v3-20261123-230507-062826.pcd`，PCD 头记录 1905 个点。键盘检查和时间对齐误差记录分别是 `/home/rc/robot_data/sim/records/nvwa-v3-desktop-keyboard-check-20261123-230525.json` 和 `nvwa-v3-aligned-errors-20261123-230525.log`，文件名使用上位机时区。
+- **2026-12-05｜功能 1 / 2（L1 全向裁剪版 Nav2 + STVL 理想定位基线）**：上位机3 域 `87` 零升级新装 `ros-humble-navigation2 1.1.20`、`ros-humble-nav2-bringup 1.1.20`、`ros-humble-spatio-temporal-voxel-layer 2.3.4`（85 包）。`use_stvl:=true` 终验：`nav_ab_smoke.py` 三组用例全过（北行 `10.38 s / 4.74 cm / 4.46°`、转东 `8.52 s / 4.90 cm / 4.45°`、中途取消 `0.36 s` 内返回 `CANCELED` 且实速归零），零配置告警、零残留进程。实测原始报告归档于上位机 `/home/rc/robot_data/sim/records/nav2-l1-ideal-final-20261205.json`。
+- **2026-12-02｜功能 3（MCU 与理想底盘速度闭环）**：前进 `0.18 m/s`、横移 `0.12 m/s`、转向 `0.40 rad/s` 均在 `/sim/chassis/odom` 复现，模式切换清零、命令超时停车、机构 Action 锁 `STOP` 及 L1/L2/地面按 `surface_z + 0.60 m` 出生通过。详见 [`docs/simulation_guide.md`](../docs/simulation_guide.md)。
+- **2026-11-24｜功能 4（国赛场地虚拟 MID-360 与 FAST-LIO2 手动扫图）**：场景与模型通过 `ign sdf -k`，桌面/无窗口及键盘控制均通过。默认水平 `spawn_z=1.2 m` 短测首帧 10,000 射线得 110 个非零回波，126 个对齐样本累计 3D RMSE `0.323 m`（单次水平误差峰 `0.613 m`）。留存点云 `/home/rc/robot_data/sim/maps/nvwa-v3-20261123-230507-062826.pcd`（1905 点）及日志 `/home/rc/robot_data/sim/records/nvwa-v3-aligned-errors-20261123-230525.log`。

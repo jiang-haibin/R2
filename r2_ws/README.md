@@ -1,67 +1,91 @@
-# R2 一期工作空间
+# R2 业务工作空间使用手册（`r2_ws`）
 
-目标设备：上位机3；Ubuntu 22.04 / ROS 2 Humble。当前实现 `r2_msgs`、`r2_start`、`r2_mcu` 三包，通信使用明确的模拟模式，不打开串口。真实协议、CRC、机构参数和实机联调尚未实现。
+运行环境：**上位机3**（Ubuntu 22.04 + ROS 2 Humble），上位机部署路径 `/home/rc/r2_ws`，对应本仓库中的 `r2_ws/`。
 
-## Gazebo 通信
+> **与 `r2_sim_ws` 的分工**：
+> - 要在 **Gazebo 仿真（域 `87`）** 里跑 Nav2、遥控小车或扫图 → 直接看 `~/r2_sim_ws/README.md`，每个终端统一 `source ~/r2_sim_ws/scripts/activate_ros.sh`。
+> - 要**单独构建业务包、单独测试模拟 MCU 通信、或独立启动网页监控看板（实机域 `81`）** → 按本手册操作，每个终端统一 `source ~/r2_ws/scripts/activate_ros.sh`。
 
-`transport=sim` 复用现有模式和机构 Action，把底盘速度送至 `/sim/chassis/cmd_vel`。仿真返回的实际速度在 `/sim/chassis/odom` 的 `twist.twist`。在新终端执行以下命令即可启动，默认模式为 STOP。
+---
 
-```bash
-source ~/r2_sim_ws/scripts/activate_ros.sh
-ros2 launch ~/r2_sim_ws/launch/field.launch.py mcu:=true lio:=false
-```
+## 一、四个业务包各自做什么
 
-操作步骤见仿真工作空间的 `README.md`。单独启动 `comm.launch.py` 默认使用 `mock`。
+| 包名 | 一句话职责 | 是否已实测 | 详细入口 |
+| --- | --- | --- | --- |
+| `r2_msgs` | 纯接口定义：`McuState`、`McuAction`、`SetMode`（无运行节点） | 已构建并验证 | 下文接口表 |
+| `r2_mcu` | 速度模式仲裁（`STOP/NAV/ALIGN/MANUAL`）、限幅、0.25 s 超时停车与机构 Action 模拟（串口未接入） | `mock` 与 `sim` 均通过 | 见场景 2 |
+| `r2_start` | 最小通信启动入口（`comm.launch.py`）、静态 TF 发布与零依赖网页监控看板（`monitor`） | 通信已上机，监控待同步 | 见场景 2、3 |
+| `r2_nav` | 舵轮全向裁剪版 Nav2 配置、极简行为树（删 `BackUp/Spin`）、无 AMCL 启动入口与点云过滤（`cloud_filter`） | 域 87 仿真已通过 | [`src/r2_nav/README.md`](src/r2_nav/README.md) |
 
-## 包与文件职责
+---
 
-- `r2_msgs`：生成 `McuState`、`McuAction` 和 `SetMode` 的 Python/C++ 接口。动作编号是当前模拟流程的关联号，不是已经约定的串口命令编号。
-- `r2_start`：`comm.launch.py` 启动通信及显式配置的静态 TF。默认使用根命名空间（`namespace=''`，隔离检查可显式传 `namespace:=...`）；静态 TF 始终发布到标准 `/tf` 与 `/tf_static`，`static_tf.yaml` 默认空列表，不发布猜测外参。
-- `r2_mcu`：`mcu_node.py` 处理 ROS 状态、速度与 Action；`transport.py` 只模拟命令时效和动作生命周期。`transport=serial` 会报错退出。
-- `scripts/build_ros.sh`：清空继承环境，用系统 Python 和 `--symlink-install` 编译三个包。
-- `scripts/activate_ros.sh`：加载 Humble 与本空间。额外依赖可用 `R2_UNDERLAYS=/路径/install:/另一条路径/install` 显式指定；一期不需要加载 YOLO、雷达、CUP 或推理 venv。
-- `tests/ros_integration.py`：在独立域启动模拟入口，验证速度模式、时效、动作成功/拒绝/取消/超时并关闭测试进程；`r2_mcu/test/test_transport.py` 检查不依赖 ROS 的通道边界。
+## 二、常见操作场景（按需直达）
 
-本机源码副本位于本任务的 `r2_ws/`，实际部署路径为 `/home/rc/r2_ws`。实测结果见外层任务记录；本机源码检查不等于上位机编译通过。
-
-## 构建与启动
-
-在上位机的系统 Bash 运行。先退出 Conda/venv；准备 Humble、colcon、ROS 接口生成工具，以及运行所需的 `tf2_ros` 和 Python YAML 依赖。速度来源在通信节点内选择，不需要安装 `twist_mux`。
-
+### 场景 1｜修改代码后重新构建 `r2_ws`
+**什么时候用**：改动了任意消息定义、`setup.py`、`launch` 或新增包后执行（普通 Python/YAML 改动因 `--symlink-install` 会即时生效）。
 ```bash
 bash ~/r2_ws/scripts/build_ros.sh
-source ~/r2_ws/scripts/activate_ros.sh
-ros2 launch r2_start comm.launch.py
 ```
+> 特点：自动隔离外部 Conda/venv 污染，仅用系统 Python 构建 `r2_msgs`、`r2_mcu`、`r2_start`（存在 `src/r2_nav` 时自动一并构建）；需要额外 underlay 时用 `R2_UNDERLAYS=/路径/install` 指定。
 
-模拟入口不加载相机或定位，不使用比赛服务。`--symlink-install` 不替代消息定义或打包规则变动后的重编译。
+### 场景 2｜脱离 Gazebo 单独测试模拟 MCU 通信与接口（域 `81`）
+**什么时候用**：只验证 `r2_mcu` 的模式切换、超时停车和模拟机构 Action，不启动 Gazebo 或 Nav2。
 
-默认接口位于根命名空间（`/`）：
+- **终端 1：启动最小通信与静态 TF**
+  ```bash
+  source ~/r2_ws/scripts/activate_ros.sh
+  ros2 launch r2_start comm.launch.py
+  ```
+  > 默认 `transport:=mock`（不碰串口）、根命名空间 `/`、`static_tf.yaml` 默认为空列表（不发布猜测外参）。
 
-| 接口 | 类型和含义 |
-| --- | --- |
-| `/cmd_vel_nav` / `/cmd_vel_align` / `/cmd_vel_manual` | 分别为导航、对位和人工接管输入；只有当前模式对应的来源可更新速度，单位 m/s、rad/s |
-| `/set_mode` | `r2_msgs/srv/SetMode`，STOP=0、NAV=1、ALIGN=2、MANUAL=3；切换清零旧速度，默认 STOP |
-| `/mcu_state` | `r2_msgs/msg/McuState`；`simulated=true`，`connected` 仅指模拟通道。`commanded_velocity` 是命令，不是反馈车速 |
-| `/mcu_action` | `r2_msgs/action/McuAction`；GRAB/RELEASE/LIFT/FLIP 四种模拟动作，支持反馈、结果和取消 |
+- **终端 2：测试模式切换与状态查看**
+  ```bash
+  source ~/r2_ws/scripts/activate_ros.sh
+  # 切入 NAV 模式（0=STOP, 1=NAV, 2=ALIGN, 3=MANUAL）
+  ros2 service call /set_mode r2_msgs/srv/SetMode '{mode: 1}'
+  # 查看 MCU 状态与已受理速度
+  ros2 topic echo /mcu_state --once
+  ```
 
-模拟速度默认 0.25 秒过期；限幅为平面速度模 0.3 m/s、角速度 0.5 rad/s，均仅用于模拟检查。动作默认 0.2 秒完成、3 秒超时；接收机构动作即进入 STOP，执行期间拒绝非 STOP 模式切换，完成/取消/超时后也保持 STOP，任务层须显式重新接管。`block_detected_valid=false`，不伪造夹持传感器反馈。看门狗使用单调时钟，`/clock` 暂停也不会保留过期速度。
+- **离线/隔离自动回归检查**
+  ```bash
+  source ~/r2_ws/scripts/activate_ros.sh
+  /usr/bin/python3 ~/r2_ws/src/r2_mcu/test/test_transport.py
+  /usr/bin/python3 ~/r2_ws/src/r2_nav/test/test_nav_core.py
+  /usr/bin/python3 ~/r2_ws/tests/ros_integration.py \
+    --report ~/robot_data/deployment/r2-initial-20261101/ros-check.json
+  ```
 
-例如另开终端执行 `source ~/r2_ws/scripts/activate_ros.sh` 后，允许导航模式：
+### 场景 3｜启动只读网页监控看板（`r2_monitor`，本机已验证，待同步上位机）
+**什么时候用**：在浏览器实时查看发车自检、速度拦截告警、V3 场地车位与任意 ROS 2 话题实时打印（默认 `http://127.0.0.1:8080`）。
 
-```bash
-ros2 service call /set_mode r2_msgs/srv/SetMode '{mode: 1}'
-```
+- **无 ROS 离线演示（本地 Python 即可运行）**
+  ```bash
+  python3 r2_ws/src/r2_start/scripts/r2_monitor.py --demo --port 8080
+  ```
+- **上位机实机域 `81` 随通信一并启动**（同步重编 `r2_start` 后）
+  ```bash
+  source ~/r2_ws/scripts/activate_ros.sh
+  ros2 launch r2_start comm.launch.py monitor:=true monitor_port:=8080
+  ```
+- **上位机仿真域 `87` 独立旁路挂载**（随开随关，不影响主仿真进程）
+  ```bash
+  source ~/r2_sim_ws/scripts/activate_ros.sh
+  ros2 run r2_start monitor --ros-args -p port:=8080
+  ```
 
-任务层切换控制器时先取消旧控制并确认停止，再调用 `set_mode`，然后启动新控制。模式选择解决来源冲突，下位机本地急停与失联停车仍需实机协议和看门狗实现。
+### 场景 4｜在 Gazebo 仿真中运行 `r2_nav` 全向导航
+直接按 `~/r2_sim_ws/README.md` 的 **「功能 1｜Nav2 鼠标指点导航」** 或 **「功能 2｜Nav2 一键自动验收」** 启动；`r2_nav` 的参数、动态切图、清残影和抱石自裁说明见 [`src/r2_nav/README.md`](src/r2_nav/README.md)。
 
-## 验证
+---
 
-```bash
-source ~/r2_ws/scripts/activate_ros.sh
-/usr/bin/python3 ~/r2_ws/src/r2_mcu/test/test_transport.py
-/usr/bin/python3 ~/r2_ws/tests/ros_integration.py \
-  --report ~/robot_data/deployment/r2-initial-20261101/ros-check.json
-```
+## 三、核心 ROS 2 接口约定（默认根命名空间 `/`）
 
-集成检查默认只对本进程及子进程设置 ROS 域 81、仅本机发现，使用独立命名空间；加 `--paused-clock` 可验证没有 `/clock` 时通信看门狗仍工作。检查保存 JSON 结果与相邻 launch 日志。继续接实机前，先与电控确定双向帧格式、CRC 参数、动作 ACK/状态/取消语义、下位机看门狗，再实现真实通道；当前不预建 `protocol.py` 或空服务模板。
+| 接口 | 类型 | 说明与安全约束 |
+| --- | --- | --- |
+| `/cmd_vel_nav` / `/cmd_vel_align` / `/cmd_vel_manual` | `geometry_msgs/msg/Twist` | 分路速度输入，仅接受当前模式对应通道；平面合速度模限 `0.3 m/s`、角速度限 `0.5 rad/s`（模拟联调值），`0.25 s` 无新帧自动清零（单调时钟看门狗，不受 `/clock` 暂停影响） |
+| `/set_mode` | `r2_msgs/srv/SetMode` | `0=STOP`、`1=NAV`、`2=ALIGN`、`3=MANUAL`；默认 `STOP`，每次切换清空旧速度，不沿用残留命令 |
+| `/mcu_state` | `r2_msgs/msg/McuState` | 发布下位机状态、当前模式、`commanded_velocity`（已受理命令，非真实轮速）及 `block_detected_valid`（当前恒为 `false`） |
+| `/mcu_action` | `r2_msgs/action/McuAction` | `GRAB/RELEASE/LIFT/FLIP` 模拟动作（默认 `0.2 s` 完成、`3.0 s` 超时）；受理即锁 `STOP`，执行中拒绝切非 `STOP`，结束仍保持 `STOP` |
+
+> **安全边界**：真实串口协议（帧格式、CRC、ACK、断线重连）与下位机本地急停/失联看门狗尚未接入，`transport=serial` 当前会显式报错退出。

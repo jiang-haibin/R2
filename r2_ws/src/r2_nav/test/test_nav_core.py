@@ -1,0 +1,272 @@
+"""r2_nav 与仿真导航工具链的本机离线单元测试（零 ROS 运行时依赖）。
+
+覆盖：
+1. Nav2 YAML / 极简行为树 XML 约束校验（无 AMCL、无 BackUp/Spin、非圆形 footprint、速度 <= mcu.yaml）；
+2. 仿真理想定位 SE(2) 换算与时间戳/NaN 防护；
+3. 点云刚体变换、z_rel 高度切片与空爪/抱石 Self-CropBox 切换；
+4. nvwa_v3.sdf 生成的 4 张分层 2D 占据图与 waypoints.yaml 坐标安全余量自检；
+5. 全量新增/修改 Python 文件的语法编译检查。
+"""
+
+from __future__ import annotations
+
+import ast
+import math
+from pathlib import Path
+import sys
+import unittest
+import xml.etree.ElementTree as ET
+
+import numpy as np
+import yaml
+
+def _find_sim_ws_dir(nav_dir: Path) -> Path:
+    """兼容 R2 仓库 / 上位机平级目录（r2_ws 与 r2_sim_ws 同级）以及本机文档仓目录。"""
+    candidates = [
+        nav_dir.parents[2] / 'r2_sim_ws',
+        Path.home() / 'r2_sim_ws',
+    ]
+    for parent in nav_dir.parents:
+        candidates.append(parent / 'tasks/simulation_environment_setup/r2_sim_ws')
+    for candidate in candidates:
+        if (candidate / 'tools/gen_2d_maps.py').is_file():
+            return candidate
+    raise FileNotFoundError(f'未找到 r2_sim_ws，已尝试: {[str(p) for p in candidates]}')
+
+
+R2_NAV_DIR = Path(__file__).resolve().parents[1]
+R2_MCU_YAML = R2_NAV_DIR.parent / 'r2_mcu/config/mcu.yaml'
+SIM_WS_DIR = _find_sim_ws_dir(R2_NAV_DIR)
+
+sys.path.insert(0, str(R2_NAV_DIR))
+sys.path.insert(0, str(SIM_WS_DIR / 'tools'))
+
+from r2_nav.pointcloud_filter import CloudFilterConfig, filter_points_for_costmap  # noqa: E402
+import gen_2d_maps  # noqa: E402
+import sim_ideal_odom  # noqa: E402
+
+
+class TestNavConfigAndSafety(unittest.TestCase):
+    def setUp(self):
+        self.nav_cfg = yaml.safe_load((R2_NAV_DIR / 'config/nav2_l1.yaml').read_text(encoding='utf-8'))
+        self.stvl_cfg = yaml.safe_load((R2_NAV_DIR / 'config/nav2_stvl_override.yaml').read_text(encoding='utf-8'))
+        self.mcu_cfg = yaml.safe_load(R2_MCU_YAML.read_text(encoding='utf-8'))
+
+    def test_no_amcl_and_no_dangerous_recovery_bt(self):
+        self.assertNotIn('amcl', self.nav_cfg)
+        bt_plugins = self.nav_cfg['bt_navigator']['ros__parameters']['plugin_lib_names']
+        for banned in ('nav2_back_up_action_bt_node', 'nav2_spin_action_bt_node'):
+            self.assertNotIn(banned, bt_plugins)
+
+        for xml_name in ('bt_navigate_simple.xml', 'bt_navigate_through_poses_simple.xml'):
+            root = ET.parse(R2_NAV_DIR / 'config' / xml_name).getroot()
+            tags = {elem.tag for elem in root.iter()}
+            self.assertNotIn('BackUp', tags)
+            self.assertNotIn('Spin', tags)
+            self.assertIn('FollowPath', tags)
+
+    def test_omni_dwb_limits_within_mcu_caps(self):
+        mcu_p = self.mcu_cfg['/**']['ros__parameters']
+        max_lin = float(mcu_p['max_linear_speed'])
+        max_ang = float(mcu_p['max_angular_speed'])
+
+        dwb = self.nav_cfg['controller_server']['ros__parameters']['FollowPath']
+        self.assertEqual(dwb['plugin'], 'dwb_core::DWBLocalPlanner')
+        # 必须启用舵轮横移自由度
+        self.assertLess(dwb['min_vel_y'], 0.0)
+        self.assertGreater(dwb['max_vel_y'], 0.0)
+        # 速度上限必须严格 <= mcu.yaml，防止被 r2_mcu 静默截断
+        self.assertLessEqual(dwb['max_vel_x'], max_lin)
+        self.assertLessEqual(dwb['max_vel_y'], max_lin)
+        self.assertLessEqual(dwb['max_speed_xy'], max_lin)
+        self.assertLessEqual(dwb['max_vel_theta'], max_ang)
+
+        sm = self.nav_cfg['velocity_smoother']['ros__parameters']
+        self.assertLessEqual(sm['max_velocity'][0], max_lin)
+        self.assertLessEqual(sm['max_velocity'][1], max_lin)
+        self.assertLessEqual(sm['max_velocity'][2], max_ang)
+        # 控制与平滑频率应 >= 20 Hz，避免仿真低 RTF 下误触 0.25 s 墙钟看门狗
+        self.assertGreaterEqual(self.nav_cfg['controller_server']['ros__parameters']['controller_frequency'], 20.0)
+        self.assertGreaterEqual(sm['smoothing_frequency'], 20.0)
+
+    def test_rectangular_footprint_and_no_unknown_traversal(self):
+        for scope in ('local_costmap', 'global_costmap'):
+            params = self.nav_cfg[scope][scope]['ros__parameters']
+            self.assertNotIn('robot_radius', params)
+            self.assertIn('footprint', params)
+            pts = ast.literal_eval(params['footprint'])
+            self.assertEqual(len(pts), 4)
+        planner = self.nav_cfg['planner_server']['ros__parameters']['GridBased']
+        self.assertFalse(planner['allow_unknown'])
+
+    def test_stvl_override_uses_time_decay_not_raytrace(self):
+        lc = self.stvl_cfg['local_costmap']['local_costmap']['ros__parameters']
+        self.assertIn('stvl_layer', lc['plugins'])
+        stvl = lc['stvl_layer']
+        self.assertGreater(stvl['voxel_decay'], 0.0)
+        self.assertLessEqual(stvl['voxel_decay'], 2.0)
+        src = stvl['filtered_lidar']
+        self.assertTrue(src['marking'])
+        self.assertFalse(src['clearing'])
+        self.assertEqual(src['topic'], '/r2/lidar_points_filtered')
+
+    def test_launch_files_syntax_and_remappings(self):
+        nav_launch_text = (R2_NAV_DIR / 'launch/nav2.launch.py').read_text(encoding='utf-8')
+        ast.parse(nav_launch_text)
+        self.assertIn("('cmd_vel', '/cmd_vel_nav_raw')", nav_launch_text)
+        self.assertIn("('cmd_vel_smoothed', '/cmd_vel_nav')", nav_launch_text)
+        self.assertNotIn('nav2_amcl', nav_launch_text)
+
+        for py_path in (
+            SIM_WS_DIR / 'launch/field.launch.py',
+            SIM_WS_DIR / 'tools/sim_ideal_odom.py',
+            SIM_WS_DIR / 'tools/gen_2d_maps.py',
+            SIM_WS_DIR / 'tools/nav_ab_smoke.py',
+            R2_NAV_DIR / 'r2_nav/cloud_filter_node.py',
+        ):
+            ast.parse(py_path.read_text(encoding='utf-8'), filename=str(py_path))
+
+
+class TestIdealOdomAdapter(unittest.TestCase):
+    def test_world_pose_roundtrip_with_yaw_wrap(self):
+        adapter = sim_ideal_odom.IdealOdomAdapter(spawn_x=-2.2, spawn_y=0.5, spawn_yaw=2.8, odom_pose_is_world=True)
+        world_pose = sim_ideal_odom.PlanarPose(-1.75, 1.35, -2.9)
+        twist = sim_ideal_odom.PlanarTwist(0.18, -0.12, 0.35)
+        res = adapter.convert(1_000_000_000, world_pose, twist)
+        self.assertIsNotNone(res)
+        odom_pose, out_twist = res
+        reconstructed = sim_ideal_odom.compose_se2(adapter.map_to_odom, odom_pose)
+        self.assertAlmostEqual(reconstructed.x, world_pose.x, places=9)
+        self.assertAlmostEqual(reconstructed.y, world_pose.y, places=9)
+        self.assertAlmostEqual(
+            sim_ideal_odom.wrap_angle(reconstructed.yaw - world_pose.yaw), 0.0, places=9
+        )
+        self.assertEqual(out_twist, twist)
+
+    def test_rejects_nan_and_backward_timestamp(self):
+        adapter = sim_ideal_odom.IdealOdomAdapter(-2.2, 0.5)
+        p = sim_ideal_odom.PlanarPose(-2.2, 0.5, 0.0)
+        t = sim_ideal_odom.PlanarTwist(0.0, 0.0, 0.0)
+        self.assertIsNotNone(adapter.convert(2_000, p, t))
+        self.assertIsNone(adapter.convert(1_500, p, t))
+        self.assertIsNone(adapter.convert(3_000, sim_ideal_odom.PlanarPose(float('nan'), 0.0, 0.0), t))
+
+
+class TestPointCloudFilter(unittest.TestCase):
+    def test_pitched_lidar_slice_and_self_cropbox(self):
+        # 模拟 MID-360 装在 (0, 0, 0.60 m)、向车头前倾 20°（绕 +Y 轴正转）
+        pitch = math.radians(20.0)
+        q_base_lidar = sim_ideal_odom.quaternion_from_rpy(0.0, pitch, 0.0)
+        t_base_lidar = (0.0, 0.0, 0.60)
+        # 构造目标水平车体系下的测试点，再反算到雷达系输入滤波器
+        rot = np.array([
+            [math.cos(pitch), 0.0, math.sin(pitch)],
+            [0.0, 1.0, 0.0],
+            [-math.sin(pitch), 0.0, math.cos(pitch)],
+        ])
+        base_targets = np.array([
+            [1.50, 0.20, 0.35],   # 0: 真实台面障碍（对方 R2） -> 应保留
+            [1.20, 0.00, 0.02],   # 1: 本层地板回波 (z < 0.08) -> 应滤除
+            [2.00, 0.50, -0.55],  # 2: 台下地面回波 (z < 0)    -> 应滤除
+            [0.20, 0.10, 0.30],   # 3: 车体自身点 (body_box)   -> 应滤除
+            [0.40, 0.00, 0.25],   # 4: 前方抱持地石 (block_box)-> 空爪留，抱石滤
+            [1.50, 0.00, 1.45],   # 5: 过高横梁 (z > 1.20)     -> 应滤除
+        ])
+        lidar_pts = (base_targets - np.array(t_base_lidar)) @ rot
+        # 追加无回波零点与 NaN 脏点
+        lidar_pts = np.vstack([lidar_pts, [[0.0, 0.0, 0.0], [np.nan, 1.0, 0.0]]])
+
+        cfg = CloudFilterConfig()
+        kept_empty = filter_points_for_costmap(lidar_pts, t_base_lidar, q_base_lidar, cfg, carrying_block=False)
+        self.assertEqual(kept_empty.shape[0], 2)  # 仅保留真实障碍与未声明抱石的前方点
+
+        kept_carry = filter_points_for_costmap(lidar_pts, t_base_lidar, q_base_lidar, cfg, carrying_block=True)
+        self.assertEqual(kept_carry.shape[0], 1)  # 抱石模式自动剔除前方地石，仅留真实障碍
+        np.testing.assert_allclose(kept_carry[0], base_targets[0], atol=1e-5)
+
+
+class TestGeneratedMapsAndWaypoints(unittest.TestCase):
+    def test_generated_files_and_l1_waypoints_safe(self):
+        maps_dir = SIM_WS_DIR / 'maps'
+        for stem in ('l1_map', 'l1_transfer_test_map', 'l2_map', 'entry_map'):
+            self.assertTrue((maps_dir / f'{stem}.pgm').is_file())
+            meta = yaml.safe_load((maps_dir / f'{stem}.yaml').read_text(encoding='utf-8'))
+            self.assertEqual(meta['image'], f'{stem}.pgm')
+            self.assertEqual(meta['negate'], 0)
+
+        boxes, cylinders = gen_2d_maps.parse_sdf_boxes(SIM_WS_DIR / 'worlds/nvwa_v3.sdf')
+        l1 = gen_2d_maps.build_l1_map(boxes)
+        l1_tf = gen_2d_maps.build_l1_map(boxes, include_transfer=True)
+        l2 = gen_2d_maps.build_l2_map(boxes, cylinders)
+        entry = gen_2d_maps.build_entry_map(boxes, cylinders)
+        self.assertEqual(gen_2d_maps.verify_alignment(l1, l1_tf, l2, entry), [])
+
+        # 检查 waypoints.yaml 中全部 red_l1 与 red_l2 点位均位于对应层空闲区
+        wp = yaml.safe_load((maps_dir / 'waypoints.yaml').read_text(encoding='utf-8'))
+        for name, pose in wp['red_l1'].items():
+            self.assertEqual(
+                l1.value_at_world(pose['x'], pose['y']),
+                gen_2d_maps.FREE_PIXEL,
+                f'red_l1.{name} 落在非空闲区',
+            )
+        for name, pose in wp['red_l2'].items():
+            self.assertEqual(
+                l2.value_at_world(pose['x'], pose['y']),
+                gen_2d_maps.FREE_PIXEL,
+                f'red_l2.{name} 落在非空闲区',
+            )
+
+
+class TestSimRobotModelVisual(unittest.TestCase):
+    def _load_build_model_xml(self):
+        """无 ROS 依赖时从 field.launch.py 提取 _build_model_xml 纯函数做离线校验。"""
+        launch_path = SIM_WS_DIR / 'launch/field.launch.py'
+        tree = ast.parse(launch_path.read_text(encoding='utf-8'), filename=str(launch_path))
+        fn_node = next(
+            node for node in tree.body
+            if isinstance(node, ast.FunctionDef) and node.name == '_build_model_xml'
+        )
+        ns = {'ET': ET, 'Path': Path, 'escape': __import__('xml.sax.saxutils', fromlist=['escape']).escape}
+        exec(compile(ast.Module(body=[fn_node], type_ignores=[]), str(launch_path), 'exec'), ns)
+        return ns['_build_model_xml']
+
+    def test_mid360_sdf_chassis_visual_is_collision_free_and_aligned(self):
+        sdf_text = (SIM_WS_DIR / 'models/mid360.sdf').read_text(encoding='utf-8')
+        root = ET.fromstring(sdf_text)
+        # 简化车身必须纯视觉、无 collision，避免无重力平面底盘碰撞弹飞或遮挡 MID-360 射线
+        self.assertEqual(root.findall('.//collision'), [])
+        self.assertIsNotNone(root.find('.//plugin[csv_file_name]'))
+        self.assertEqual(len(root.findall('.//plugin')), 3)
+
+        visuals = {v.get('name'): v for v in root.findall('.//link[@name="mid360_link"]/visual')}
+        self.assertIn('sensor_marker', visuals)
+        self.assertIn('chassis_body', visuals)
+
+        # 车身 XY 尺寸与 nav2_l1.yaml 的矩形 footprint 保持 1:1 对齐
+        nav_cfg = yaml.safe_load((R2_NAV_DIR / 'config/nav2_l1.yaml').read_text(encoding='utf-8'))
+        fp = np.asarray(ast.literal_eval(nav_cfg['local_costmap']['local_costmap']['ros__parameters']['footprint']))
+        fp_size_xy = fp.max(axis=0) - fp.min(axis=0)
+        body_size = np.fromstring(visuals['chassis_body'].findtext('geometry/box/size'), sep=' ')
+        np.testing.assert_allclose(body_size[:2], fp_size_xy, atol=1e-6)
+
+        # 四个轮子的最低点精确落在行驶面 z = -0.60 m
+        for wheel_name in ('chassis_wheel_fl', 'chassis_wheel_fr', 'chassis_wheel_rl', 'chassis_wheel_rr'):
+            self.assertIn(wheel_name, visuals)
+            pose = np.fromstring(visuals[wheel_name].findtext('pose'), sep=' ')
+            radius = float(visuals[wheel_name].findtext('geometry/cylinder/radius'))
+            self.assertAlmostEqual(pose[2] - radius, -0.60, places=6)
+
+        # 验证 field.launch.py 的 chassis:=true/false 切换逻辑
+        build_model_xml = self._load_build_model_xml()
+        dummy_pattern = Path('/tmp/pattern.csv')
+        xml_with = ET.fromstring(build_model_xml(sdf_text, dummy_pattern, show_chassis=True))
+        xml_bare = ET.fromstring(build_model_xml(sdf_text, dummy_pattern, show_chassis=False))
+        names_with = {v.get('name') for v in xml_with.findall('.//visual')}
+        names_bare = {v.get('name') for v in xml_bare.findall('.//visual')}
+        self.assertIn('chassis_body', names_with)
+        self.assertEqual(names_bare, {'sensor_marker'})
+        self.assertEqual(xml_bare.findtext('.//plugin[csv_file_name]/csv_file_name'), str(dummy_pattern))
+
+
+if __name__ == '__main__':
+    unittest.main(verbosity=2)

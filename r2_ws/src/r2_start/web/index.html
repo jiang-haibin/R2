@@ -1,0 +1,1460 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RC26 R2 上位机监控看板</title>
+  <style>
+    :root, [data-theme="dark"] {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --surface-2: #1f2630;
+      --border: #30363d;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --ok: #2ea043;
+      --ok-bg: rgba(46, 160, 67, 0.16);
+      --warn: #d29922;
+      --warn-bg: rgba(210, 153, 34, 0.16);
+      --err: #f85149;
+      --err-bg: rgba(248, 81, 73, 0.16);
+      --info: #58a6ff;
+      --info-bg: rgba(88, 166, 255, 0.15);
+      --red-team: #ff5b5b;
+      --blue-team: #4da3ff;
+      --field-bg: #12171e;
+    }
+    [data-theme="light"] {
+      --bg: #f3f5f8;
+      --surface: #ffffff;
+      --surface-2: #eef2f6;
+      --border: #d0d7de;
+      --text: #1f2328;
+      --muted: #59636e;
+      --ok: #1a7f37;
+      --ok-bg: rgba(26, 127, 55, 0.12);
+      --warn: #9a6700;
+      --warn-bg: rgba(154, 103, 0, 0.13);
+      --err: #cf222e;
+      --err-bg: rgba(207, 34, 46, 0.12);
+      --info: #0969da;
+      --info-bg: rgba(9, 105, 218, 0.12);
+      --red-team: #cf222e;
+      --blue-team: #0969da;
+      --field-bg: #e9eef4;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+      padding: 12px 16px 24px;
+      font-size: 13px;
+    }
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+    /* 顶栏 */
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 14px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      margin-bottom: 10px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 15px;
+    }
+    .conn-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--muted);
+      display: inline-block;
+      box-shadow: 0 0 0 3px rgba(139, 148, 158, 0.2);
+    }
+    .conn-dot.live {
+      background: var(--ok);
+      box-shadow: 0 0 0 3px var(--ok-bg);
+    }
+    .conn-dot.down {
+      background: var(--err);
+      box-shadow: 0 0 0 3px var(--err-bg);
+    }
+    .top-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+    }
+    .pill.ok { color: var(--ok); background: var(--ok-bg); border-color: transparent; }
+    .pill.warn { color: var(--warn); background: var(--warn-bg); border-color: transparent; }
+    .pill.err { color: var(--err); background: var(--err-bg); border-color: transparent; }
+    .pill.info { color: var(--info); background: var(--info-bg); border-color: transparent; }
+    button, select, input {
+      font: inherit;
+      color: var(--text);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 4px 10px;
+      cursor: pointer;
+    }
+    button:hover { border-color: var(--info); }
+    button.active { background: var(--warn-bg); color: var(--warn); border-color: var(--warn); }
+
+    /* 发车自检栏 */
+    .preflight-grid {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(130px, 1fr));
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    @media (max-width: 1100px) {
+      .preflight-grid { grid-template-columns: repeat(3, 1fr); }
+    }
+    @media (max-width: 600px) {
+      .preflight-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+    .pf-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--muted);
+      border-radius: 6px;
+      padding: 7px 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+    }
+    .pf-card.ok { border-left-color: var(--ok); }
+    .pf-card.warn { border-left-color: var(--warn); }
+    .pf-card.err { border-left-color: var(--err); background: var(--err-bg); }
+    .pf-label { font-weight: 600; font-size: 12px; }
+    .pf-detail { font-size: 12px; color: var(--muted); text-align: right; }
+    .pf-card.err .pf-detail { color: var(--err); font-weight: 600; }
+
+    /* 自动病因诊断横幅 */
+    .alerts-box {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+    .alert-item {
+      padding: 8px 12px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 8px;
+    }
+    .alert-item.ok {
+      background: var(--ok-bg);
+      border-color: rgba(46, 160, 67, 0.35);
+      color: var(--ok);
+    }
+    .alert-item.warn {
+      background: var(--warn-bg);
+      border-color: var(--warn);
+    }
+    .alert-item.error {
+      background: var(--err-bg);
+      border-color: var(--err);
+    }
+    .alert-title { font-weight: 700; }
+    .alert-item.warn .alert-title { color: var(--warn); }
+    .alert-item.error .alert-title { color: var(--err); }
+    .alert-hint { color: var(--text); opacity: 0.9; font-size: 12px; }
+
+    /* 三栏主布局 */
+    .main-grid {
+      display: grid;
+      grid-template-columns: 1.1fr 1.05fr 1fr;
+      gap: 10px;
+      margin-bottom: 10px;
+      align-items: start;
+    }
+    @media (max-width: 1180px) {
+      .main-grid { grid-template-columns: 1fr 1fr; }
+    }
+    @media (max-width: 780px) {
+      .main-grid { grid-template-columns: 1fr; }
+    }
+    .col-stack { display: flex; flex-direction: column; gap: 10px; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+    }
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid var(--border);
+      font-weight: 700;
+      font-size: 13.5px;
+    }
+    .sub-note { font-size: 11.5px; color: var(--muted); font-weight: 400; }
+
+    /* 模式切换条 */
+    .mode-bar {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+    .mode-slot {
+      text-align: center;
+      padding: 6px 4px;
+      border-radius: 6px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      font-weight: 700;
+      font-size: 12px;
+    }
+    .mode-slot.active-stop {
+      background: var(--warn-bg);
+      color: var(--warn);
+      border-color: var(--warn);
+    }
+    .mode-slot.active-move {
+      background: var(--ok-bg);
+      color: var(--ok);
+      border-color: var(--ok);
+    }
+
+    /* 键值组 */
+    .kv-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px 10px;
+      margin-bottom: 10px;
+    }
+    .kv-box {
+      background: var(--surface-2);
+      border-radius: 6px;
+      padding: 6px 9px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .kv-k { color: var(--muted); font-size: 12px; }
+    .kv-v { font-weight: 700; }
+    .team-RED { color: var(--red-team); }
+    .team-BLUE { color: var(--blue-team); }
+    .team-UNKNOWN { color: var(--warn); }
+
+    /* 表格 */
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+    th, td {
+      padding: 5px 6px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+    }
+    th { color: var(--muted); font-weight: 600; }
+    tr:last-child td { border-bottom: none; }
+    .num { text-align: right; }
+
+    /* 场地 2D SVG */
+    .field-wrap {
+      background: var(--field-bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px;
+      display: flex;
+      justify-content: center;
+      margin-bottom: 8px;
+    }
+    .field-svg {
+      width: 100%;
+      max-width: 390px;
+      aspect-ratio: 1 / 1;
+      display: block;
+    }
+    .legend-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-size: 11.5px;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+    .lg-dot {
+      display: inline-block;
+      width: 9px;
+      height: 9px;
+      border-radius: 2px;
+      margin-right: 4px;
+      vertical-align: -1px;
+    }
+
+    /* 节点胶囊 */
+    .node-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .node-chip {
+      padding: 3px 8px;
+      border-radius: 4px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      font-size: 12px;
+    }
+
+    /* 底部日志聚合台 */
+    .log-controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    .log-box {
+      max-height: 210px;
+      overflow-y: auto;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 8px;
+    }
+    .log-row {
+      display: grid;
+      grid-template-columns: 68px 54px 130px 1fr;
+      gap: 8px;
+      padding: 3px 4px;
+      border-bottom: 1px dashed var(--border);
+      font-size: 12px;
+    }
+    .log-row:last-child { border-bottom: none; }
+    @media (max-width: 680px) {
+      .log-row { grid-template-columns: 62px 50px 1fr; }
+      .log-node { grid-column: 1 / -1; }
+    }
+    .lvl-WARN { color: var(--warn); font-weight: 700; }
+    .lvl-ERROR, .lvl-FATAL { color: var(--err); font-weight: 700; }
+    .empty-tip { color: var(--muted); padding: 8px 4px; font-style: italic; }
+
+    /* 话题总览与终端打印双栏工作台 */
+    .inspector-grid {
+      display: grid;
+      grid-template-columns: 0.95fr 1.25fr;
+      gap: 10px;
+      margin-bottom: 10px;
+      align-items: stretch;
+    }
+    @media (max-width: 980px) {
+      .inspector-grid { grid-template-columns: 1fr; }
+    }
+    .topic-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 8px;
+    }
+    .topic-list-wrap {
+      max-height: 340px;
+      overflow-y: auto;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--bg);
+    }
+    .topic-row {
+      cursor: pointer;
+      transition: background 0.12s ease;
+    }
+    .topic-row:hover { background: var(--surface-2); }
+    .topic-row.selected {
+      background: var(--info-bg);
+    }
+    .topic-name-cell {
+      font-weight: 600;
+      color: var(--info);
+      word-break: break-all;
+    }
+    .topic-type-sub {
+      display: block;
+      font-size: 11px;
+      color: var(--muted);
+      font-weight: 400;
+    }
+    .quick-echo {
+      cursor: pointer;
+      text-decoration: underline dotted var(--muted);
+      text-underline-offset: 3px;
+    }
+    .quick-echo:hover { color: var(--info); }
+
+    /* 仿 Linux 黑底终端窗口（浅色主题下依然保持高对比黑底控制台质感） */
+    .term-shell {
+      background: #0b0f14;
+      color: #d1d7e0;
+      border: 1px solid #2b3440;
+      border-radius: 8px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      height: 100%;
+      min-height: 360px;
+    }
+    .term-topbar {
+      background: #151b23;
+      border-bottom: 1px solid #2b3440;
+      padding: 7px 10px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .term-prompt {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      color: #3fb950;
+      font-weight: 700;
+      font-size: 12.5px;
+      flex: 1;
+      min-width: 220px;
+    }
+    .term-topic-input {
+      background: #0b0f14;
+      color: #79c0ff;
+      border: 1px solid #30363d;
+      border-radius: 4px;
+      padding: 2px 7px;
+      font-size: 12.5px;
+      flex: 1;
+      min-width: 140px;
+      max-width: 280px;
+    }
+    .term-controls {
+      background: #11161d;
+      border-bottom: 1px solid #232a34;
+      padding: 6px 10px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+    }
+    .term-controls button, .term-controls select {
+      background: #1c232e;
+      color: #d1d7e0;
+      border: 1px solid #333d4b;
+      padding: 3px 8px;
+      font-size: 11.5px;
+    }
+    .term-controls button:hover { border-color: #58a6ff; }
+    .term-controls button.active {
+      background: rgba(56, 139, 253, 0.22);
+      color: #79c0ff;
+      border-color: #58a6ff;
+    }
+    .term-controls button.danger:hover {
+      border-color: #f85149;
+      color: #ff7b72;
+    }
+    .term-screen {
+      flex: 1;
+      max-height: 300px;
+      overflow-y: auto;
+      padding: 10px 12px;
+      font-size: 12px;
+      line-height: 1.48;
+      white-space: pre-wrap;
+      word-break: break-word;
+      color: #e6edf3;
+    }
+    .term-muted { color: #7d8590; }
+    .term-meta {
+      font-size: 11.5px;
+      color: #8b949e;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+  </style>
+</head>
+<body>
+  <!-- 顶栏 -->
+  <header class="topbar">
+    <div class="brand">
+      <span id="connDot" class="conn-dot"></span>
+      <span>RC26 R2 上位机监控看板</span>
+      <span id="modeBadge" class="pill info">连接中...</span>
+      <span id="rosEnvBadge" class="pill mono">DOMAIN --</span>
+    </div>
+    <div class="top-actions">
+      <span class="sub-note mono" id="clockText">--:--:--</span>
+      <button type="button" id="pauseBtn" title="定格当前画面方便截图或排查">暂停刷新</button>
+      <button type="button" id="themeBtn" title="切换室内暗色 / 赛场强光浅色">浅色模式</button>
+    </div>
+  </header>
+
+  <!-- 赛前 6 项发车自检栏 -->
+  <section class="preflight-grid" id="preflightGrid" aria-label="发车自检状态"></section>
+
+  <!-- 自动病因诊断告警条 -->
+  <section class="alerts-box" id="alertsBox" aria-live="polite"></section>
+
+  <!-- 三栏核心面板 -->
+  <main class="main-grid">
+    <!-- 左栏：MCU 速度仲裁 + 任务与感知 -->
+    <div class="col-stack">
+      <section class="card">
+        <div class="card-header">
+          <span>通信与速度分路仲裁 (`r2_mcu`)</span>
+          <span class="sub-note mono" id="mcuDetail">--</span>
+        </div>
+        <div class="mode-bar" id="modeBar">
+          <div class="mode-slot" data-mode="STOP">0 · STOP</div>
+          <div class="mode-slot" data-mode="NAV">1 · NAV</div>
+          <div class="mode-slot" data-mode="ALIGN">2 · ALIGN</div>
+          <div class="mode-slot" data-mode="MANUAL">3 · MANUAL</div>
+        </div>
+        <div class="kv-grid">
+          <div class="kv-box"><span class="kv-k">比赛阵营</span><span class="kv-v mono" id="mcuTeam">--</span></div>
+          <div class="kv-box"><span class="kv-k">急停标志</span><span class="kv-v mono" id="mcuEstop">--</span></div>
+          <div class="kv-box"><span class="kv-k">机构动作</span><span class="kv-v mono" id="mcuAction">--</span></div>
+          <div class="kv-box"><span class="kv-k">夹持检测</span><span class="kv-v mono" id="mcuBlock">--</span></div>
+          <div class="kv-box"><span class="kv-k">下发速度 (vx,vy)</span><span class="kv-v mono" id="mcuVelXY">0.000, 0.000</span></div>
+          <div class="kv-box"><span class="kv-k">下发角速 (wz)</span><span class="kv-v mono" id="mcuVelWZ">0.000 rad/s</span></div>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>分路输入话题</th>
+              <th class="num">频率</th>
+              <th class="num">最近输入 (vx, vy, wz)</th>
+              <th class="num">仲裁状态</th>
+            </tr>
+          </thead>
+          <tbody id="cmdTableBody" class="mono"></tbody>
+        </table>
+      </section>
+
+      <section class="card">
+        <div class="card-header">
+          <span>任务阶段与视觉感知 (`r2_task` / `r2_yolo`)</span>
+          <span class="sub-note">只读观测</span>
+        </div>
+        <div class="kv-grid" style="margin-bottom: 0;">
+          <div class="kv-box" style="grid-column: 1 / -1;">
+            <span class="kv-k">当前比赛阶段</span>
+            <span class="kv-v" id="taskStage">--</span>
+          </div>
+          <div class="kv-box" style="grid-column: 1 / -1;">
+            <span class="kv-k">行为树 / 动作状态</span>
+            <span class="kv-v" id="taskBranch">--</span>
+          </div>
+          <div class="kv-box">
+            <span class="kv-k">YOLO 检测目标数</span>
+            <span class="kv-v mono" id="yoloCount">0</span>
+          </div>
+          <div class="kv-box">
+            <span class="kv-k">首要目标 (置信度)</span>
+            <span class="kv-v mono" id="yoloTop">--</span>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- 中栏：国赛 V3 场地 2D SVG 俯视图 + 定位与误差 -->
+    <div class="col-stack">
+      <section class="card">
+        <div class="card-header">
+          <span>女娲补天 V3 场地实时车位 (东+X, 北+Y)</span>
+          <span class="sub-note mono" id="poseFrame">--</span>
+        </div>
+        <div class="field-wrap">
+          <!-- viewBox 直接使用场地米制坐标 [-6, 6]，SVG Y 轴取反 (-field_y) 使正北朝上 -->
+          <svg class="field-svg" viewBox="-6.0 -6.0 12.0 12.0" aria-label="V3 比赛场地俯视图">
+            <!-- 地面红方(西) / 蓝方(东) 11x11m -->
+            <rect x="-5.5" y="-5.5" width="5.5" height="11.0" fill="rgba(220, 75, 75, 0.14)" stroke="#5c4343" stroke-width="0.04"/>
+            <rect x="0.0" y="-5.5" width="5.5" height="11.0" fill="rgba(70, 145, 230, 0.14)" stroke="#3e566e" stroke-width="0.04"/>
+
+            <!-- 北侧储石区 & 南北公共地面区 -->
+            <rect x="-5.5" y="-5.5" width="2.0" height="1.0" fill="rgba(250, 176, 60, 0.18)" stroke="#8a6d3b" stroke-width="0.03"/>
+            <rect x="3.5" y="-5.5" width="2.0" height="1.0" fill="rgba(50, 155, 220, 0.18)" stroke="#3b6e8a" stroke-width="0.03"/>
+            <rect x="-0.6" y="3.65" width="1.2" height="1.2" fill="rgba(160, 165, 155, 0.18)" stroke="#6e7681" stroke-width="0.03"/>
+            <rect x="-0.5" y="-4.75" width="1.0" height="1.0" fill="rgba(160, 165, 155, 0.18)" stroke="#6e7681" stroke-width="0.03"/>
+
+            <!-- 地面发车/重试框 0.7x0.7m (红西 / 蓝东) -->
+            <rect x="-5.50" y="4.80" width="0.7" height="0.7" fill="rgba(248, 81, 73, 0.28)" stroke="#f85149" stroke-width="0.04"/>
+            <rect x="-4.70" y="4.80" width="0.7" height="0.7" fill="rgba(248, 81, 73, 0.28)" stroke="#f85149" stroke-width="0.04"/>
+            <rect x="4.00" y="4.80" width="0.7" height="0.7" fill="rgba(77, 163, 255, 0.28)" stroke="#4da3ff" stroke-width="0.04"/>
+            <rect x="4.80" y="4.80" width="0.7" height="0.7" fill="rgba(77, 163, 255, 0.28)" stroke="#4da3ff" stroke-width="0.04"/>
+
+            <!-- 北侧坡道与南侧三级阶梯均可用于 R2 开局上 L1，经传递区进入；不是机器人专用通道 -->
+            <rect x="-4.0" y="-2.70" width="1.0" height="3.50" fill="rgba(220, 155, 138, 0.22)" stroke="#8b6f66" stroke-width="0.03" stroke-dasharray="0.12 0.08"/>
+            <rect x="3.0" y="-2.70" width="1.0" height="3.50" fill="rgba(115, 190, 200, 0.22)" stroke="#5b7f85" stroke-width="0.03" stroke-dasharray="0.12 0.08"/>
+            <!-- 传递区 (-3.5, -1.3) & (3.5, -1.3) -> svg_y = +0.8..+1.8 -->
+            <rect x="-4.0" y="0.80" width="1.0" height="1.0" fill="rgba(250, 176, 60, 0.34)" stroke="#d29922" stroke-width="0.04"/>
+            <rect x="3.0" y="0.80" width="1.0" height="1.0" fill="rgba(30, 155, 215, 0.34)" stroke="#58a6ff" stroke-width="0.04"/>
+            <!-- 三级南阶梯 y in [-2.7, -1.8] -> svg_y in [1.8, 2.7] -->
+            <g stroke="#9ca3af" stroke-width="0.03" fill="rgba(200, 205, 215, 0.24)">
+              <rect x="-4.0" y="1.80" width="1.0" height="0.30"/>
+              <rect x="-4.0" y="2.10" width="1.0" height="0.30"/>
+              <rect x="-4.0" y="2.40" width="1.0" height="0.30"/>
+              <rect x="3.0" y="1.80" width="1.0" height="0.30"/>
+              <rect x="3.0" y="2.10" width="1.0" height="0.30"/>
+              <rect x="3.0" y="2.40" width="1.0" height="0.30"/>
+            </g>
+
+            <!-- L1 台面 6x6m -->
+            <rect x="-3.0" y="-3.0" width="3.0" height="6.0" fill="rgba(220, 155, 138, 0.25)" stroke="#a37064" stroke-width="0.05"/>
+            <rect x="0.0" y="-3.0" width="3.0" height="6.0" fill="rgba(115, 190, 200, 0.25)" stroke="#5c9aa3" stroke-width="0.05"/>
+            <!-- L1 重试区 (-1.835, 2.6) & (1.835, 2.6) -->
+            <rect x="-2.185" y="-2.95" width="0.7" height="0.7" fill="rgba(248, 81, 73, 0.25)" stroke="#f85149" stroke-width="0.03"/>
+            <rect x="1.485" y="-2.95" width="0.7" height="0.7" fill="rgba(77, 163, 255, 0.25)" stroke="#4da3ff" stroke-width="0.03"/>
+
+            <!-- L2 中央台面 3x3m -->
+            <rect x="-1.5" y="-1.5" width="3.0" height="3.0" fill="rgba(175, 180, 170, 0.30)" stroke="#8b949e" stroke-width="0.05"/>
+
+            <!-- 10 个 0.5x0.5m 建塔绿框 (严格对齐 nvwa_v3.sdf) -->
+            <g fill="rgba(46, 160, 67, 0.42)" stroke="#3fb950" stroke-width="0.04">
+              <rect x="-2.95" y="-2.95" width="0.5" height="0.5"/>
+              <rect x="-2.95" y="2.45" width="0.5" height="0.5"/>
+              <rect x="2.45" y="-2.95" width="0.5" height="0.5"/>
+              <rect x="2.45" y="2.45" width="0.5" height="0.5"/>
+              <rect x="-0.25" y="-2.95" width="0.5" height="0.5"/>
+              <rect x="-0.25" y="2.45" width="0.5" height="0.5"/>
+              <rect x="-1.50" y="-1.50" width="0.5" height="0.5"/>
+              <rect x="-1.50" y="1.00" width="0.5" height="0.5"/>
+              <rect x="1.00" y="-1.50" width="0.5" height="0.5"/>
+              <rect x="1.00" y="1.00" width="0.5" height="0.5"/>
+            </g>
+
+            <!-- 两座圆柱基座 (0,0) 与 (0, 4.25) -->
+            <circle cx="0" cy="0" r="0.16" fill="#6e4b2a" stroke="#d29922" stroke-width="0.04"/>
+            <circle cx="0" cy="-4.25" r="0.16" fill="#6e4b2a" stroke="#d29922" stroke-width="0.04"/>
+
+            <!-- 坐标轴十字辅助线 -->
+            <line x1="-5.6" y1="0" x2="5.6" y2="0" stroke="rgba(139,148,158,0.22)" stroke-width="0.02" stroke-dasharray="0.1 0.1"/>
+            <line x1="0" y1="-5.6" x2="0" y2="5.6" stroke="rgba(139,148,158,0.22)" stroke-width="0.02" stroke-dasharray="0.1 0.1"/>
+            <text x="5.05" y="-0.15" font-size="0.34" fill="#8b949e">+X东</text>
+            <text x="0.14" y="-5.15" font-size="0.34" fill="#8b949e">+Y北</text>
+            <text x="-3.92" y="1.42" font-size="0.28" fill="#d29922">传递</text>
+            <text x="3.08" y="1.42" font-size="0.28" fill="#58a6ff">传递</text>
+
+            <!-- 近期轨迹线 -->
+            <polyline id="svgTrail" points="" fill="none" stroke="#58a6ff" stroke-width="0.06" stroke-linecap="round" stroke-linejoin="round" opacity="0.8"/>
+
+            <!-- Gazebo 真值参考框（仅仿真真值在线时显示） -->
+            <g id="svgTruth" visibility="hidden">
+              <circle r="0.34" fill="none" stroke="#3fb950" stroke-width="0.04" stroke-dasharray="0.10 0.08"/>
+            </g>
+
+            <!-- R2 机器人本体 0.65x0.65m + 车头朝向箭头 -->
+            <g id="svgRobot" visibility="hidden">
+              <rect x="-0.325" y="-0.325" width="0.65" height="0.65" rx="0.06" fill="rgba(88, 166, 255, 0.32)" stroke="#58a6ff" stroke-width="0.06"/>
+              <polygon points="0.46,0 0.10,-0.20 0.10,0.20" fill="#ff7b72"/>
+              <circle cx="0" cy="0" r="0.07" fill="#ffffff"/>
+            </g>
+          </svg>
+        </div>
+        <div class="legend-row">
+          <span><i class="lg-dot" style="background:#3fb950"></i>建塔绿框(10)</span>
+          <span><i class="lg-dot" style="background:#d29922"></i>传递区/阶梯</span>
+          <span><i class="lg-dot" style="background:#58a6ff"></i>R2 估计位姿</span>
+          <span><i class="lg-dot" style="border:1.5px dashed #3fb950"></i>仿真真值</span>
+        </div>
+        <div class="kv-grid" style="margin-bottom: 0;">
+          <div class="kv-box"><span class="kv-k">场地 X / Y (m)</span><span class="kv-v mono" id="poseXY">-- , --</span></div>
+          <div class="kv-box"><span class="kv-k">高度 Z / Yaw</span><span class="kv-v mono" id="poseZYaw">-- m / --°</span></div>
+          <div class="kv-box"><span class="kv-k">反馈实速 (vx,wz)</span><span class="kv-v mono" id="poseTwist">-- , --</span></div>
+          <div class="kv-box"><span class="kv-k">真值误差 (XY/RMSE)</span><span class="kv-v mono" id="lioErr">--</span></div>
+        </div>
+      </section>
+    </div>
+
+    <!-- 右栏：链路频率体检 + 在线节点 + 主机状态 -->
+    <div class="col-stack">
+      <section class="card">
+        <div class="card-header">
+          <span>关键话题频率与时效体检</span>
+          <span class="sub-note">单调时钟统计</span>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>监控链路</th>
+              <th class="num">实时 Hz</th>
+              <th class="num">断流时长</th>
+              <th class="num">状态</th>
+            </tr>
+          </thead>
+          <tbody id="rateTableBody" class="mono"></tbody>
+        </table>
+      </section>
+
+      <section class="card">
+        <div class="card-header">
+          <span>当前域在线 ROS 2 节点</span>
+          <span class="sub-note mono" id="nodeCount">0 个节点</span>
+        </div>
+        <div class="node-list mono" id="nodeList"></div>
+      </section>
+
+      <section class="card">
+        <div class="card-header">
+          <span>上位机系统资源</span>
+          <span class="sub-note mono" id="hostPlatform">--</span>
+        </div>
+        <div class="kv-grid" style="margin-bottom: 0;">
+          <div class="kv-box"><span class="kv-k">1m 平均负载</span><span class="kv-v mono" id="hostLoad">--</span></div>
+          <div class="kv-box"><span class="kv-k">内存占用</span><span class="kv-v mono" id="hostMem">--</span></div>
+          <div class="kv-box"><span class="kv-k">CPU 最高温度</span><span class="kv-v mono" id="hostTemp">--</span></div>
+          <div class="kv-box"><span class="kv-k">磁盘剩余容量</span><span class="kv-v mono" id="hostDisk">--</span></div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- 双栏工作台：全车 ROS 2 话题发布总览 + 选定话题实时终端打印 -->
+  <section class="inspector-grid" id="inspectorSection">
+    <!-- 左：当前域全量话题发布列表 -->
+    <div class="card" style="display:flex; flex-direction:column;">
+      <div class="card-header">
+        <span>全车 ROS 2 话题发布列表 (`ros2 topic list -t`)</span>
+        <span class="sub-note mono" id="topicSummary">0 个话题</span>
+      </div>
+      <div class="topic-toolbar">
+        <input type="search" id="topicSearch" placeholder="搜索话题名或类型..." style="flex:1; min-width:140px;">
+        <label style="display:inline-flex; align-items:center; gap:5px; font-size:12px; color:var(--muted); cursor:pointer;">
+          <input type="checkbox" id="hideInternalChk" checked>
+          隐藏内部话题
+        </label>
+      </div>
+      <div class="topic-list-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>话题名称 (点击右侧打印)</th>
+              <th class="num">发布 Pub</th>
+              <th class="num">订阅 Sub</th>
+            </tr>
+          </thead>
+          <tbody id="topicTableBody" class="mono">
+            <tr><td colspan="3" class="empty-tip">等待发现 ROS 2 话题...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- 右：仿终端 ros2 topic echo 实时打印窗 -->
+    <div class="term-shell mono">
+      <div class="term-topbar">
+        <div class="term-prompt">
+          <span>$ ros2 topic echo</span>
+          <input type="text" id="echoTopicInput" class="term-topic-input mono" placeholder="/点击左侧话题或手输回车" spellcheck="false">
+          <button type="button" id="echoGoBtn" style="background:#238636; color:#fff; border-color:#2ea043;">监听</button>
+        </div>
+        <div class="term-meta" id="echoStats">
+          <span id="echoTypeTag">未选择话题</span>
+          <span>·</span>
+          <span id="echoRateTag">-- Hz</span>
+          <span>·</span>
+          <span id="echoSizeTag">-- B/帧</span>
+        </div>
+      </div>
+      <div class="term-controls">
+        <button type="button" id="modeSingleBtn" class="active" title="原地刷新最新一帧，盯数值变化不眼花">单帧盯数</button>
+        <button type="button" id="modeScrollBtn" title="像终端一样向下追加打印并保留最近 25 帧">滚屏追加</button>
+        <select id="echoHzSelect" title="后端按需反序列化最高频率">
+          <option value="1">限频 1 Hz</option>
+          <option value="2">限频 2 Hz</option>
+          <option value="5" selected>限频 5 Hz</option>
+          <option value="10">限频 10 Hz</option>
+        </select>
+        <select id="echoTruncSelect" title="长数组/点云最大展开项数">
+          <option value="8" selected>数组截断 8 项</option>
+          <option value="24">数组截断 24 项</option>
+          <option value="64">数组截断 64 项</option>
+        </select>
+        <button type="button" id="echoPauseBtn">暂停打印</button>
+        <button type="button" id="echoCopyBtn">复制</button>
+        <button type="button" id="echoClearBtn">清屏</button>
+        <button type="button" id="echoStopBtn" class="danger" title="关闭连接并销毁后端临时订阅">停止监听</button>
+      </div>
+      <pre class="term-screen mono" id="echoScreen"># 点击左侧列表中的任意话题（如 /mcu_state、/Odometry、/livox/lidar），
+# 或在上方输入框填入话题名回车，即可像终端执行 ros2 topic echo 一样实时查看消息内容。
+#
+# 安全保护：
+#   1. 未选中话题时零额外订阅开销，点击“停止监听”或关闭页面后后端自动销毁订阅；
+#   2. 高频大包（如雷达点云/图像）在字节层按所选频率抽样并自动折叠超长数组，不卡上位机与浏览器。</pre>
+    </div>
+  </section>
+
+  <!-- 底部通栏：全车 /rosout WARN/ERROR 异常聚合台 -->
+  <section class="card">
+    <div class="card-header">
+      <span>全节点 `/rosout` 异常日志聚合台 (WARN / ERROR / FATAL)</span>
+      <div class="log-controls">
+        <select id="logNodeFilter" aria-label="按节点筛选日志">
+          <option value="">全部节点</option>
+        </select>
+        <input type="search" id="logSearch" placeholder="过滤关键字..." style="width: 145px;">
+        <button type="button" id="clearLogBtn">清空当前视图</button>
+      </div>
+    </div>
+    <div class="log-box mono" id="logBox">
+      <div class="empty-tip">暂无 WARN / ERROR 级别异常日志</div>
+    </div>
+  </section>
+
+  <script>
+    (() => {
+      const $ = (id) => document.getElementById(id);
+      let paused = false;
+      let clearedBeforeKey = null;
+      let latestLogs = [];
+      let knownNodes = new Set();
+
+      // 主题持久化与切换
+      const savedTheme = localStorage.getItem('r2_monitor_theme') || 'dark';
+      const applyTheme = (theme) => {
+        document.documentElement.setAttribute('data-theme', theme);
+        $('themeBtn').textContent = theme === 'dark' ? '浅色模式' : '深色模式';
+        localStorage.setItem('r2_monitor_theme', theme);
+      };
+      applyTheme(savedTheme);
+      $('themeBtn').addEventListener('click', () => {
+        const cur = document.documentElement.getAttribute('data-theme');
+        applyTheme(cur === 'dark' ? 'light' : 'dark');
+      });
+
+      $('pauseBtn').addEventListener('click', () => {
+        paused = !paused;
+        $('pauseBtn').classList.toggle('active', paused);
+        $('pauseBtn').textContent = paused ? '恢复实时流' : '暂停刷新';
+      });
+
+      $('clearLogBtn').addEventListener('click', () => {
+        if (latestLogs.length > 0) {
+          const top = latestLogs[0];
+          clearedBeforeKey = `${top.time}|${top.node}|${top.msg}`;
+        }
+        renderLogs(latestLogs);
+      });
+      $('logNodeFilter').addEventListener('change', () => renderLogs(latestLogs));
+      $('logSearch').addEventListener('input', () => renderLogs(latestLogs));
+
+      const RATE_LABELS = [
+        ['mcu_state', '/mcu_state (下位机状态)', '/mcu_state'],
+        ['odom', '/Odometry (LIO 定位)', '/Odometry'],
+        ['chassis_odom', '/sim/chassis/odom (仿真底盘)', '/sim/chassis/odom'],
+        ['ground_truth', '/sim/ground_truth (仿真真值)', '/sim/ground_truth/odometry'],
+        ['yolo', '/yolo/detections (视觉检测)', '/yolo/detections'],
+        ['imu', '/livox/imu (可选 IMU 计数)', '/livox/imu'],
+      ];
+
+      const CMD_ROWS = [
+        ['cmd_nav', '/cmd_vel_nav', 'NAV'],
+        ['cmd_align', '/cmd_vel_align', 'ALIGN'],
+        ['cmd_manual', '/cmd_vel_manual', 'MANUAL'],
+      ];
+
+      // 话题列表与实时终端 Echo 状态
+      let latestTopics = [];
+      let activeEchoTopic = '';
+      let echoSource = null;
+      let echoMode = 'single'; // 'single' 原地单帧盯数 | 'scroll' 终端滚屏追加
+      let echoPaused = false;
+      let echoHistory = [];
+      const ECHO_MAX_HISTORY = 25;
+      const IDLE_PROMPT_TEXT = $('echoScreen').textContent;
+
+      function formatBytes(bytes) {
+        if (!bytes || bytes <= 0) return '0 B';
+        if (bytes < 1024) return `${bytes} B`;
+        return `${(bytes / 1024).toFixed(1)} KB`;
+      }
+
+      function redrawEchoScreen() {
+        const screen = $('echoScreen');
+        if (!activeEchoTopic) {
+          screen.textContent = IDLE_PROMPT_TEXT;
+          return;
+        }
+        if (echoHistory.length === 0) {
+          screen.textContent = `# 正在监听 ${activeEchoTopic} ，等待新消息发布...\n# (若右侧 Pub=0，说明当前尚无节点向该话题发送数据)`;
+          return;
+        }
+        if (echoMode === 'single') {
+          const latest = echoHistory[echoHistory.length - 1];
+          screen.textContent = `# [${latest.time} · 帧 #${latest.seq}]\n${latest.yaml}\n---`;
+        } else {
+          const nearBottom = (screen.scrollHeight - screen.scrollTop - screen.clientHeight) < 42;
+          screen.textContent = echoHistory
+            .map((f) => `# [${f.time} · 帧 #${f.seq}]\n${f.yaml}\n---`)
+            .join('\n');
+          if (nearBottom) {
+            screen.scrollTop = screen.scrollHeight;
+          }
+        }
+      }
+
+      function stopEcho(resetInput = false) {
+        if (echoSource) {
+          echoSource.close();
+          echoSource = null;
+        }
+        activeEchoTopic = '';
+        echoHistory = [];
+        echoPaused = false;
+        $('echoPauseBtn').classList.remove('active');
+        $('echoPauseBtn').textContent = '暂停打印';
+        if (resetInput) $('echoTopicInput').value = '';
+        $('echoTypeTag').textContent = '未选择话题';
+        $('echoRateTag').textContent = '-- Hz';
+        $('echoSizeTag').textContent = '-- B/帧';
+        redrawEchoScreen();
+        renderTopics(latestTopics);
+      }
+
+      function startEcho(topicName, scrollToPane = false) {
+        const clean = (topicName || '').trim();
+        if (!clean) return;
+        const normalized = clean.startsWith('/') ? clean : `/${clean}`;
+        $('echoTopicInput').value = normalized;
+
+        if (echoSource) {
+          echoSource.close();
+          echoSource = null;
+        }
+        activeEchoTopic = normalized;
+        echoHistory = [];
+        echoPaused = false;
+        $('echoPauseBtn').classList.remove('active');
+        $('echoPauseBtn').textContent = '暂停打印';
+        $('echoTypeTag').textContent = '连接中...';
+        $('echoRateTag').textContent = '-- Hz';
+        $('echoSizeTag').textContent = '-- B/帧';
+        redrawEchoScreen();
+        renderTopics(latestTopics);
+
+        if (scrollToPane) {
+          $('inspectorSection').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+
+        const maxHz = $('echoHzSelect').value;
+        const maxItems = $('echoTruncSelect').value;
+        const url = `/api/topic_echo?topic=${encodeURIComponent(normalized)}&max_hz=${encodeURIComponent(maxHz)}&max_items=${encodeURIComponent(maxItems)}`;
+        const src = new EventSource(url);
+        echoSource = src;
+
+        src.onmessage = (ev) => {
+          if (src !== echoSource) return;
+          try {
+            const data = JSON.parse(ev.data);
+            if (data.event === 'subscribed') {
+              $('echoTypeTag').textContent = data.type || '等待类型...';
+              return;
+            }
+            if (data.event === 'msg') {
+              $('echoTypeTag').textContent = data.type || 'unknown';
+              $('echoRateTag').textContent = `实测 ${Number(data.hz || 0).toFixed(1)} Hz`;
+              $('echoSizeTag').textContent = `${formatBytes(data.bytes)}/帧 (共#${data.total_msgs})`;
+              if (echoPaused) return;
+              echoHistory.push(data);
+              if (echoHistory.length > ECHO_MAX_HISTORY) {
+                echoHistory.shift();
+              }
+              redrawEchoScreen();
+            }
+          } catch (_e) {}
+        };
+        src.onerror = () => {
+          if (src !== echoSource) return;
+          $('echoTypeTag').textContent = '连接中断 · 重连中...';
+        };
+      }
+
+      $('echoGoBtn').addEventListener('click', () => startEcho($('echoTopicInput').value));
+      $('echoTopicInput').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') startEcho($('echoTopicInput').value);
+      });
+      $('modeSingleBtn').addEventListener('click', () => {
+        echoMode = 'single';
+        $('modeSingleBtn').classList.add('active');
+        $('modeScrollBtn').classList.remove('active');
+        redrawEchoScreen();
+      });
+      $('modeScrollBtn').addEventListener('click', () => {
+        echoMode = 'scroll';
+        $('modeScrollBtn').classList.add('active');
+        $('modeSingleBtn').classList.remove('active');
+        redrawEchoScreen();
+      });
+      $('echoHzSelect').addEventListener('change', () => {
+        if (activeEchoTopic) startEcho(activeEchoTopic);
+      });
+      $('echoTruncSelect').addEventListener('change', () => {
+        if (activeEchoTopic) startEcho(activeEchoTopic);
+      });
+      $('echoPauseBtn').addEventListener('click', () => {
+        if (!activeEchoTopic) return;
+        echoPaused = !echoPaused;
+        $('echoPauseBtn').classList.toggle('active', echoPaused);
+        $('echoPauseBtn').textContent = echoPaused ? '继续打印' : '暂停打印';
+        if (!echoPaused) redrawEchoScreen();
+      });
+      $('echoClearBtn').addEventListener('click', () => {
+        echoHistory = [];
+        redrawEchoScreen();
+      });
+      $('echoStopBtn').addEventListener('click', () => stopEcho(false));
+      $('echoCopyBtn').addEventListener('click', () => {
+        const text = $('echoScreen').textContent || '';
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(() => {
+            const btn = $('echoCopyBtn');
+            const old = btn.textContent;
+            btn.textContent = '已复制 ✓';
+            setTimeout(() => { btn.textContent = old; }, 1200);
+          }).catch(() => {});
+        }
+      });
+
+      $('topicSearch').addEventListener('input', () => renderTopics(latestTopics));
+      $('hideInternalChk').addEventListener('change', () => renderTopics(latestTopics));
+
+      function renderTopics(topics) {
+        const list = topics || [];
+        const hideInternal = $('hideInternalChk').checked;
+        const kw = ($('topicSearch').value || '').trim().toLowerCase();
+
+        const filtered = list.filter((t) => {
+          if (hideInternal && (t.name === '/parameter_events' || t.name.includes('/_action/'))) {
+            return false;
+          }
+          if (kw && !(`${t.name} ${t.type}`.toLowerCase().includes(kw))) {
+            return false;
+          }
+          return true;
+        });
+
+        const pubActiveCount = filtered.filter((t) => t.pubs > 0).length;
+        $('topicSummary').textContent = `${pubActiveCount} 个发布中 / 共 ${filtered.length} 个`;
+
+        const tbody = $('topicTableBody');
+        tbody.replaceChildren();
+        if (filtered.length === 0) {
+          const tr = document.createElement('tr');
+          const td = document.createElement('td');
+          td.colSpan = 3;
+          td.className = 'empty-tip';
+          td.textContent = '无匹配话题';
+          tr.appendChild(td);
+          tbody.appendChild(tr);
+          return;
+        }
+
+        for (const t of filtered) {
+          const tr = document.createElement('tr');
+          tr.className = 'topic-row' + (t.name === activeEchoTopic ? ' selected' : '');
+          tr.title = `点击在右侧终端打印 ${t.name}`;
+          tr.addEventListener('click', () => startEcho(t.name));
+
+          const tdName = document.createElement('td');
+          const nameSpan = document.createElement('span');
+          nameSpan.className = 'topic-name-cell';
+          nameSpan.textContent = (t.name === activeEchoTopic ? '▶ ' : '') + t.name;
+          const typeSpan = document.createElement('span');
+          typeSpan.className = 'topic-type-sub';
+          typeSpan.textContent = t.type;
+          tdName.append(nameSpan, typeSpan);
+
+          const tdPub = document.createElement('td');
+          tdPub.className = 'num';
+          const pubPill = document.createElement('span');
+          pubPill.className = 'pill ' + (t.pubs > 0 ? 'ok' : 'warn');
+          pubPill.textContent = t.pubs > 0 ? `${t.pubs}` : '0 (无发布)';
+          tdPub.appendChild(pubPill);
+
+          const tdSub = document.createElement('td');
+          tdSub.className = 'num';
+          tdSub.textContent = String(t.subs);
+
+          tr.append(tdName, tdPub, tdSub);
+          tbody.appendChild(tr);
+        }
+      }
+
+      function badgeForStatus(st) {
+        if (st === 'ok') return ['ok', '正常'];
+        if (st === 'warn') return ['warn', '降频/警告'];
+        if (st === 'stale') return ['err', '超时断流'];
+        return ['', '未激活'];
+      }
+
+      function renderPreflight(items) {
+        const grid = $('preflightGrid');
+        grid.replaceChildren();
+        for (const item of (items || [])) {
+          const card = document.createElement('div');
+          card.className = `pf-card ${item.status || ''}`;
+          const l = document.createElement('span');
+          l.className = 'pf-label';
+          l.textContent = item.label;
+          const d = document.createElement('span');
+          d.className = 'pf-detail mono';
+          d.textContent = item.detail;
+          card.append(l, d);
+          grid.appendChild(card);
+        }
+      }
+
+      function renderAlerts(alerts) {
+        const box = $('alertsBox');
+        box.replaceChildren();
+        if (!alerts || alerts.length === 0) {
+          const row = document.createElement('div');
+          row.className = 'alert-item ok';
+          row.textContent = '✓ 已激活链路运行正常：未检测到 MCU 超时、急停触发或跨模式速度拦截。';
+          box.appendChild(row);
+          return;
+        }
+        for (const a of alerts) {
+          const row = document.createElement('div');
+          row.className = `alert-item ${a.severity}`;
+          const t = document.createElement('span');
+          t.className = 'alert-title';
+          t.textContent = (a.severity === 'error' ? '⛔ ' : '⚠️ ') + a.title;
+          const h = document.createElement('span');
+          h.className = 'alert-hint';
+          h.textContent = a.hint;
+          row.append(t, h);
+          box.appendChild(row);
+        }
+      }
+
+      function renderMcu(mcu, rates, cmdInputs) {
+        const slots = $('modeBar').querySelectorAll('.mode-slot');
+        const activeMode = mcu ? mcu.mode : null;
+        slots.forEach((el) => {
+          el.className = 'mode-slot';
+          if (el.dataset.mode === activeMode) {
+            el.classList.add(activeMode === 'STOP' ? 'active-stop' : 'active-move');
+          }
+        });
+
+        if (!mcu) {
+          $('mcuDetail').textContent = '等待 /mcu_state...';
+          $('mcuTeam').textContent = '--';
+          $('mcuEstop').textContent = '--';
+          $('mcuAction').textContent = '--';
+          $('mcuBlock').textContent = '--';
+          $('mcuVelXY').textContent = '0.000, 0.000';
+          $('mcuVelWZ').textContent = '0.000 rad/s';
+        } else {
+          $('mcuDetail').textContent = mcu.detail || (mcu.simulated ? '模拟通道' : '串口通道');
+          $('mcuTeam').textContent = mcu.team;
+          $('mcuTeam').className = `kv-v mono team-${mcu.team}`;
+          $('mcuEstop').textContent = mcu.estop ? '触发 (ESTOP)' : '正常 (false)';
+          $('mcuEstop').style.color = mcu.estop ? 'var(--err)' : 'var(--ok)';
+          $('mcuAction').textContent = `#${mcu.action_id} · ${mcu.action_state}`;
+          if (!mcu.block_valid) {
+            $('mcuBlock').textContent = 'UNKNOWN (未接传感器)';
+            $('mcuBlock').style.color = 'var(--muted)';
+          } else {
+            $('mcuBlock').textContent = mcu.block_detected ? '有石块 (true)' : '空爪 (false)';
+            $('mcuBlock').style.color = mcu.block_detected ? 'var(--ok)' : 'var(--info)';
+          }
+          $('mcuVelXY').textContent = `${mcu.vx.toFixed(3)}, ${mcu.vy.toFixed(3)} m/s`;
+          $('mcuVelWZ').textContent = `${mcu.wz.toFixed(3)} rad/s`;
+        }
+
+        const tbody = $('cmdTableBody');
+        tbody.replaceChildren();
+        for (const [key, topic, reqMode] of CMD_ROWS) {
+          const r = (rates && rates[key]) || { hz: 0, age_ms: null };
+          const c = (cmdInputs && cmdInputs[key]) || { vx: 0, vy: 0, wz: 0 };
+          const active = r.age_ms !== null && r.age_ms <= 300 &&
+            (Math.abs(c.vx) > 1e-4 || Math.abs(c.vy) > 1e-4 || Math.abs(c.wz) > 1e-4);
+
+          let pillCls = '';
+          let pillTxt = '静默';
+          if (active) {
+            if (activeMode === reqMode) {
+              pillCls = 'ok';
+              pillTxt = '已放行';
+            } else {
+              pillCls = 'warn';
+              pillTxt = `被 ${activeMode || 'STOP'} 拦截`;
+            }
+          } else if (activeMode === reqMode) {
+            pillCls = 'info';
+            pillTxt = '监听中';
+          }
+
+          const tr = document.createElement('tr');
+          const tdTopic = document.createElement('td');
+          tdTopic.className = 'quick-echo';
+          tdTopic.title = `点击在下方终端打印 ${topic}`;
+          tdTopic.textContent = topic;
+          tdTopic.addEventListener('click', () => startEcho(topic, true));
+          const tdHz = document.createElement('td');
+          tdHz.className = 'num';
+          tdHz.textContent = `${r.hz.toFixed(1)} Hz`;
+          const tdVal = document.createElement('td');
+          tdVal.className = 'num';
+          tdVal.textContent = `(${c.vx.toFixed(2)}, ${c.vy.toFixed(2)}, ${c.wz.toFixed(2)})`;
+          const tdSt = document.createElement('td');
+          tdSt.className = 'num';
+          const badge = document.createElement('span');
+          badge.className = `pill ${pillCls}`;
+          badge.textContent = pillTxt;
+          tdSt.appendChild(badge);
+          tr.append(tdTopic, tdHz, tdVal, tdSt);
+          tbody.appendChild(tr);
+        }
+      }
+
+      function renderPoseAndMap(poseBlock) {
+        const disp = poseBlock && poseBlock.display;
+        const truth = poseBlock && poseBlock.truth;
+        const twist = poseBlock && poseBlock.twist;
+        const err = poseBlock && poseBlock.lio_error;
+        const trail = (poseBlock && poseBlock.trail) || [];
+
+        $('poseFrame').textContent = disp ? disp.frame : '等待定位输入...';
+        if (disp) {
+          const yawDeg = (disp.yaw * 180 / Math.PI).toFixed(1);
+          $('poseXY').textContent = `${disp.x.toFixed(3)} , ${disp.y.toFixed(3)}`;
+          $('poseZYaw').textContent = `${disp.z.toFixed(2)} m / ${yawDeg}°`;
+          const robot = $('svgRobot');
+          robot.setAttribute('visibility', 'visible');
+          // SVG 中 +Y 向下，故场地坐标 (x, y, yaw) 映射为 (x, -y, -yaw_deg)
+          robot.setAttribute(
+            'transform',
+            `translate(${disp.x.toFixed(3)}, ${(-disp.y).toFixed(3)}) rotate(${(-disp.yaw * 180 / Math.PI).toFixed(2)})`
+          );
+        } else {
+          $('poseXY').textContent = '-- , --';
+          $('poseZYaw').textContent = '-- m / --°';
+          $('svgRobot').setAttribute('visibility', 'hidden');
+        }
+
+        if (truth) {
+          $('svgTruth').setAttribute('visibility', 'visible');
+          $('svgTruth').setAttribute('transform', `translate(${truth.x.toFixed(3)}, ${(-truth.y).toFixed(3)})`);
+        } else {
+          $('svgTruth').setAttribute('visibility', 'hidden');
+        }
+
+        const pts = trail.map(([x, y]) => `${x.toFixed(3)},${(-y).toFixed(3)}`).join(' ');
+        $('svgTrail').setAttribute('points', pts);
+
+        if (twist) {
+          $('poseTwist').textContent = `${twist.vx.toFixed(2)} m/s, ${twist.wz.toFixed(2)} rad/s`;
+        } else {
+          $('poseTwist').textContent = '-- , --';
+        }
+
+        if (err) {
+          const xyCm = (err.xy_err_m * 100).toFixed(1);
+          const rmseCm = (err.rmse_3d_m * 100).toFixed(1);
+          $('lioErr').textContent = `${xyCm} cm / ${rmseCm} cm (${err.yaw_err_deg.toFixed(1)}°)`;
+          $('lioErr').style.color = err.xy_err_m > 0.15 ? 'var(--warn)' : 'var(--ok)';
+        } else {
+          $('lioErr').textContent = '无真值对照';
+          $('lioErr').style.color = 'var(--muted)';
+        }
+      }
+
+      function renderRatesNodesHost(state) {
+        const tbody = $('rateTableBody');
+        tbody.replaceChildren();
+        for (const [key, label, echoTopic] of RATE_LABELS) {
+          const r = (state.rates && state.rates[key]) || { hz: 0, age_ms: null, status: 'idle' };
+          const [cls, txt] = badgeForStatus(r.status);
+          const tr = document.createElement('tr');
+          const tdName = document.createElement('td');
+          tdName.className = 'quick-echo';
+          tdName.title = `点击在下方终端打印 ${echoTopic}`;
+          tdName.textContent = label;
+          tdName.addEventListener('click', () => startEcho(echoTopic, true));
+          const tdHz = document.createElement('td');
+          tdHz.className = 'num';
+          tdHz.textContent = `${r.hz.toFixed(1)}`;
+          const tdAge = document.createElement('td');
+          tdAge.className = 'num';
+          tdAge.textContent = r.age_ms === null ? '--' : `${r.age_ms} ms`;
+          const tdSt = document.createElement('td');
+          tdSt.className = 'num';
+          const sp = document.createElement('span');
+          sp.className = `pill ${cls}`;
+          sp.textContent = txt;
+          tdSt.appendChild(sp);
+          tr.append(tdName, tdHz, tdAge, tdSt);
+          tbody.appendChild(tr);
+        }
+
+        const nodes = state.nodes || [];
+        $('nodeCount').textContent = `${nodes.length} 个节点`;
+        const nList = $('nodeList');
+        nList.replaceChildren();
+        if (nodes.length === 0) {
+          const tip = document.createElement('span');
+          tip.className = 'empty-tip';
+          tip.textContent = '当前未发现活跃节点';
+          nList.appendChild(tip);
+        } else {
+          for (const n of nodes) {
+            const chip = document.createElement('span');
+            chip.className = 'node-chip';
+            chip.textContent = n;
+            nList.appendChild(chip);
+          }
+        }
+
+        const h = state.host || {};
+        $('hostPlatform').textContent = `${h.platform || '--'} · ${h.cpu_cores || '?'} 线程`;
+        $('hostLoad').textContent = h.load_1m === null || h.load_1m === undefined ? 'N/A' : `${h.load_1m.toFixed(2)}`;
+        $('hostMem').textContent = h.mem_used_pct === null || h.mem_used_pct === undefined ? 'N/A' : `${h.mem_used_pct.toFixed(1)}%`;
+        $('hostTemp').textContent = h.cpu_temp_c === null || h.cpu_temp_c === undefined ? 'N/A' : `${h.cpu_temp_c.toFixed(1)} °C`;
+        $('hostDisk').textContent = h.disk_free_gib === null || h.disk_free_gib === undefined ? 'N/A' : `${h.disk_free_gib.toFixed(1)} GiB`;
+      }
+
+      function renderLogs(logs) {
+        const select = $('logNodeFilter');
+        for (const item of (logs || [])) {
+          if (item.node && !knownNodes.has(item.node)) {
+            knownNodes.add(item.node);
+            const opt = document.createElement('option');
+            opt.value = item.node;
+            opt.textContent = item.node;
+            select.appendChild(opt);
+          }
+        }
+        const nodeFilter = select.value;
+        const keyword = ($('logSearch').value || '').trim().toLowerCase();
+        const box = $('logBox');
+        box.replaceChildren();
+
+        const visible = [];
+        for (const item of (logs || [])) {
+          const key = `${item.time}|${item.node}|${item.msg}`;
+          if (clearedBeforeKey && key === clearedBeforeKey) break;
+          if (nodeFilter && item.node !== nodeFilter) continue;
+          if (keyword && !(`${item.node} ${item.msg}`.toLowerCase().includes(keyword))) continue;
+          visible.push(item);
+        }
+
+        if (visible.length === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'empty-tip';
+          empty.textContent = '当前筛选条件下无 WARN / ERROR 日志';
+          box.appendChild(empty);
+          return;
+        }
+
+        for (const item of visible) {
+          const row = document.createElement('div');
+          row.className = 'log-row';
+          const cTime = document.createElement('span');
+          cTime.style.color = 'var(--muted)';
+          cTime.textContent = item.time;
+          const cLvl = document.createElement('span');
+          cLvl.className = `lvl-${item.level_name}`;
+          cLvl.textContent = item.level_name;
+          const cNode = document.createElement('span');
+          cNode.className = 'log-node';
+          cNode.style.color = 'var(--info)';
+          cNode.textContent = item.node;
+          const cMsg = document.createElement('span');
+          cMsg.textContent = item.msg;
+          row.append(cTime, cLvl, cNode, cMsg);
+          box.appendChild(row);
+        }
+      }
+
+      function renderAll(state) {
+        if (paused) return;
+        $('modeBadge').textContent = state.mode_label || 'ros2';
+        const env = state.ros_env || {};
+        $('rosEnvBadge').textContent = `DOMAIN=${env.domain_id || '?'} · LOCAL=${env.localhost_only || '0'}`;
+        $('clockText').textContent = `${state.server_time || '--:--:--'} (运行 ${state.uptime_sec || 0}s)`;
+
+        renderPreflight(state.preflight);
+        renderAlerts(state.alerts);
+        renderMcu(state.mcu, state.rates, state.cmd_inputs);
+
+        const task = state.task || {};
+        $('taskStage').textContent = task.stage || '--';
+        $('taskBranch').textContent = task.branch || '--';
+        const yolo = state.yolo || {};
+        $('yoloCount').textContent = String(yolo.detections ?? 0);
+        $('yoloTop').textContent = yolo.top_label || '暂无目标';
+
+        renderPoseAndMap(state.pose);
+        renderRatesNodesHost(state);
+
+        latestTopics = state.topics || [];
+        renderTopics(latestTopics);
+
+        latestLogs = state.logs || [];
+        renderLogs(latestLogs);
+      }
+
+      // 首屏先拉一次快照，随后建立 SSE 持久连接（浏览器原生自动重连）
+      fetch('/api/snapshot')
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => { if (data) renderAll(data); })
+        .catch(() => {});
+
+      const es = new EventSource('/events');
+      es.onopen = () => {
+        $('connDot').className = 'conn-dot live';
+      };
+      es.onmessage = (ev) => {
+        $('connDot').className = 'conn-dot live';
+        try {
+          renderAll(JSON.parse(ev.data));
+        } catch (_err) {}
+      };
+      es.onerror = () => {
+        $('connDot').className = 'conn-dot down';
+        $('modeBadge').textContent = '连接断开 · 自动重连中...';
+      };
+    })();
+  </script>
+</body>
+</html>

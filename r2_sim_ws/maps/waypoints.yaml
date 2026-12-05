@@ -1,0 +1,62 @@
+frame_id: map
+source_sdf: worlds/nvwa_v3.sdf
+notes: 标称坐标取自 nvwa_v3.sdf；接近位预留约 0.45 m 供末端 align_node 接管，实车须按赛场实测复核。
+red_l1:
+  sim_spawn:
+    x: -2.2
+    y: 0.5
+    yaw: 0.0
+  observe_pose:
+    x: -2.2
+    y: -1.3
+    yaw: 0.0
+  transfer_mouth_inside:
+    x: -2.35
+    y: -1.3
+    yaw: 3.1416
+  spot_north_approach:
+    x: -2.2
+    y: 2.2
+    yaw: 2.3562
+  spot_south_approach:
+    x: -2.2
+    y: -2.2
+    yaw: -2.3562
+  l2_climb_align_west:
+    x: -2.05
+    y: 0.0
+    yaw: 0.0
+  ab_test_straight_goal:
+    x: -2.2
+    y: 1.8
+    yaw: 1.5708
+  ab_test_turn_goal:
+    x: -1.1
+    y: 2.2
+    yaw: 0.0
+red_entry:
+  ground_start_inner:
+    x: -4.35
+    y: -5.15
+    yaw: 1.5708
+  ramp_bottom_align:
+    x: -3.5
+    y: 3.3
+    yaw: -1.5708
+  transfer_center:
+    x: -3.5
+    y: -1.3
+    yaw: -1.5708
+red_l2:
+  l2_spawn:
+    x: -0.8
+    y: -0.8
+    yaw: 0.0
+  spot_north_approach:
+    x: -0.8
+    y: 0.8
+    yaw: 2.3562
+  spot_south_approach:
+    x: -0.8
+    y: -0.8
+    yaw: -2.3562

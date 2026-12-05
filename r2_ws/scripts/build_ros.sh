@@ -32,6 +32,10 @@ for underlay in "${underlays[@]}"; do
   source "$underlay/local_setup.bash"
 done
 cd -- "$workspace"
+packages=(r2_msgs r2_mcu r2_start)
+if [[ -d "$workspace/src/r2_nav" ]]; then
+  packages+=(r2_nav)
+fi
 exec /usr/bin/python3 /usr/bin/colcon build --symlink-install \
-  --packages-select r2_msgs r2_mcu r2_start "$@"
+  --packages-select "${packages[@]}" "$@"
 BUILD_SCRIPT

@@ -22,15 +22,17 @@ R2/
 │   ├── scripts/                # activate_ros.sh / build_ros.sh（env -i 纯净隔离构建）
 │   ├── src/
 │   │   ├── r2_msgs/            # 纯 rosidl 接口定义（McuState / McuAction / SetMode）
-│   │   ├── r2_start/           # 启动编排与静态 TF 参数严格校验（comm.launch.py）
-│   │   └── r2_mcu/             # 唯一底层控制出口：模式互斥、单调时钟看门狗与 Action 服务端
+│   │   ├── r2_start/           # 启动编排、静态 TF 严格校验（comm.launch.py）与轻量网页监控
+│   │   ├── r2_mcu/             # 唯一底层控制出口：模式互斥、单调时钟看门狗与 Action 服务端
+│   │   └── r2_nav/             # 全向裁剪版 Nav2、极简行为树、点云切片（cloud_filter）与交互图解
 │   └── tests/                  # 独立通信域 ROS 2 集成与边界验收脚本
 │
-├── r2_sim_ws/                  # [仿真验证] 国赛 V3 场地、虚拟 MID-360 与 FAST-LIO2 联调（域 87）
+├── r2_sim_ws/                  # [仿真验证] 国赛 V3 场地、虚拟 MID-360、FAST-LIO2 与 Nav2 联调（域 87）
 │   ├── worlds/nvwa_v3.sdf      # 女娲补天竞技赛 V3 场地几何模型
-│   ├── models/mid360.sdf       # 虚拟雷达、IMU 与速度控制模型
-│   ├── launch/field.launch.py  # 场地生成、ros_gz_bridge 与定位一键联调入口
-│   ├── tools/                  # 键盘控制 teleop.py 与真值对齐误差评估 lio_error.py
+│   ├── models/mid360.sdf       # 虚拟雷达、简化车体（纯视觉）、IMU 与速度控制模型
+│   ├── maps/                   # 由场地 SDF 导出的四套分层 2D 占据图与安全航点表
+│   ├── launch/field.launch.py  # 场地生成、ros_gz_bridge、理想定位与 LIO 一键联调入口
+│   ├── tools/                  # 2D 地图生成、理想定位适配、Nav2 自动验收、键盘与误差工具
 │   └── src/README.md           # livox_mid360_gz_sim 固定提交拉取说明
 │
 ├── lio_ws/                     # [三维定位] 激光惯性里程计与重定位工作空间
@@ -80,6 +82,7 @@ R2/
 bash ~/r2_ws/scripts/build_ros.sh
 source ~/r2_ws/scripts/activate_ros.sh
 /usr/bin/python3 ~/r2_ws/src/r2_mcu/test/test_transport.py
+/usr/bin/python3 ~/r2_ws/src/r2_nav/test/test_nav_core.py
 /usr/bin/python3 ~/r2_ws/tests/ros_integration.py
 ros2 launch r2_start comm.launch.py
 ```
@@ -94,15 +97,16 @@ ros2 launch "$HOME/lio_ws/launch/scan.launch.py"
 ```
 详见 [`lio_ws/README.md`](lio_ws/README.md) 与 [`livox_ws/docs/`](livox_ws/docs/)。
 
-### 3.3 国赛 V3 场地 Gazebo 仿真与模拟底盘联调（`r2_sim_ws`）
+### 3.3 国赛 V3 场地 Gazebo 仿真、理想底盘与全向 Nav2 联调（`r2_sim_ws` + `r2_nav`）
 先按 [`r2_sim_ws/src/README.md`](r2_sim_ws/src/README.md) 拉取固定版本的 `livox_mid360_gz_sim` 插件并编译，随后执行：
 ```bash
 source ~/r2_sim_ws/scripts/activate_ros.sh
-ros2 launch ~/r2_sim_ws/launch/field.launch.py
-# 启用 MCU 速度仲裁并驱动理想底盘（反馈 /sim/chassis/odom）：
-ros2 launch ~/r2_sim_ws/launch/field.launch.py mcu:=true lio:=false
+# 功能 1：启动场地 + r2_mcu + 理想定位（另开终端启动 r2_nav 与 RViz2）
+ros2 launch ~/r2_sim_ws/launch/field.launch.py mcu:=true lio:=false ideal_odom:=true
+# 另开终端启动裁剪版全向 Nav2（含 STVL 与点云过滤）：
+ros2 launch r2_nav nav2.launch.py map:="$HOME/r2_sim_ws/maps/l1_map.yaml" use_stvl:=true
 ```
-详细多终端键盘控制、MCU 理想底盘操作与轨迹真值误差评估见 [`r2_sim_ws/README.md`](r2_sim_ws/README.md)。
+详细四项功能入口、RViz 指点导航、一键自动验收与手动扫图步骤见 [`r2_sim_ws/README.md`](r2_sim_ws/README.md) 与 [`r2_ws/src/r2_nav/README.md`](r2_ws/src/r2_nav/README.md)。
 
 ### 3.4 YOLO Vulkan GPU FP16 检测（`yolo_ws`）
 ```bash

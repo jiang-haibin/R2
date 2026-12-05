@@ -5,6 +5,8 @@ import math
 import os
 from pathlib import Path
 import re
+import sys
+import xml.etree.ElementTree as ET
 from xml.sax.saxutils import escape
 
 from ament_index_python.packages import get_package_share_directory
@@ -78,10 +80,31 @@ def _resolve_sim_domain(context):
     ]
 
 
+def _build_model_xml(sdf_text: str, pattern_path: Path, show_chassis: bool) -> str:
+    """替换雷达扫描图案路径，并按开关决定是否保留纯视觉简化车身。"""
+    model_xml = sdf_text.replace('__MID360_PATTERN__', escape(str(pattern_path)))
+    if show_chassis:
+        return model_xml
+    root = ET.fromstring(model_xml)
+    for link in root.findall('.//link'):
+        for visual in list(link.findall('visual')):
+            if visual.get('name', '').startswith('chassis_'):
+                link.remove(visual)
+    return ET.tostring(root, encoding='unicode', xml_declaration=True)
+
+
 def start_field(context):
     env_actions = _resolve_sim_domain(context)
     workspace = Path(__file__).resolve().parents[1]
     use_mcu = LaunchConfiguration('mcu').perform(context) == 'true'
+    use_lio = LaunchConfiguration('lio').perform(context) == 'true'
+    use_ideal_odom = LaunchConfiguration('ideal_odom').perform(context) == 'true'
+    show_chassis = LaunchConfiguration('chassis').perform(context) == 'true'
+    if use_lio and use_ideal_odom:
+        raise ValueError(
+            '禁止同时启用 lio:=true 与 ideal_odom:=true：'
+            '理想定位与 LIO 传感器定位必须二选一，避免争抢 odom/map TF 发布权'
+        )
     # 默认高度以轮下支承面为基准。旧的 spawn_z 参数仍按光心绝对场地高度解释。
     absolute_z = LaunchConfiguration('spawn_z').perform(context)
     if absolute_z:
@@ -93,8 +116,11 @@ def start_field(context):
     pattern = Path(get_package_share_directory('livox_mid360_gz_sim')) / 'config/mid360-real-centr.csv'
     if not pattern.is_file():
         raise FileNotFoundError(pattern)
-    model_xml = (workspace / 'models/mid360.sdf').read_text(encoding='utf-8')
-    model_xml = model_xml.replace('__MID360_PATTERN__', escape(str(pattern)))
+    model_xml = _build_model_xml(
+        (workspace / 'models/mid360.sdf').read_text(encoding='utf-8'),
+        pattern,
+        show_chassis=show_chassis,
+    )
     gazebo_command = ['ign', 'gazebo', '-r', '-v', '3']
     if LaunchConfiguration('headless').perform(context) == 'true':
         gazebo_command.extend(['-s', '--headless-rendering'])
@@ -133,7 +159,19 @@ def start_field(context):
             PythonLaunchDescriptionSource(str(comm_launch)),
             launch_arguments={'transport': 'sim', 'use_sim_time': 'true'}.items(),
         ))
-    if LaunchConfiguration('lio').perform(context) == 'true':
+    if use_ideal_odom:
+        ideal_odom_script = workspace / 'tools/sim_ideal_odom.py'
+        processes.append(ExecuteProcess(
+            cmd=[
+                sys.executable, str(ideal_odom_script), '--ros-args',
+                '-p', 'use_sim_time:=true',
+                '-p', f"spawn_x:={float(LaunchConfiguration('spawn_x').perform(context))}",
+                '-p', f"spawn_y:={float(LaunchConfiguration('spawn_y').perform(context))}",
+                '-p', f'lidar_height:={SIM_LIDAR_HEIGHT_M}',
+            ],
+            output='screen',
+        ))
+    if use_lio:
         map_dir = Path.home() / 'robot_data/sim/maps'
         map_dir.mkdir(parents=True, exist_ok=True)
         map_path = map_dir / f'nvwa-v3-{datetime.now():%Y%m%d-%H%M%S-%f}.pcd'
@@ -163,9 +201,13 @@ def generate_launch_description():
             description='仿真 ROS 域（默认继承当前终端 ROS_DOMAIN_ID，未设置时为 87，禁止使用实机域 81）',
         ),
         DeclareLaunchArgument('headless', default_value='false', choices=['true', 'false']),
+        DeclareLaunchArgument('chassis', default_value='true', choices=['true', 'false'],
+                              description='显示 0.65×0.65 m 简化车体视觉结构（纯视觉无碰撞，false 仅显示裸雷达方块）'),
         DeclareLaunchArgument('lio', default_value='true', choices=['true', 'false']),
         DeclareLaunchArgument('mcu', default_value='false', choices=['true', 'false'],
                               description='启用 MCU 速度仲裁并驱动理想底盘，默认保留手动扫图'),
+        DeclareLaunchArgument('ideal_odom', default_value='false', choices=['true', 'false'],
+                              description='阶段 1 理想定位适配：发标准 map→odom→base_link 与 /odom，与 lio:=true 互斥'),
         DeclareLaunchArgument('spawn_x', default_value='-2.2', description='雷达初始 X，单位 m'),
         DeclareLaunchArgument('spawn_y', default_value='0.5', description='雷达初始 Y，单位 m'),
         DeclareLaunchArgument('surface_z', default_value='0.60',

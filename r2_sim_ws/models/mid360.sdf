@@ -12,6 +12,57 @@
         <geometry><box><size>0.065 0.065 0.060</size></box></geometry>
         <material><ambient>0.12 0.2 0.26 1</ambient><diffuse>0.14 0.55 0.64 1</diffuse></material>
       </visual>
+      <!-- 以下 chassis_* 均为纯视觉简化车体（无 collision），不参与物理碰撞也不遮挡 MID-360 射线。
+           原点为雷达光心（默认位于行驶面上方 0.60 m，故行驶面在 z = -0.60 m）；
+           水平外廓 0.65 × 0.65 m 与 r2_nav/config/nav2_l1.yaml 矩形足迹 1:1 对齐。 -->
+      <visual name="chassis_body">
+        <pose>0 0 -0.36 0 0 0</pose>
+        <geometry><box><size>0.65 0.65 0.36</size></box></geometry>
+        <material><ambient>0.18 0.22 0.28 1</ambient><diffuse>0.24 0.29 0.36 1</diffuse></material>
+      </visual>
+      <!-- +X 车头前脸与顶面朝向标识，方便俯视与斜视快速判断车头方向。 -->
+      <visual name="chassis_front_bumper">
+        <pose>0.326 0 -0.24 0 0 0</pose>
+        <geometry><box><size>0.008 0.56 0.07</size></box></geometry>
+        <material><ambient>0.95 0.68 0.08 1</ambient><diffuse>0.98 0.75 0.12 1</diffuse></material>
+      </visual>
+      <visual name="chassis_heading_shaft">
+        <pose>0.11 0 -0.175 0 0 0</pose>
+        <geometry><box><size>0.22 0.05 0.01</size></box></geometry>
+        <material><ambient>0.95 0.68 0.08 1</ambient><diffuse>0.98 0.75 0.12 1</diffuse></material>
+      </visual>
+      <visual name="chassis_heading_bar">
+        <pose>0.25 0 -0.175 0 0 0</pose>
+        <geometry><box><size>0.06 0.32 0.01</size></box></geometry>
+        <material><ambient>0.95 0.68 0.08 1</ambient><diffuse>0.98 0.75 0.12 1</diffuse></material>
+      </visual>
+      <!-- 连接车顶 (z=-0.18) 与雷达底面 (z=-0.03) 的中心立柱。 -->
+      <visual name="chassis_lidar_mast">
+        <pose>0 0 -0.105 0 0 0</pose>
+        <geometry><cylinder><radius>0.022</radius><length>0.15</length></cylinder></geometry>
+        <material><ambient>0.58 0.62 0.66 1</ambient><diffuse>0.72 0.76 0.80 1</diffuse></material>
+      </visual>
+      <!-- 四角简化轮体（半径 0.05 m、轮心 z=-0.55 m，轮底贴合 z=-0.60 m 行驶面）。 -->
+      <visual name="chassis_wheel_fl">
+        <pose>0.24 0.24 -0.55 1.5707963 0 0</pose>
+        <geometry><cylinder><radius>0.05</radius><length>0.045</length></cylinder></geometry>
+        <material><ambient>0.07 0.07 0.08 1</ambient><diffuse>0.10 0.10 0.12 1</diffuse></material>
+      </visual>
+      <visual name="chassis_wheel_fr">
+        <pose>0.24 -0.24 -0.55 1.5707963 0 0</pose>
+        <geometry><cylinder><radius>0.05</radius><length>0.045</length></cylinder></geometry>
+        <material><ambient>0.07 0.07 0.08 1</ambient><diffuse>0.10 0.10 0.12 1</diffuse></material>
+      </visual>
+      <visual name="chassis_wheel_rl">
+        <pose>-0.24 0.24 -0.55 1.5707963 0 0</pose>
+        <geometry><cylinder><radius>0.05</radius><length>0.045</length></cylinder></geometry>
+        <material><ambient>0.07 0.07 0.08 1</ambient><diffuse>0.10 0.10 0.12 1</diffuse></material>
+      </visual>
+      <visual name="chassis_wheel_rr">
+        <pose>-0.24 -0.24 -0.55 1.5707963 0 0</pose>
+        <geometry><cylinder><radius>0.05</radius><length>0.045</length></cylinder></geometry>
+        <material><ambient>0.07 0.07 0.08 1</ambient><diffuse>0.10 0.10 0.12 1</diffuse></material>
+      </visual>
       <sensor name="internal_imu" type="imu">
         <always_on>true</always_on>
         <update_rate>200</update_rate>

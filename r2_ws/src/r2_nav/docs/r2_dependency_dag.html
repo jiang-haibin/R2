@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>R2 扫图 → 定位 → Nav2 全链路依赖前驱图</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    :root {
+      --background: #f4f7fa; --card: #ffffff; --border: #d5dfe8; --card-border: #d5dfe8;
+      --foreground: #182430; --muted-foreground: #526577;
+      --primary: #0d8a8a; --primary-foreground: #ffffff;
+      --success: #16805c; --warning: #c27803; --error: #d13438; --chart-2: #3b82f6;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --background: #0d1117; --card: #161b22; --border: #2f3944; --card-border: #2f3944;
+        --foreground: #e6edf3; --muted-foreground: #9aa8b6;
+        --primary: #14b8a6; --primary-foreground: #062224;
+        --success: #34d399; --warning: #f59e0b; --error: #f87171; --chart-2: #60a5fa;
+      }
+    }
+    .dag-node { cursor: pointer; transition: opacity 0.16s ease, filter 0.16s ease; }
+    .dag-node:hover { filter: brightness(1.06); }
+    .dag-edge { transition: opacity 0.16s ease, stroke-width 0.16s ease; }
+    .seg-btn { transition: background-color 0.15s ease, color 0.15s ease; }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased p-4 m-0">
+  <div class="py-1 space-y-2 min-w-0">
+    <!-- 顶部单行控制条 -->
+    <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--card-border)] text-xs">
+      <div class="inline-flex rounded-md border border-[var(--border)] bg-[var(--card)] p-0.5">
+        <button id="m-real" type="button" class="seg-btn px-2 py-1 rounded font-medium">实车比赛全链</button>
+        <button id="m-sim2" type="button" class="seg-btn px-2 py-1 rounded font-medium">仿真阶段2 (LIO)</button>
+        <button id="m-sim1" type="button" class="seg-btn px-2 py-1 rounded font-medium">仿真阶段1 (理想定位)</button>
+      </div>
+      <div class="flex items-center gap-2 text-[var(--muted-foreground)]">
+        <span class="hidden sm:inline">点任意模块查前驱/下游：</span>
+        <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm inline-block" style="background:var(--success)"></span>前驱依赖</span>
+        <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm inline-block" style="background:var(--warning)"></span>下游受影响</span>
+        <button id="btn-reset" type="button" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:opacity-85">重置</button>
+      </div>
+    </div>
+
+    <!-- 中间全链路有向依赖图 SVG -->
+    <div class="w-full overflow-x-auto">
+      <svg id="dag-svg" viewBox="0 0 900 328" class="w-full min-w-[740px] h-[328px] select-none" role="img" aria-label="R2 全链路依赖前驱拓扑图"></svg>
+    </div>
+
+    <!-- 底部单行依赖解说条 -->
+    <div id="info-bar" class="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-[var(--card-border)] text-xs">
+      <div id="info-text" class="leading-snug text-[var(--foreground)]"></div>
+      <span id="info-badge" class="shrink-0 font-mono px-2 py-0.5 rounded border text-xs"></span>
+    </div>
+  </div>
+
+  <script>
+    const state = {
+      mode: 'real',     // 'real' | 'sim2' | 'sim1'
+      selected: 'nav2'  // 默认先选中 Nav2，一眼看到它吃哪些前驱
+    };
+
+    const svg = document.getElementById('dag-svg');
+    const infoText = document.getElementById('info-text');
+    const infoBadge = document.getElementById('info-badge');
+    const btns = {
+      real: document.getElementById('m-real'),
+      sim2: document.getElementById('m-sim2'),
+      sim1: document.getElementById('m-sim1')
+    };
+
+    function cssVar(name, fallback) {
+      const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+      return v || fallback;
+    }
+
+    function getPalette() {
+      const isLight = (document.documentElement.classList.contains('light') || !window.matchMedia('(prefers-color-scheme: dark)').matches);
+      return {
+        isLight,
+        fg: cssVar('--foreground', isLight ? '#182430' : '#e6edf3'),
+        muted: cssVar('--muted-foreground', isLight ? '#526577' : '#9aa8b6'),
+        card: cssVar('--card', isLight ? '#f8fafc' : '#161b22'),
+        border: cssVar('--card-border', isLight ? '#d5dfe8' : '#2f3944'),
+        primary: cssVar('--primary', '#0d8a8a'),
+        success: cssVar('--success', '#16805c'),
+        warning: cssVar('--warning', '#c27803'),
+        error: cssVar('--error', '#d13438'),
+        chart2: cssVar('--chart-2', '#3b82f6'),
+        okBg: isLight ? 'rgba(22,128,92,0.13)' : 'rgba(52,211,153,0.16)',
+        warnBg: isLight ? 'rgba(194,120,3,0.13)' : 'rgba(245,158,11,0.16)',
+        priBg: isLight ? 'rgba(13,138,138,0.16)' : 'rgba(20,184,166,0.20)',
+        colBg: isLight ? 'rgba(100,116,139,0.09)' : 'rgba(148,163,184,0.11)',
+        dimBg: isLight ? 'rgba(100,116,139,0.06)' : 'rgba(148,163,184,0.06)'
+      };
+    }
+
+    const COLUMNS = [
+      { x: 10,  w: 192, title: '① 赛前准备（离线一次）' },
+      { x: 222, w: 196, title: '② 实时采集与前端' },
+      { x: 438, w: 212, title: '③ 坐标组装与点云处理' },
+      { x: 670, w: 220, title: '④ 导航规划与控制出口' }
+    ];
+
+    // 11 个核心节点定义
+    const BASE_NODES = [
+      // 第 1 列：赛前离线资产
+      {
+        id: 'scan', x: 10, y: 42, w: 192, h: 78,
+        title: '1. 赛前扫图 + 场地对齐',
+        lines: {
+          real: ['scan.launch.py 扫场存 raw.pcd', '用地标标定 T_map_pcd', '→ 供赛中旧图匹配'],
+          sim2: ['仿真扫图存 sim raw.pcd', '与 nvwa_v3 map 对齐', '→ 供旧图匹配测试'],
+          sim1: ['[阶段1暂不启用]', '直接借 Gazebo 世界真值', '跳过赛前 PCD 匹配']
+        },
+        output: 'raw.pcd + T_map_pcd',
+        detail: '赛前只做一次：先用 MID-360 扫场地存 3D 点云 raw.pcd，再量地标算出它到赛场原点 map 的固定变换 T_map_pcd。'
+      },
+      {
+        id: 'calib', x: 10, y: 136, w: 192, h: 78,
+        title: '2. 传感器安装外参',
+        lines: {
+          real: ['static_tf.yaml 实测外参', 'base_link → mid360_link', '(安装位置 + 前倾角)'],
+          sim2: ['仿真外参 (z=0.60m, pitch)', 'base_link → mid360_link', '统一定位与点云坐标'],
+          sim1: ['静态 TF (z=0.60m, 0°)', 'sim_ideal_odom 统一发布', 'base_link → mid360_link']
+        },
+        output: 'static TF: base_link→mid360',
+        detail: '告诉全车雷达装在底盘中心 base_link 什么位置、前倾多少度；没它就既算不出车底位姿，也切不平点云。'
+      },
+      {
+        id: 'map2d', x: 10, y: 230, w: 192, h: 82,
+        title: '3. 2D 分层导航图',
+        lines: {
+          real: ['l1_map / l2_map (.pgm)', '台沿内缩涂黑 + 封坡口', '与赛场 map 同原点'],
+          sim2: ['gen_2d_maps.py 解析 SDF', 'l1_map / l2_map (.pgm)', '台沿涂黑防悬崖'],
+          sim1: ['gen_2d_maps.py 解析 SDF', 'l1_map.yaml (600×600)', '封坡口 + 台沿内缩黑边']
+        },
+        output: 'l1_map / l2_map (.pgm/.yaml)',
+        detail: '给 Nav2 规划路径用的 2D 禁行图（不是 3D 定位 PCD！）；台沿悬崖靠这里提前涂黑防跌落。'
+      },
+
+      // 第 2 列：实时传感与前端
+      {
+        id: 'sensor', x: 222, y: 42, w: 196, h: 112,
+        title: '4. 雷达 + IMU 采集',
+        lines: {
+          real: ['livox_ros_driver2 (真雷达)', '/livox/lidar (10Hz Custom)', '/livox/imu (200Hz)', '+ PointCloud2 避障点云'],
+          sim2: ['Gazebo 虚拟 MID-360', '/livox/lidar + /livox/imu', '/livox/lidar/points', '真值仅给 lio_error 评分'],
+          sim1: ['Gazebo 理想底盘反馈', '/sim/chassis/odom (真值)', '+ /livox/lidar/points', '(暂不拿点云算定位)']
+        },
+        output: '点云 + IMU（阶段1为底盘真值）',
+        detail: '唯一单实例采集源；实车读真 MID-360，仿真阶段 2 读虚拟雷达，阶段 1 则直接取 Gazebo 理想底盘里程计。'
+      },
+      {
+        id: 'fastlio', x: 222, y: 174, w: 196, h: 138,
+        title: '5. FAST-LIO2 前端',
+        lines: {
+          real: ['融合点云 + IMU 去畸变', '发雷达系 camera_init→body', '高频连续不跳但会缓漂', '⚠ 原生 /Odometry.twist=0'],
+          sim2: ['同实车 FAST-LIO2 源码', 'use_sim_time:=true', '发雷达系 camera_init→body', '⚠ 原生 /Odometry.twist=0'],
+          sim1: ['[阶段1关闭 lio:=false]', '与 ideal_odom 互斥拦截', '待阶段2再开启对照', '避免两套定位抢发 TF']
+        },
+        output: '雷达连续里程计 + 去畸变点云',
+        detail: '只算“雷达自己从开机后连续走了多远”，高频丝滑不跳；但它是雷达系且没速度 twist、时间长了会慢慢飘。'
+      },
+
+      // 第 3 列：坐标组装与滤波
+      {
+        id: 'ndt', x: 438, y: 42, w: 212, h: 86,
+        title: '6. 旧图匹配 (纠全局漂移)',
+        lines: {
+          real: ['实时点云 匹配 赛前 raw.pcd', '乘 T_map_pcd 算真实场地位姿', '发布 TF: map → odom'],
+          sim2: ['实时点云 匹配 仿真 raw.pcd', '带残差门槛与跳变限幅', '发布 TF: map → odom'],
+          sim1: ['[阶段1由理想适配代发]', '静态发 map → odom (出生点)', '零漂移，专心验 Nav2']
+        },
+        output: 'TF: map → odom',
+        detail: '回答“我那把会漂的局部尺子 odom 相对赛场 map 偏了多少”：用匹配位姿乘 inv(T_odom_base) 定期拉回漂移。'
+      },
+      {
+        id: 'odom_adapt', x: 438, y: 140, w: 212, h: 84,
+        title: '7. 车体适配 (转 base_link)',
+        lines: {
+          real: ['lio_bringup 扣掉雷达外参', '发 TF: odom → base_link', '差分/融合轮速补 /odom.twist'],
+          sim2: ['lio_bringup 扣掉仿真外参', '发 TF: odom → base_link', '补齐 /odom.twist 解 DWB 锁死'],
+          sim1: ['sim_ideal_odom.py (替身)', '发 TF: map→odom→base_link', '直接转发含 twist 的 /odom']
+        },
+        output: 'TF: odom→base_link + /odom',
+        detail: '最关键的桥梁！把雷达位移换算到底盘中心 base_link，并补齐真实速度 twist 给全向 DWB；阶段 1 由理想脚本顶替。'
+      },
+      {
+        id: 'cloud', x: 438, y: 236, w: 212, h: 76,
+        title: '8. 点云切片与自裁',
+        lines: {
+          real: ['r2_nav/cloud_filter 节点', '转水平 base_footprint 切 z_rel', 'Self-CropBox 剔车体/抱石'],
+          sim2: ['r2_nav/cloud_filter 节点', 'z_rel ∈ [0.08, 1.20] m', '→ /r2/lidar_points_filtered'],
+          sim1: ['Step 1 静态图时可暂关', 'Step 2 开 use_stvl:=true', '测试 STVL 0.8s 消鬼影']
+        },
+        output: '/r2/lidar_points_filtered',
+        detail: '把前倾雷达点云转回水平车体系，滤掉地板、台下地面和自家抱石，只留台面真障碍喂给 STVL 局部避障。'
+      },
+
+      // 第 4 列：地图、Nav2、MCU
+      {
+        id: 'map_srv', x: 670, y: 42, w: 220, h: 68,
+        title: '9. 单启 map_server (无 AMCL)',
+        lines: {
+          real: ['发布 /map 静态占据栅格', '进L1/跨L2调 load_map 切图'],
+          sim2: ['单启 map_server 砍掉 AMCL', '避免与旧图匹配抢 map→odom'],
+          sim1: ['加载 l1_map.yaml 封坡口', '无 AMCL，完全吃外部 TF']
+        },
+        output: '/map (2D 静态代价层)',
+        detail: '只负责把 2D 占据图发成 /map 给 Nav2，绝不启动官方 AMCL，所以不会跟第 6 步抢发 map→odom。'
+      },
+      {
+        id: 'nav2', x: 670, y: 124, w: 220, h: 94,
+        title: '10. r2_nav 裁剪版 Nav2',
+        lines: {
+          real: ['吃 /map + TF + /odom + 点云', '极简 BT (删 BackUp/Spin)', '全向 DWB + STVL + 矩形足迹', '平滑后发 → /cmd_vel_nav'],
+          sim2: ['同实车 100% 同一套 r2_nav', 'use_sim_time:=true', '对照阶段 1 测定位误差影响', '平滑后发 → /cmd_vel_nav'],
+          sim1: ['同实车 100% 同一套 r2_nav', '先验 A→B 到点与取消停车', '控制器→_raw→平滑→/cmd_vel_nav', '速度上限严格 ≤ mcu.yaml']
+        },
+        output: '/cmd_vel_nav (平滑平面速度)',
+        detail: '全链路汇合终点之一！它必须同时拿到 4 样前驱：2D 静态图、map→odom、odom→base_link(/odom)、障碍点云，才能算出平滑速度。'
+      },
+      {
+        id: 'mcu', x: 670, y: 232, w: 220, h: 80,
+        title: '11. r2_mcu 仲裁与底盘执行',
+        lines: {
+          real: ['MODE_NAV 接收 /cmd_vel_nav', '串口发单片机驱动真实舵轮', 'L1↔L2 跨台走 McuAction 锁停'],
+          sim2: ['transport:=sim 仲裁限幅', '→ /sim/chassis/cmd_vel', '驱动 Gazebo 理想底盘'],
+          sim1: ['transport:=sim (12-02已验通)', '→ /sim/chassis/cmd_vel', '取消/超时 0.25s 立即归零']
+        },
+        output: '底盘真实运动 (vx, vy, wz)',
+        detail: '全车唯一控制出口：只有 r2_task 切入 MODE_NAV 时才放行 Nav2 速度，一旦动作/取消/超时立刻切 STOP 停稳。'
+      }
+    ];
+
+    // 不同模式下的真实依赖有向边 [前驱, 后继]
+    const EDGES_BY_MODE = {
+      real: [
+        ['scan', 'ndt'],
+        ['calib', 'ndt'], ['calib', 'odom_adapt'], ['calib', 'cloud'],
+        ['map2d', 'map_srv'],
+        ['sensor', 'fastlio'], ['sensor', 'ndt'], ['sensor', 'cloud'],
+        ['fastlio', 'odom_adapt'], ['fastlio', 'ndt'],
+        ['odom_adapt', 'ndt'], ['odom_adapt', 'nav2'],
+        ['ndt', 'nav2'], ['cloud', 'nav2'], ['map_srv', 'nav2'],
+        ['nav2', 'mcu']
+      ],
+      sim2: [
+        ['scan', 'ndt'],
+        ['calib', 'ndt'], ['calib', 'odom_adapt'], ['calib', 'cloud'],
+        ['map2d', 'map_srv'],
+        ['sensor', 'fastlio'], ['sensor', 'ndt'], ['sensor', 'cloud'],
+        ['fastlio', 'odom_adapt'], ['fastlio', 'ndt'],
+        ['odom_adapt', 'ndt'], ['odom_adapt', 'nav2'],
+        ['ndt', 'nav2'], ['cloud', 'nav2'], ['map_srv', 'nav2'],
+        ['nav2', 'mcu']
+      ],
+      sim1: [
+        ['calib', 'odom_adapt'], ['calib', 'cloud'],
+        ['map2d', 'map_srv'],
+        ['sensor', 'odom_adapt'], ['sensor', 'cloud'],
+        ['odom_adapt', 'nav2'], ['cloud', 'nav2'], ['map_srv', 'nav2'],
+        ['nav2', 'mcu']
+      ]
+    };
+
+    const INACTIVE_IN_SIM1 = new Set(['scan', 'fastlio', 'ndt']);
+
+    function getReachable(startId, edges, reverse) {
+      const visited = new Set();
+      const queue = [startId];
+      while (queue.length) {
+        const cur = queue.shift();
+        for (const [u, v] of edges) {
+          const from = reverse ? v : u;
+          const to = reverse ? u : v;
+          if (from === cur && !visited.has(to)) {
+            visited.add(to);
+            queue.push(to);
+          }
+        }
+      }
+      return visited;
+    }
+
+    function render() {
+      const p = getPalette();
+      const edges = EDGES_BY_MODE[state.mode];
+      const byId = Object.fromEntries(BASE_NODES.map(n => [n.id, n]));
+      const inactive = state.mode === 'sim1' ? INACTIVE_IN_SIM1 : new Set();
+
+      // 若当前选中的节点在 sim1 处于休眠，依然允许查看说明，但无活跃边
+      const sel = state.selected;
+      const ancestors = sel ? getReachable(sel, edges, true) : new Set();
+      const descendants = sel ? getReachable(sel, edges, false) : new Set();
+      const directParents = sel ? edges.filter(([, v]) => v === sel).map(([u]) => byId[u].title) : [];
+      const directChildren = sel ? edges.filter(([u]) => u === sel).map(([, v]) => byId[v].title) : [];
+
+      // 按钮状态
+      const onCls = ['bg-[var(--primary)]', 'text-[var(--primary-foreground)]'];
+      const offCls = ['text-[var(--muted-foreground)]', 'hover:text-[var(--foreground)]'];
+      Object.entries(btns).forEach(([k, el]) => {
+        el.classList.remove(...onCls, ...offCls);
+        el.classList.add(...(state.mode === k ? onCls : offCls));
+      });
+
+      let html = `
+        <defs>
+          <marker id="arr-def" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse">
+            <path d="M0,1 L9,5 L0,9 z" fill="${p.muted}" />
+          </marker>
+          <marker id="arr-up" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M0,1 L9,5 L0,9 z" fill="${p.success}" />
+          </marker>
+          <marker id="arr-dn" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M0,1 L9,5 L0,9 z" fill="${p.warning}" />
+          </marker>
+        </defs>
+      `;
+
+      // 列头
+      COLUMNS.forEach(col => {
+        html += `
+          <rect x="${col.x}" y="8" width="${col.w}" height="24" rx="5" fill="${p.colBg}" />
+          <text x="${col.x + col.w / 2}" y="24" text-anchor="middle" font-size="12" font-weight="700" fill="${p.fg}">${col.title}</text>
+        `;
+      });
+
+      // 绘制依赖有向边
+      edges.forEach(([u, v]) => {
+        const a = byId[u], b = byId[v];
+        const isUp = sel && ((v === sel && ancestors.has(u)) || (ancestors.has(u) && ancestors.has(v)));
+        const isDn = sel && ((u === sel && descendants.has(v)) || (descendants.has(u) && descendants.has(v)));
+        const stroke = isUp ? p.success : (isDn ? p.warning : p.muted);
+        const marker = isUp ? 'url(#arr-up)' : (isDn ? 'url(#arr-dn)' : 'url(#arr-def)');
+        const opacity = !sel ? 0.72 : (isUp || isDn ? 1.0 : 0.14);
+        const sw = (isUp || isDn) ? 2.2 : 1.3;
+
+        let d = '';
+        if (Math.abs(a.x - b.x) < 10) {
+          // 同列内部箭头（如 odom_adapt → ndt 向上，或 sensor → fastlio 向下）
+          if (b.y > a.y) {
+            const x = a.x + a.w * 0.5;
+            d = `M ${x} ${a.y + a.h} L ${x} ${b.y - 2}`;
+          } else {
+            const x = a.x + a.w - 18;
+            d = `M ${x} ${a.y} L ${x} ${b.y + b.h + 2}`;
+          }
+        } else {
+          // 跨列向右贝塞尔曲线
+          const x1 = a.x + a.w;
+          const y1 = a.y + a.h * 0.5;
+          const x2 = b.x - 2;
+          const y2 = b.y + b.h * 0.5;
+          const mx = (x1 + x2) * 0.5;
+          d = `M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}`;
+        }
+        html += `<path class="dag-edge" d="${d}" fill="none" stroke="${stroke}" stroke-width="${sw}" opacity="${opacity}" marker-end="${marker}" />`;
+      });
+
+      // 绘制节点
+      BASE_NODES.forEach(n => {
+        const isOff = inactive.has(n.id);
+        const isSel = sel === n.id;
+        const isUp = sel && ancestors.has(n.id);
+        const isDn = sel && descendants.has(n.id);
+
+        let fill = p.card;
+        let stroke = p.border;
+        let titleCol = p.fg;
+        let sw = 1.2;
+        let opacity = 1.0;
+
+        if (isOff) {
+          fill = p.dimBg;
+          stroke = p.border;
+          titleCol = p.muted;
+          opacity = isSel ? 0.9 : 0.45;
+        } else if (isSel) {
+          fill = p.priBg;
+          stroke = p.primary;
+          titleCol = p.primary;
+          sw = 2.5;
+        } else if (isUp) {
+          fill = p.okBg;
+          stroke = p.success;
+          titleCol = p.success;
+          sw = 2.0;
+        } else if (isDn) {
+          fill = p.warnBg;
+          stroke = p.warning;
+          titleCol = p.warning;
+          sw = 2.0;
+        } else if (sel) {
+          opacity = 0.28;
+        }
+
+        const dash = isOff ? 'stroke-dasharray="4,3"' : '';
+        const lines = n.lines[state.mode];
+        html += `<g class="dag-node" data-id="${n.id}" opacity="${opacity}">`;
+        html += `<rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="7" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" ${dash} />`;
+        html += `<text x="${n.x + 9}" y="${n.y + 18}" font-size="12.5" font-weight="700" fill="${titleCol}">${n.title}</text>`;
+        lines.forEach((line, i) => {
+          html += `<text x="${n.x + 9}" y="${n.y + 36 + i * 16}" font-size="12" fill="${isOff ? p.muted : p.fg}">${line}</text>`;
+        });
+        html += `</g>`;
+      });
+
+      svg.innerHTML = html;
+      svg.querySelectorAll('.dag-node').forEach(el => {
+        el.addEventListener('click', () => {
+          const id = el.getAttribute('data-id');
+          state.selected = state.selected === id ? null : id;
+          render();
+        });
+      });
+
+      // 底部解说栏
+      if (sel && byId[sel]) {
+        const node = byId[sel];
+        const upStr = directParents.length ? directParents.map(t => t.replace(/^\d+\.\s*/, '')).join(' + ') : '无（最上游起点）';
+        const dnStr = directChildren.length ? directChildren.map(t => t.replace(/^\d+\.\s*/, '')).join('、') : '无（最终执行出口）';
+        infoText.innerHTML = `<strong>${node.title}</strong>：前驱 [${upStr}] → 产出 <code>${node.output}</code> → 供给 [${dnStr}]。${node.detail}`;
+        infoBadge.textContent = inactive.has(sel) ? '当前模式休眠' : `上游 ${ancestors.size} / 下游 ${descendants.size}`;
+        infoBadge.style.color = inactive.has(sel) ? p.muted : p.primary;
+        infoBadge.style.borderColor = inactive.has(sel) ? p.border : p.primary;
+        infoBadge.style.background = inactive.has(sel) ? p.dimBg : p.priBg;
+      } else {
+        infoText.textContent = '点击任意方框：绿色 = 它必须等的前驱依赖，橙色 = 它断了之后会跟着瘫痪的下游模块。';
+        infoBadge.textContent = state.mode === 'sim1' ? '阶段1: 绕过 LIO/旧图' : (state.mode === 'sim2' ? '阶段2: 仿真全链' : '实车全链');
+        infoBadge.style.color = p.success;
+        infoBadge.style.borderColor = p.success;
+        infoBadge.style.background = p.okBg;
+      }
+    }
+
+    btns.real.addEventListener('click', () => { state.mode = 'real'; render(); });
+    btns.sim2.addEventListener('click', () => { state.mode = 'sim2'; render(); });
+    btns.sim1.addEventListener('click', () => { state.mode = 'sim1'; render(); });
+    document.getElementById('btn-reset').addEventListener('click', () => { state.selected = null; render(); });
+    window.addEventListener('themechange', render);
+
+    render();
+  </script>
+</body>
+</html>

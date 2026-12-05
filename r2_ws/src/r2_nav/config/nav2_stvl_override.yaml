@@ -1,0 +1,50 @@
+# Step 2 增量覆写配置：为局部代价地图开启 STVL（Spatio-Temporal Voxel Layer）
+#
+# 使用方式：在 nav2.launch.py 启动时传 use_stvl:=true（上位机须已安装
+# ros-humble-spatio-temporal-voxel-layer）。
+#
+# 解决高台无远墙“鬼影”问题：
+# - 传统 ObstacleLayer 依赖射线命中远墙擦除移走障碍，高台四周打空 (0/Inf) 会留永久黑点；
+# - STVL 关闭射线擦除（clearing: false），通过 voxel_decay=0.8 s 按时间自动衰减淘汰移走障碍；
+# - 订阅由 r2_nav/cloud_filter 输出的 /r2/lidar_points_filtered（已转至水平车体系并完成
+#   Self-CropBox 车体/抱石剔除与 z_rel ∈ [0.08, 1.20] m 高度切片）。
+
+local_costmap:
+  local_costmap:
+    ros__parameters:
+      plugins: ["static_layer", "stvl_layer", "inflation_layer"]
+      stvl_layer:
+        plugin: "spatio_temporal_voxel_layer/SpatioTemporalVoxelLayer"
+        enabled: true
+        voxel_decay: 0.8
+        decay_model: 0
+        voxel_size: 0.04
+        track_unknown_space: true
+        unknown_threshold: 15
+        mark_threshold: 1
+        update_footprint_enabled: true
+        combination_method: 1
+        origin_z: 0.0
+        publish_voxel_map: false
+        transform_tolerance: 0.2
+        mapping_mode: false
+        map_save_duration: 60.0
+        observation_sources: filtered_lidar
+        filtered_lidar:
+          data_type: PointCloud2
+          topic: /r2/lidar_points_filtered
+          marking: true
+          clearing: false
+          obstacle_range: 4.5
+          min_obstacle_height: 0.08
+          max_obstacle_height: 1.20
+          expected_update_rate: 0.0
+          observation_persistence: 0.0
+          inf_is_valid: false
+          filter: "voxel"
+          voxel_min_points: 1
+          clear_after_reading: true
+          vertical_fov_angle: 1.03
+          horizontal_fov_angle: 6.2832
+          decay_acceleration: 0.0
+          model_type: 0
