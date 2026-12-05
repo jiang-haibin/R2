@@ -11,4 +11,8 @@ if ! source "$_r2_root/scripts/ros_env.sh" --profile sim \
   unset _r2_root
   return 1
 fi
+# 仿真域改走纯本机 UDPv4，避开 Humble FastDDS SHM 残留导致的 Nav2 生命周期回执超时。
+if [[ -z "${FASTRTPS_DEFAULT_PROFILES_FILE:-}" && -f "$_r2_root/r2_sim_ws/config/fastdds_udp_only.xml" ]]; then
+  export FASTRTPS_DEFAULT_PROFILES_FILE="$_r2_root/r2_sim_ws/config/fastdds_udp_only.xml"
+fi
 unset _r2_root

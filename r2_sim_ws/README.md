@@ -41,7 +41,7 @@ ros2 launch ~/r2_sim_ws/launch/field.launch.py mcu:=true lio:=false ideal_odom:=
 source ~/r2_sim_ws/scripts/activate_ros.sh
 ros2 launch r2_nav nav2.launch.py map:="$HOME/r2_sim_ws/maps/l1_map.yaml" use_stvl:=true
 ```
-> 等待终端打印 **`Managed nodes are active`**（约 3 秒）表示 Nav2 就绪。若只想测纯静态地图、不加载点云，把 `use_stvl:=true` 改成 `use_stvl:=false`。
+> 等待终端打印 **`Managed nodes are active`**（约 3 秒）表示 Nav2 就绪。默认按地图自动选速（`speed_profile:=auto`：**L1 / L2 台上 `0.5 m/s`**、**台下 `entry_map` `0.8 m/s`**），也可显式传 `speed_profile:=platform|ground|fast` 覆盖；若只想测纯静态地图、不加载点云，把 `use_stvl:=true` 改成 `use_stvl:=false`。
 
 ### 终端 3：放行导航模式并打开预配好的 RViz2
 ```bash
@@ -247,7 +247,7 @@ ros2 param set /cloud_filter carrying_block true
 
 ## 附录 A：文件与构建位置
 
-上位机运行目录为 `/home/rc/r2_sim_ws`，对应本仓库中的 `r2_sim_ws/`。
+上位机运行目录为 `/home/rc/r2_sim_ws`，本机 Windows 源码副本位于 `D:\codex_workspace\rc\tasks\simulation_environment_setup\r2_sim_ws`。
 
 | 相对路径 | 职责 |
 | --- | --- |
@@ -264,6 +264,7 @@ ros2 param set /cloud_filter carrying_block true
 
 上位机 MID-360 扫描插件构建于 `~/r2_sim_ws/install/`（重编命令：`bash ~/r2_sim_ws/scripts/build_ros.sh --packages-select livox_mid360_gz_sim`）；FAST-LIO2 独立构建于 `~/lio_ws/install/`；`r2_nav` / `r2_mcu` 等业务包构建于 `~/r2_ws/install/`（重编命令：`bash ~/r2_ws/scripts/build_ros.sh`）。点云地图和验收记录统一存放在 `~/robot_data/sim/`。
 
+本机安装高度离线试验说明见 [安装高度评估](../../../hardware.md#mid-360-安装高度与车体三维裁切2026-12-01) 与 [15°、20° 高度对照](../../../hardware.md#mid360-pitch-height)。
 
 ## 附录 B：MID-360 仿真插件与技术原理
 
@@ -277,6 +278,6 @@ ros2 param set /cloud_filter carrying_block true
 
 ## 附录 C：上位机3 历史验证记录
 
-- **2026-12-05｜功能 1 / 2（L1 全向裁剪版 Nav2 + STVL 理想定位基线）**：上位机3 域 `87` 零升级新装 `ros-humble-navigation2 1.1.20`、`ros-humble-nav2-bringup 1.1.20`、`ros-humble-spatio-temporal-voxel-layer 2.3.4`（85 包）。`use_stvl:=true` 终验：`nav_ab_smoke.py` 三组用例全过（北行 `10.38 s / 4.74 cm / 4.46°`、转东 `8.52 s / 4.90 cm / 4.45°`、中途取消 `0.36 s` 内返回 `CANCELED` 且实速归零），零配置告警、零残留进程。实测原始报告归档于上位机 `/home/rc/robot_data/sim/records/nav2-l1-ideal-final-20261205.json`。
-- **2026-12-02｜功能 3（MCU 与理想底盘速度闭环）**：前进 `0.18 m/s`、横移 `0.12 m/s`、转向 `0.40 rad/s` 均在 `/sim/chassis/odom` 复现，模式切换清零、命令超时停车、机构 Action 锁 `STOP` 及 L1/L2/地面按 `surface_z + 0.60 m` 出生通过。详见 [`docs/simulation_guide.md`](../docs/simulation_guide.md)。
+- **2026-12-05｜功能 1 / 2（L1 全向裁剪版 Nav2 + STVL 理想定位基线）**：上位机3 域 `87` 零升级新装 `ros-humble-navigation2 1.1.20`、`ros-humble-nav2-bringup 1.1.20`、`ros-humble-spatio-temporal-voxel-layer 2.3.4`（85 包）。`use_stvl:=true` 终验：`nav_ab_smoke.py` 三组用例全过（北行 `10.38 s / 4.74 cm / 4.46°`、转东 `8.52 s / 4.90 cm / 4.45°`、中途取消 `0.36 s` 内返回 `CANCELED` 且实速归零），零配置告警、零残留进程。详见 [2026-12-05-nav2-sim-l1.json](../../r2_workspace/qa/2026-12-05-nav2-sim-l1.json) 与 `/home/rc/robot_data/sim/records/nav2-l1-ideal-final-20261205.json`。
+- **2026-12-02｜功能 3（MCU 与理想底盘速度闭环）**：前进 `0.18 m/s`、横移 `0.12 m/s`、转向 `0.40 rad/s` 均在 `/sim/chassis/odom` 复现，模式切换清零、命令超时停车、机构 Action 锁 `STOP` 及 L1/L2/地面按 `surface_z + 0.60 m` 出生通过。详见 [2026-12-02-mcu-sim.json](../../r2_workspace/qa/2026-12-02-mcu-sim.json)。
 - **2026-11-24｜功能 4（国赛场地虚拟 MID-360 与 FAST-LIO2 手动扫图）**：场景与模型通过 `ign sdf -k`，桌面/无窗口及键盘控制均通过。默认水平 `spawn_z=1.2 m` 短测首帧 10,000 射线得 110 个非零回波，126 个对齐样本累计 3D RMSE `0.323 m`（单次水平误差峰 `0.613 m`）。留存点云 `/home/rc/robot_data/sim/maps/nvwa-v3-20261123-230507-062826.pcd`（1905 点）及日志 `/home/rc/robot_data/sim/records/nvwa-v3-aligned-errors-20261123-230525.log`。

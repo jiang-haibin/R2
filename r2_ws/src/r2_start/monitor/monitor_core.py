@@ -162,38 +162,65 @@ class TopicEchoHub:
     def __init__(self, clock=time.monotonic):
         self._clock = clock
         self._cond = threading.Condition()
-        self._Watchers: dict[str, dict[int, dict]] = {}  # topic -> {watcher_id: {'max_items': int}}
+        self._Watchers: dict[str, dict[int, dict]] = {}  # topic -> {watcher_id: {...}}
+        self._client_watchers: dict[str, tuple[str, int]] = {}  # client_id -> (topic, watcher_id)
         self._next_watcher_id = 1
         self._trackers: dict[str, TopicTracker] = {}
         self._frames: dict[str, dict] = {}  # topic -> {'seq': int, 'yaml': str, 'bytes': int, ...}
         self._last_decode_mono: dict[str, float] = {}
 
-    def register_watcher(self, topic: str, max_hz: float = 5.0, max_items: int = 8) -> int:
+    def _unregister_locked(self, clean_topic: str, watcher_id: int):
+        bucket = self._Watchers.get(clean_topic)
+        if bucket is not None:
+            info = bucket.pop(watcher_id, None)
+            if info is not None:
+                cid = info.get('client_id')
+                if cid and self._client_watchers.get(cid) == (clean_topic, watcher_id):
+                    self._client_watchers.pop(cid, None)
+            if not bucket:
+                self._Watchers.pop(clean_topic, None)
+                self._trackers.pop(clean_topic, None)
+                self._frames.pop(clean_topic, None)
+                self._last_decode_mono.pop(clean_topic, None)
+
+    def register_watcher(self, topic: str, max_hz: float = 5.0, max_items: int = 8,
+                         client_id: str | None = None) -> int:
         clean_topic = str(topic).strip()
+        clean_client = str(client_id).strip() if client_id else ''
         clamped_hz = max(0.5, min(20.0, float(max_hz)))
         clamped_items = max(2, min(64, int(max_items)))
         with self._cond:
+            # 同一前端标签页切换话题时，立即淘汰其旧 watcher 并唤醒旧 SSE 线程秒退，防止占满浏览器连接池
+            if clean_client and clean_client in self._client_watchers:
+                old_topic, old_wid = self._client_watchers.pop(clean_client)
+                self._unregister_locked(old_topic, old_wid)
             wid = self._next_watcher_id
             self._next_watcher_id += 1
             bucket = self._Watchers.setdefault(clean_topic, {})
-            bucket[wid] = {'max_hz': clamped_hz, 'max_items': clamped_items}
+            bucket[wid] = {
+                'max_hz': clamped_hz,
+                'max_items': clamped_items,
+                'client_id': clean_client or None,
+            }
+            if clean_client:
+                self._client_watchers[clean_client] = (clean_topic, wid)
             if clean_topic not in self._trackers:
                 self._trackers[clean_topic] = TopicTracker(
                     expected_hz=0.0, stale_ms=1500, window_sec=2.0, clock=self._clock)
+            self._cond.notify_all()
             return wid
 
     def unregister_watcher(self, topic: str, watcher_id: int):
         clean_topic = str(topic).strip()
         with self._cond:
-            bucket = self._Watchers.get(clean_topic)
-            if bucket is not None:
-                bucket.pop(watcher_id, None)
-                if not bucket:
-                    self._Watchers.pop(clean_topic, None)
-                    self._trackers.pop(clean_topic, None)
-                    self._frames.pop(clean_topic, None)
-                    self._last_decode_mono.pop(clean_topic, None)
+            self._unregister_locked(clean_topic, watcher_id)
             self._cond.notify_all()
+
+    def is_watcher_active(self, topic: str, watcher_id: int) -> bool:
+        clean_topic = str(topic).strip()
+        with self._cond:
+            bucket = self._Watchers.get(clean_topic)
+            return bucket is not None and watcher_id in bucket
 
     def active_topics(self) -> dict[str, dict]:
         """返回当前有活跃前端监听的话题及其聚合采样需求（供 ROS 主线程创建/销毁订阅）。"""
@@ -259,20 +286,25 @@ class TopicEchoHub:
             }
             self._cond.notify_all()
 
-    def wait_next_frame(self, topic: str, last_seq: int, timeout: float = 0.5,
-                        stop_event: threading.Event | None = None) -> dict | None:
+    def wait_next_frame(self, topic: str, last_seq: int, timeout: float = 0.3,
+                        stop_event: threading.Event | None = None,
+                        watcher_id: int | None = None) -> dict | None:
         deadline = self._clock() + max(0.05, float(timeout))
         with self._cond:
             while True:
                 if stop_event is not None and stop_event.is_set():
                     return None
+                if watcher_id is not None:
+                    bucket = self._Watchers.get(topic)
+                    if bucket is None or watcher_id not in bucket:
+                        return None
                 frame = self._frames.get(topic)
                 if frame is not None and frame['seq'] > last_seq:
                     return dict(frame)
                 remaining = deadline - self._clock()
                 if remaining <= 0.0:
                     return None
-                self._cond.wait(timeout=min(0.2, remaining))
+                self._cond.wait(timeout=min(0.1, remaining))
 
 
 class TopicTracker:
@@ -1282,6 +1314,7 @@ def create_http_server(host: str, port: int, store: MonitorStateStore,
                 if not topic or not topic.startswith('/'):
                     self._send_json(400, {'error': '必须提供以 / 开头的有效话题名'})
                     return
+                client_id = (query.get('client_id') or [''])[0].strip() or None
                 try:
                     max_hz = float((query.get('max_hz') or ['5.0'])[0])
                     max_items = int((query.get('max_items') or ['8'])[0])
@@ -1290,10 +1323,10 @@ def create_http_server(host: str, port: int, store: MonitorStateStore,
 
                 self._begin_sse()
                 watcher_id = store.echo_hub.register_watcher(
-                    topic, max_hz=max_hz, max_items=max_items)
+                    topic, max_hz=max_hz, max_items=max_items, client_id=client_id)
                 last_seq = 0
                 try:
-                    # 立即发一条连接确认注释行，确保前端 EventSource 触发 onopen
+                    # 立即发一条连接确认行，确保前端 EventSource 触发 onopen
                     meta_type = store.get_topic_type(topic) or '等待发现类型...'
                     hello = json.dumps(
                         {'event': 'subscribed', 'topic': topic, 'type': meta_type},
@@ -1303,9 +1336,12 @@ def create_http_server(host: str, port: int, store: MonitorStateStore,
                     self.wfile.flush()
 
                     while not stop_event.is_set():
+                        if not store.echo_hub.is_watcher_active(topic, watcher_id):
+                            break
                         frame = store.echo_hub.wait_next_frame(
-                            topic, last_seq, timeout=0.8, stop_event=stop_event)
-                        if stop_event.is_set():
+                            topic, last_seq, timeout=0.35,
+                            stop_event=stop_event, watcher_id=watcher_id)
+                        if stop_event.is_set() or not store.echo_hub.is_watcher_active(topic, watcher_id):
                             break
                         if frame is None:
                             # 发送 SSE 心跳行，若前端已断开可立即触发 BrokenPipe 回收订阅！

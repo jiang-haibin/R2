@@ -898,7 +898,18 @@
       let echoPaused = false;
       let echoHistory = [];
       const ECHO_MAX_HISTORY = 25;
+      const ECHO_CLIENT_ID = `c_${Math.random().toString(36).slice(2, 10)}`;
       const IDLE_PROMPT_TEXT = $('echoScreen').textContent;
+
+      // DOM 差量缓存：避免 5 Hz SSE 推送反复销毁重建 DOM 导致闪烁或吞掉点击
+      const topicRowMap = new Map();
+      let lastTopicsSig = '';
+      let lastPreflightSig = '';
+      let lastAlertsSig = '';
+      let lastNodesSig = '';
+      let lastLogsSig = '';
+      let cmdRowMap = null;
+      let rateRowMap = null;
 
       function formatBytes(bytes) {
         if (!bytes || bytes <= 0) return '0 B';
@@ -948,11 +959,17 @@
         renderTopics(latestTopics);
       }
 
-      function startEcho(topicName, scrollToPane = false) {
+      function startEcho(topicName, scrollToPane = false, forceRestart = false) {
         const clean = (topicName || '').trim();
         if (!clean) return;
         const normalized = clean.startsWith('/') ? clean : `/${clean}`;
         $('echoTopicInput').value = normalized;
+        if (!forceRestart && echoSource && normalized === activeEchoTopic) {
+          if (scrollToPane) {
+            $('inspectorSection').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          }
+          return;
+        }
 
         if (echoSource) {
           echoSource.close();
@@ -975,7 +992,7 @@
 
         const maxHz = $('echoHzSelect').value;
         const maxItems = $('echoTruncSelect').value;
-        const url = `/api/topic_echo?topic=${encodeURIComponent(normalized)}&max_hz=${encodeURIComponent(maxHz)}&max_items=${encodeURIComponent(maxItems)}`;
+        const url = `/api/topic_echo?topic=${encodeURIComponent(normalized)}&max_hz=${encodeURIComponent(maxHz)}&max_items=${encodeURIComponent(maxItems)}&client_id=${encodeURIComponent(ECHO_CLIENT_ID)}`;
         const src = new EventSource(url);
         echoSource = src;
 
@@ -1006,9 +1023,9 @@
         };
       }
 
-      $('echoGoBtn').addEventListener('click', () => startEcho($('echoTopicInput').value));
+      $('echoGoBtn').addEventListener('click', () => startEcho($('echoTopicInput').value, false, true));
       $('echoTopicInput').addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') startEcho($('echoTopicInput').value);
+        if (e.key === 'Enter') startEcho($('echoTopicInput').value, false, true);
       });
       $('modeSingleBtn').addEventListener('click', () => {
         echoMode = 'single';
@@ -1023,10 +1040,10 @@
         redrawEchoScreen();
       });
       $('echoHzSelect').addEventListener('change', () => {
-        if (activeEchoTopic) startEcho(activeEchoTopic);
+        if (activeEchoTopic) startEcho(activeEchoTopic, false, true);
       });
       $('echoTruncSelect').addEventListener('change', () => {
-        if (activeEchoTopic) startEcho(activeEchoTopic);
+        if (activeEchoTopic) startEcho(activeEchoTopic, false, true);
       });
       $('echoPauseBtn').addEventListener('click', () => {
         if (!activeEchoTopic) return;
@@ -1054,6 +1071,13 @@
 
       $('topicSearch').addEventListener('input', () => renderTopics(latestTopics));
       $('hideInternalChk').addEventListener('change', () => renderTopics(latestTopics));
+      // 整表使用单一事件委托，配合原地 DOM 复用，点击绝不会被定时刷新吞掉
+      $('topicTableBody').addEventListener('click', (e) => {
+        const row = e.target.closest('tr[data-topic]');
+        if (row && row.dataset.topic) {
+          startEcho(row.dataset.topic);
+        }
+      });
 
       function renderTopics(topics) {
         const list = topics || [];
@@ -1070,12 +1094,18 @@
           return true;
         });
 
+        // 仅当筛选结果、Pub/Sub 计数或选中话题确实发生变化时才更新 DOM（其余 5 Hz 推送零操作）
+        const sig = `${activeEchoTopic}\n${filtered.map((t) => `${t.name}|${t.type}|${t.pubs}|${t.subs}`).join('\n')}`;
+        if (sig === lastTopicsSig) return;
+        lastTopicsSig = sig;
+
         const pubActiveCount = filtered.filter((t) => t.pubs > 0).length;
         $('topicSummary').textContent = `${pubActiveCount} 个发布中 / 共 ${filtered.length} 个`;
 
         const tbody = $('topicTableBody');
-        tbody.replaceChildren();
         if (filtered.length === 0) {
+          topicRowMap.clear();
+          tbody.replaceChildren();
           const tr = document.createElement('tr');
           const td = document.createElement('td');
           td.colSpan = 3;
@@ -1086,35 +1116,64 @@
           return;
         }
 
-        for (const t of filtered) {
-          const tr = document.createElement('tr');
-          tr.className = 'topic-row' + (t.name === activeEchoTopic ? ' selected' : '');
-          tr.title = `点击在右侧终端打印 ${t.name}`;
-          tr.addEventListener('click', () => startEcho(t.name));
-
-          const tdName = document.createElement('td');
-          const nameSpan = document.createElement('span');
-          nameSpan.className = 'topic-name-cell';
-          nameSpan.textContent = (t.name === activeEchoTopic ? '▶ ' : '') + t.name;
-          const typeSpan = document.createElement('span');
-          typeSpan.className = 'topic-type-sub';
-          typeSpan.textContent = t.type;
-          tdName.append(nameSpan, typeSpan);
-
-          const tdPub = document.createElement('td');
-          tdPub.className = 'num';
-          const pubPill = document.createElement('span');
-          pubPill.className = 'pill ' + (t.pubs > 0 ? 'ok' : 'warn');
-          pubPill.textContent = t.pubs > 0 ? `${t.pubs}` : '0 (无发布)';
-          tdPub.appendChild(pubPill);
-
-          const tdSub = document.createElement('td');
-          tdSub.className = 'num';
-          tdSub.textContent = String(t.subs);
-
-          tr.append(tdName, tdPub, tdSub);
-          tbody.appendChild(tr);
+        // 移除首次加载时的空提示行或已过滤掉的旧行
+        const wanted = new Set(filtered.map((t) => t.name));
+        for (const child of Array.from(tbody.children)) {
+          const name = child.dataset.topic;
+          if (!name || !wanted.has(name)) {
+            tbody.removeChild(child);
+            if (name) topicRowMap.delete(name);
+          }
         }
+
+        filtered.forEach((t, idx) => {
+          const isSel = t.name === activeEchoTopic;
+          let rec = topicRowMap.get(t.name);
+          if (!rec) {
+            const tr = document.createElement('tr');
+            tr.className = 'topic-row';
+            tr.dataset.topic = t.name;
+            tr.title = `点击在右侧终端打印 ${t.name}`;
+
+            const tdName = document.createElement('td');
+            const nameSpan = document.createElement('span');
+            nameSpan.className = 'topic-name-cell';
+            const typeSpan = document.createElement('span');
+            typeSpan.className = 'topic-type-sub';
+            tdName.append(nameSpan, typeSpan);
+
+            const tdPub = document.createElement('td');
+            tdPub.className = 'num';
+            const pubPill = document.createElement('span');
+            tdPub.appendChild(pubPill);
+
+            const tdSub = document.createElement('td');
+            tdSub.className = 'num';
+
+            tr.append(tdName, tdPub, tdSub);
+            rec = { tr, nameSpan, typeSpan, pubPill, tdSub };
+            topicRowMap.set(t.name, rec);
+          }
+
+          rec.tr.classList.toggle('selected', isSel);
+          const nextName = (isSel ? '▶ ' : '') + t.name;
+          if (rec.nameSpan.textContent !== nextName) rec.nameSpan.textContent = nextName;
+          if (rec.typeSpan.textContent !== t.type) rec.typeSpan.textContent = t.type;
+
+          const nextPubCls = 'pill ' + (t.pubs > 0 ? 'ok' : 'warn');
+          const nextPubTxt = t.pubs > 0 ? `${t.pubs}` : '0 (无发布)';
+          if (rec.pubPill.className !== nextPubCls) rec.pubPill.className = nextPubCls;
+          if (rec.pubPill.textContent !== nextPubTxt) rec.pubPill.textContent = nextPubTxt;
+
+          const nextSubTxt = String(t.subs);
+          if (rec.tdSub.textContent !== nextSubTxt) rec.tdSub.textContent = nextSubTxt;
+
+          // 仅在顺序变化或新插入时调整位置，保持已有行节点不动
+          const curAtIdx = tbody.children[idx];
+          if (curAtIdx !== rec.tr) {
+            tbody.insertBefore(rec.tr, curAtIdx || null);
+          }
+        });
       }
 
       function badgeForStatus(st) {
@@ -1125,9 +1184,13 @@
       }
 
       function renderPreflight(items) {
+        const list = items || [];
+        const sig = JSON.stringify(list);
+        if (sig === lastPreflightSig) return;
+        lastPreflightSig = sig;
         const grid = $('preflightGrid');
         grid.replaceChildren();
-        for (const item of (items || [])) {
+        for (const item of list) {
           const card = document.createElement('div');
           card.className = `pf-card ${item.status || ''}`;
           const l = document.createElement('span');
@@ -1142,16 +1205,20 @@
       }
 
       function renderAlerts(alerts) {
+        const list = alerts || [];
+        const sig = JSON.stringify(list);
+        if (sig === lastAlertsSig) return;
+        lastAlertsSig = sig;
         const box = $('alertsBox');
         box.replaceChildren();
-        if (!alerts || alerts.length === 0) {
+        if (list.length === 0) {
           const row = document.createElement('div');
           row.className = 'alert-item ok';
           row.textContent = '✓ 已激活链路运行正常：未检测到 MCU 超时、急停触发或跨模式速度拦截。';
           box.appendChild(row);
           return;
         }
-        for (const a of alerts) {
+        for (const a of list) {
           const row = document.createElement('div');
           row.className = `alert-item ${a.severity}`;
           const t = document.createElement('span');
@@ -1201,9 +1268,32 @@
           $('mcuVelWZ').textContent = `${mcu.wz.toFixed(3)} rad/s`;
         }
 
-        const tbody = $('cmdTableBody');
-        tbody.replaceChildren();
-        for (const [key, topic, reqMode] of CMD_ROWS) {
+        // 固定 3 行速度通道原地更新，避免点击快捷话题时 DOM 被刷新重建吞掉点击
+        if (!cmdRowMap) {
+          cmdRowMap = new Map();
+          const tbody = $('cmdTableBody');
+          tbody.replaceChildren();
+          for (const [key, topic] of CMD_ROWS) {
+            const tr = document.createElement('tr');
+            const tdTopic = document.createElement('td');
+            tdTopic.className = 'quick-echo';
+            tdTopic.title = `点击在下方终端打印 ${topic}`;
+            tdTopic.textContent = topic;
+            tdTopic.addEventListener('click', () => startEcho(topic, true));
+            const tdHz = document.createElement('td');
+            tdHz.className = 'num';
+            const tdVal = document.createElement('td');
+            tdVal.className = 'num';
+            const tdSt = document.createElement('td');
+            tdSt.className = 'num';
+            const badge = document.createElement('span');
+            tdSt.appendChild(badge);
+            tr.append(tdTopic, tdHz, tdVal, tdSt);
+            tbody.appendChild(tr);
+            cmdRowMap.set(key, { tdHz, tdVal, badge });
+          }
+        }
+        for (const [key, _topic, reqMode] of CMD_ROWS) {
           const r = (rates && rates[key]) || { hz: 0, age_ms: null };
           const c = (cmdInputs && cmdInputs[key]) || { vx: 0, vy: 0, wz: 0 };
           const active = r.age_ms !== null && r.age_ms <= 300 &&
@@ -1224,26 +1314,14 @@
             pillTxt = '监听中';
           }
 
-          const tr = document.createElement('tr');
-          const tdTopic = document.createElement('td');
-          tdTopic.className = 'quick-echo';
-          tdTopic.title = `点击在下方终端打印 ${topic}`;
-          tdTopic.textContent = topic;
-          tdTopic.addEventListener('click', () => startEcho(topic, true));
-          const tdHz = document.createElement('td');
-          tdHz.className = 'num';
-          tdHz.textContent = `${r.hz.toFixed(1)} Hz`;
-          const tdVal = document.createElement('td');
-          tdVal.className = 'num';
-          tdVal.textContent = `(${c.vx.toFixed(2)}, ${c.vy.toFixed(2)}, ${c.wz.toFixed(2)})`;
-          const tdSt = document.createElement('td');
-          tdSt.className = 'num';
-          const badge = document.createElement('span');
-          badge.className = `pill ${pillCls}`;
-          badge.textContent = pillTxt;
-          tdSt.appendChild(badge);
-          tr.append(tdTopic, tdHz, tdVal, tdSt);
-          tbody.appendChild(tr);
+          const rec = cmdRowMap.get(key);
+          const nextHz = `${r.hz.toFixed(1)} Hz`;
+          const nextVal = `(${c.vx.toFixed(2)}, ${c.vy.toFixed(2)}, ${c.wz.toFixed(2)})`;
+          const nextBadgeCls = `pill ${pillCls}`;
+          if (rec.tdHz.textContent !== nextHz) rec.tdHz.textContent = nextHz;
+          if (rec.tdVal.textContent !== nextVal) rec.tdVal.textContent = nextVal;
+          if (rec.badge.className !== nextBadgeCls) rec.badge.className = nextBadgeCls;
+          if (rec.badge.textContent !== pillTxt) rec.badge.textContent = pillTxt;
         }
       }
 
@@ -1300,48 +1378,63 @@
       }
 
       function renderRatesNodesHost(state) {
-        const tbody = $('rateTableBody');
-        tbody.replaceChildren();
-        for (const [key, label, echoTopic] of RATE_LABELS) {
+        // 固定 6 行频率表原地更新，点击快捷话题永不闪烁或丢失
+        if (!rateRowMap) {
+          rateRowMap = new Map();
+          const tbody = $('rateTableBody');
+          tbody.replaceChildren();
+          for (const [key, label, echoTopic] of RATE_LABELS) {
+            const tr = document.createElement('tr');
+            const tdName = document.createElement('td');
+            tdName.className = 'quick-echo';
+            tdName.title = `点击在下方终端打印 ${echoTopic}`;
+            tdName.textContent = label;
+            tdName.addEventListener('click', () => startEcho(echoTopic, true));
+            const tdHz = document.createElement('td');
+            tdHz.className = 'num';
+            const tdAge = document.createElement('td');
+            tdAge.className = 'num';
+            const tdSt = document.createElement('td');
+            tdSt.className = 'num';
+            const sp = document.createElement('span');
+            tdSt.appendChild(sp);
+            tr.append(tdName, tdHz, tdAge, tdSt);
+            tbody.appendChild(tr);
+            rateRowMap.set(key, { tdHz, tdAge, sp });
+          }
+        }
+        for (const [key] of RATE_LABELS) {
           const r = (state.rates && state.rates[key]) || { hz: 0, age_ms: null, status: 'idle' };
           const [cls, txt] = badgeForStatus(r.status);
-          const tr = document.createElement('tr');
-          const tdName = document.createElement('td');
-          tdName.className = 'quick-echo';
-          tdName.title = `点击在下方终端打印 ${echoTopic}`;
-          tdName.textContent = label;
-          tdName.addEventListener('click', () => startEcho(echoTopic, true));
-          const tdHz = document.createElement('td');
-          tdHz.className = 'num';
-          tdHz.textContent = `${r.hz.toFixed(1)}`;
-          const tdAge = document.createElement('td');
-          tdAge.className = 'num';
-          tdAge.textContent = r.age_ms === null ? '--' : `${r.age_ms} ms`;
-          const tdSt = document.createElement('td');
-          tdSt.className = 'num';
-          const sp = document.createElement('span');
-          sp.className = `pill ${cls}`;
-          sp.textContent = txt;
-          tdSt.appendChild(sp);
-          tr.append(tdName, tdHz, tdAge, tdSt);
-          tbody.appendChild(tr);
+          const rec = rateRowMap.get(key);
+          const nextHz = `${r.hz.toFixed(1)}`;
+          const nextAge = r.age_ms === null ? '--' : `${r.age_ms} ms`;
+          const nextSpCls = `pill ${cls}`;
+          if (rec.tdHz.textContent !== nextHz) rec.tdHz.textContent = nextHz;
+          if (rec.tdAge.textContent !== nextAge) rec.tdAge.textContent = nextAge;
+          if (rec.sp.className !== nextSpCls) rec.sp.className = nextSpCls;
+          if (rec.sp.textContent !== txt) rec.sp.textContent = txt;
         }
 
         const nodes = state.nodes || [];
-        $('nodeCount').textContent = `${nodes.length} 个节点`;
-        const nList = $('nodeList');
-        nList.replaceChildren();
-        if (nodes.length === 0) {
-          const tip = document.createElement('span');
-          tip.className = 'empty-tip';
-          tip.textContent = '当前未发现活跃节点';
-          nList.appendChild(tip);
-        } else {
-          for (const n of nodes) {
-            const chip = document.createElement('span');
-            chip.className = 'node-chip';
-            chip.textContent = n;
-            nList.appendChild(chip);
+        const nodesSig = nodes.join('\n');
+        if (nodesSig !== lastNodesSig) {
+          lastNodesSig = nodesSig;
+          $('nodeCount').textContent = `${nodes.length} 个节点`;
+          const nList = $('nodeList');
+          nList.replaceChildren();
+          if (nodes.length === 0) {
+            const tip = document.createElement('span');
+            tip.className = 'empty-tip';
+            tip.textContent = '当前未发现活跃节点';
+            nList.appendChild(tip);
+          } else {
+            for (const n of nodes) {
+              const chip = document.createElement('span');
+              chip.className = 'node-chip';
+              chip.textContent = n;
+              nList.appendChild(chip);
+            }
           }
         }
 
@@ -1366,8 +1459,6 @@
         }
         const nodeFilter = select.value;
         const keyword = ($('logSearch').value || '').trim().toLowerCase();
-        const box = $('logBox');
-        box.replaceChildren();
 
         const visible = [];
         for (const item of (logs || [])) {
@@ -1377,6 +1468,13 @@
           if (keyword && !(`${item.node} ${item.msg}`.toLowerCase().includes(keyword))) continue;
           visible.push(item);
         }
+
+        const logsSig = `${nodeFilter}|${keyword}|${clearedBeforeKey || ''}|${visible.length}|${visible[0] ? `${visible[0].time}|${visible[0].node}|${visible[0].msg}` : ''}`;
+        if (logsSig === lastLogsSig) return;
+        lastLogsSig = logsSig;
+
+        const box = $('logBox');
+        box.replaceChildren();
 
         if (visible.length === 0) {
           const empty = document.createElement('div');

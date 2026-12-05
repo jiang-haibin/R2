@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!-- 仿真域专用 FastDDS 传输配置：禁用 SHM 共享内存，改用纯本地 UDPv4。
+     规避 ROS 2 Humble (rmw_fastrtps_cpp 6.2.10) 在多节点 Nav2 启动时因 SHM 残留端口引发的
+     controller_server/change_state 100 ms 回执丢包与生命周期激活卡死问题。 -->
+<profiles xmlns="http://www.eprosima.com/XMLSchemas/fastRTPS_Profiles">
+  <transport_descriptors>
+    <transport_descriptor>
+      <transport_id>sim_udp_only</transport_id>
+      <type>UDPv4</type>
+    </transport_descriptor>
+  </transport_descriptors>
+  <participant profile_name="sim_udp_only_participant" is_default_profile="true">
+    <rtps>
+      <useBuiltinTransports>false</useBuiltinTransports>
+      <userTransports>
+        <transport_id>sim_udp_only</transport_id>
+      </userTransports>
+    </rtps>
+  </participant>
+</profiles>

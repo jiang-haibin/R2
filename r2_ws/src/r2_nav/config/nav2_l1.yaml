@@ -58,51 +58,56 @@ controller_server:
       plugin: "nav2_controller::StoppedGoalChecker"
       xy_goal_tolerance: 0.05
       yaw_goal_tolerance: 0.08
-      trans_stopped_velocity: 0.03
-      rot_stopped_velocity: 0.05
+      trans_stopped_velocity: 0.05
+      rot_stopped_velocity: 0.08
       stateful: true
 
     FollowPath:
       plugin: "dwb_core::DWBLocalPlanner"
+      # 围绕当前实速在单步可达窗口内细粒度采样，消除全量程均匀采样在高速档下的终点离散死区
+      trajectory_generator_name: "dwb_plugins::LimitedAccelGenerator"
+      sim_period: 0.10
       debug_trajectory_details: false
-      # 舵轮全向速度上限（严格 <= mcu.yaml 的 0.30 m/s、0.50 rad/s）；反向严限防盲退
-      min_vel_x: -0.10
-      max_vel_x: 0.28
-      min_vel_y: -0.25
-      max_vel_y: 0.25
-      max_vel_theta: 0.45
+      # 台上默认基线（L1 / L2：0.50 m/s、1.10 rad/s，严格 <= mcu.yaml）；
+      # 台下 entry_map 由 nav2.launch.py 自动叠加 nav2_ground_override.yaml（0.80 m/s、1.50 rad/s）；
+      # 也可手动传 speed_profile:=platform|ground|fast 切换。
+      min_vel_x: -0.50
+      max_vel_x: 0.50
+      min_vel_y: -0.50
+      max_vel_y: 0.50
+      max_vel_theta: 1.10
       min_speed_xy: 0.0
-      max_speed_xy: 0.28
+      max_speed_xy: 0.50
       min_speed_theta: 0.0
-      # 温和加速度上限，减小真实舵轮大角度换向时的转舵延迟甩偏
-      acc_lim_x: 0.6
-      acc_lim_y: 0.6
-      acc_lim_theta: 1.2
-      decel_lim_x: -0.8
-      decel_lim_y: -0.8
-      decel_lim_theta: -1.5
-      vx_samples: 12
-      vy_samples: 10
-      vtheta_samples: 16
-      sim_time: 1.5
+      # 对称全向加减速（保证静止窗口对称覆盖严格 0.0，起步流畅且台上刹停稳重）
+      acc_lim_x: 1.2
+      acc_lim_y: 1.2
+      acc_lim_theta: 2.4
+      decel_lim_x: -1.2
+      decel_lim_y: -1.2
+      decel_lim_theta: -2.4
+      vx_samples: 11
+      vy_samples: 11
+      vtheta_samples: 15
+      # 缩短前瞻时间避免提前 0.7 m 按 d/sim_time 指数减速；奇数采样确保 0.0 严格落在网格中心
+      sim_time: 0.55
       linear_granularity: 0.04
       angular_granularity: 0.025
       transform_tolerance: 0.2
       xy_goal_tolerance: 0.05
-      trans_stopped_velocity: 0.03
+      trans_stopped_velocity: 0.05
       short_circuit_trajectory_evaluation: true
       stateful: true
-      critics: ["RotateToGoal", "Oscillation", "BaseObstacle", "GoalAlign", "PathAlign", "PathDist", "GoalDist"]
+      # 真正全向舵轮打分组合：去掉强迫车头朝向路径的 PathAlign / GoalAlign，
+      # 允许直接斜向平移，轻度 Twirling 抑制行进中抖动，到点由短前瞻 RotateToGoal 快速转正。
+      critics: ["RotateToGoal", "Oscillation", "BaseObstacle", "PathDist", "GoalDist", "Twirling"]
       BaseObstacle.scale: 0.04
-      PathAlign.scale: 28.0
-      PathAlign.forward_point_distance: 0.15
-      GoalAlign.scale: 20.0
-      GoalAlign.forward_point_distance: 0.15
       PathDist.scale: 32.0
       GoalDist.scale: 24.0
-      RotateToGoal.scale: 28.0
-      RotateToGoal.slowing_factor: 5.0
-      RotateToGoal.lookahead_time: -1.0
+      Twirling.scale: 1.5
+      RotateToGoal.scale: 32.0
+      RotateToGoal.slowing_factor: 1.2
+      RotateToGoal.lookahead_time: 0.25
 
 planner_server:
   ros__parameters:
@@ -122,11 +127,11 @@ velocity_smoother:
     smoothing_frequency: 20.0
     scale_velocities: false
     feedback: "OPEN_LOOP"
-    # 与 mcu.yaml 限幅对齐：[vx, vy, wz]
-    max_velocity: [0.28, 0.25, 0.45]
-    min_velocity: [-0.10, -0.25, -0.45]
-    max_accel: [0.6, 0.6, 1.2]
-    max_decel: [-0.8, -0.8, -1.5]
+    # 与台上默认限幅对齐（L1 / L2：0.50 m/s、1.10 rad/s）
+    max_velocity: [0.50, 0.50, 1.10]
+    min_velocity: [-0.50, -0.50, -1.10]
+    max_accel: [1.2, 1.2, 2.4]
+    max_decel: [-1.2, -1.2, -2.4]
     odom_topic: "/odom"
     odom_duration: 0.1
     deadband_velocity: [0.0, 0.0, 0.0]

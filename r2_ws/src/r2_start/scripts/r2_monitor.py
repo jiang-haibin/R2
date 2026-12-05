@@ -81,7 +81,7 @@ def _run_ros2_mode(cli_args, ros_argv: list[str], html_path: Path) -> int:
     from geometry_msgs.msg import Twist
     from nav_msgs.msg import Odometry
     from rcl_interfaces.msg import Log, ParameterDescriptor
-    from rclpy.executors import ExternalShutdownException
+    from rclpy.executors import ExternalShutdownException, SingleThreadedExecutor
     from rclpy.node import Node
     from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy, qos_profile_sensor_data
     from rclpy.serialization import deserialize_message
@@ -103,8 +103,8 @@ def _run_ros2_mode(cli_args, ros_argv: list[str], html_path: Path) -> int:
     store = MonitorStateStore(mode_label='ros2 (实时监控)')
 
     class R2MonitorRosNode(Node):
-        def __init__(self):
-            super().__init__('r2_monitor')
+        def __init__(self, ros_context):
+            super().__init__('r2_monitor', context=ros_context)
             defaults = {
                 'host': cli_args.host,
                 'port': int(cli_args.port),
@@ -157,9 +157,9 @@ def _run_ros2_mode(cli_args, ros_argv: list[str], html_path: Path) -> int:
             if Detection2DArray is not None and yolo_topic:
                 self.create_subscription(Detection2DArray, yolo_topic, self._on_yolo, 5)
 
-            # 1 Hz 零负载巡检在线节点与全车话题目录；0.15 s 同步前端选定的临时 echo 订阅
+            # 1 Hz 零负载巡检在线节点与全车话题目录；30 ms 极速同步前端选定的临时 echo 订阅
             self.create_timer(1.0, self._poll_graph)
-            self.create_timer(0.15, self._reconcile_echo_subs)
+            self.create_timer(0.03, self._reconcile_echo_subs)
             self._poll_graph()
 
         def _select_echo_qos(self, topic_name: str) -> QoSProfile:
@@ -330,9 +330,12 @@ def _run_ros2_mode(cli_args, ros_argv: list[str], html_path: Path) -> int:
     context = rclpy.Context()
     rclpy.init(args=ros_argv, context=context, signal_handler_options=SignalHandlerOptions.NO)
     node = None
+    executor = None
     server = None
     try:
-        node = R2MonitorRosNode()
+        node = R2MonitorRosNode(context)
+        executor = SingleThreadedExecutor(context=context)
+        executor.add_node(node)
         server = create_http_server(
             node.http_host, node.http_port, store, html_path, stop_event, push_hz=node.push_hz)
         serve_thread = threading.Thread(
@@ -352,7 +355,7 @@ def _run_ros2_mode(cli_args, ros_argv: list[str], html_path: Path) -> int:
         node.get_logger().info(
             f'R2 只读监控看板已启动: http://{shown_host}:{node.http_port} '
             f'(局域网可经上位机 IP:{node.http_port} 访问)')
-        rclpy.spin(node)
+        executor.spin()
     except (KeyboardInterrupt, ExternalShutdownException):
         pass
     finally:
@@ -360,6 +363,8 @@ def _run_ros2_mode(cli_args, ros_argv: list[str], html_path: Path) -> int:
         if server is not None:
             server.shutdown()
             server.server_close()
+        if executor is not None:
+            executor.shutdown()
         if node is not None:
             node.destroy_node()
         rclpy.try_shutdown(context=context)

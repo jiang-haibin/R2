@@ -187,6 +187,23 @@ class MonitorCoreTest(unittest.TestCase):
         hub.unregister_watcher('/livox/imu', wid)
         self.assertEqual(hub.active_topics(), {})
 
+    def test_client_id_fast_switch_evicts_previous_watcher(self):
+        hub = self.store.echo_hub
+        w1 = hub.register_watcher('/mcu_state', max_hz=5.0, max_items=8, client_id='tab_a')
+        self.assertTrue(hub.is_watcher_active('/mcu_state', w1))
+        self.assertIn('/mcu_state', hub.active_topics())
+
+        # 同一标签页切到新话题时，旧 watcher 立即被淘汰，不占浏览器连接池
+        w2 = hub.register_watcher('/odom', max_hz=5.0, max_items=8, client_id='tab_a')
+        self.assertFalse(hub.is_watcher_active('/mcu_state', w1))
+        self.assertTrue(hub.is_watcher_active('/odom', w2))
+        self.assertEqual(list(hub.active_topics().keys()), ['/odom'])
+        # 被淘汰的旧 watcher 在 wait_next_frame 立即返回 None 退出
+        self.assertIsNone(hub.wait_next_frame('/mcu_state', 0, timeout=0.5, watcher_id=w1))
+
+        hub.unregister_watcher('/odom', w2)
+        self.assertEqual(hub.active_topics(), {})
+
     def test_http_topic_echo_sse_stream(self):
         html_path = ROOT / 'web' / 'index.html'
         self.store.update_topics([{'name': '/mcu_state', 'type': 'r2_msgs/msg/McuState', 'pubs': 1, 'subs': 1}])

@@ -11,10 +11,17 @@ from pathlib import Path
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, OpaqueFunction
+from launch.actions import DeclareLaunchArgument, OpaqueFunction, TimerAction
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
+
+
+def _resolve_speed_profile(raw_profile: str, map_path: Path) -> str:
+    """解析最终速度档位：auto 时按地图区分台下 entry_map (0.8 m/s) 与台上 L1/L2 (0.5 m/s)。"""
+    if raw_profile != 'auto':
+        return raw_profile
+    return 'ground' if map_path.stem.startswith('entry') else 'platform'
 
 
 def _build_nav_nodes(context):
@@ -34,16 +41,33 @@ def _build_nav_nodes(context):
 
     use_sim_time = LaunchConfiguration('use_sim_time').perform(context) == 'true'
     use_stvl = LaunchConfiguration('use_stvl').perform(context) == 'true'
+    speed_profile = _resolve_speed_profile(
+        LaunchConfiguration('speed_profile').perform(context), map_path
+    )
     autostart = LaunchConfiguration('autostart').perform(context) == 'true'
+    lifecycle_delay_sec = float(LaunchConfiguration('lifecycle_delay_sec').perform(context))
+    if lifecycle_delay_sec < 0.0:
+        raise ValueError(f'lifecycle_delay_sec 须为非负数，当前为 {lifecycle_delay_sec}')
 
     bt_to_pose = str(r2_nav_share / 'config/bt_navigate_simple.xml')
     bt_through_poses = str(r2_nav_share / 'config/bt_navigate_through_poses_simple.xml')
     stvl_override = str(r2_nav_share / 'config/nav2_stvl_override.yaml')
+    ground_override = str(r2_nav_share / 'config/nav2_ground_override.yaml')
+    fast_override = str(r2_nav_share / 'config/nav2_fast_override.yaml')
 
     common_params = [str(params_path)]
+    if speed_profile == 'ground':
+        common_params.append(ground_override)
+    elif speed_profile == 'fast':
+        common_params.append(fast_override)
     if use_stvl:
         common_params.append(stvl_override)
     common_params.append({'use_sim_time': use_sim_time})
+    print(
+        f'[r2_nav] 地图={map_path.name}，已选速度档位={speed_profile} '
+        '(platform=0.50 m/s, ground=0.80 m/s, fast=1.20 m/s)',
+        flush=True,
+    )
 
     lifecycle_nodes = [
         'map_server',
@@ -102,18 +126,24 @@ def _build_nav_nodes(context):
                 ('cmd_vel_smoothed', '/cmd_vel_nav'),
             ],
         ),
-        # 6. 生命周期管理器：统一配置并激活上述 5 个核心导航节点
-        Node(
-            package='nav2_lifecycle_manager',
-            executable='lifecycle_manager',
-            name='lifecycle_manager_navigation',
-            output='screen',
-            parameters=[{
-                'use_sim_time': use_sim_time,
-                'autostart': autostart,
-                'bond_timeout': 4.0,
-                'node_names': lifecycle_nodes,
-            }],
+        # 6. 生命周期管理器：延迟拉起以避开 Humble/FastDDS 刚建连时 change_state 回执超时竞态
+        TimerAction(
+            period=lifecycle_delay_sec,
+            actions=[
+                Node(
+                    package='nav2_lifecycle_manager',
+                    executable='lifecycle_manager',
+                    name='lifecycle_manager_navigation',
+                    output='screen',
+                    parameters=[{
+                        'use_sim_time': use_sim_time,
+                        'autostart': autostart,
+                        'bond_timeout': 4.0,
+                        'attempt_respawn_reconnection': True,
+                        'node_names': lifecycle_nodes,
+                    }],
+                ),
+            ],
         ),
     ]
 
@@ -158,6 +188,10 @@ def generate_launch_description():
             description='Step 2 开关：开启 STVL 动态障碍时间衰减层并启动点云滤波节点',
         ),
         DeclareLaunchArgument(
+            'speed_profile', default_value='auto', choices=['auto', 'platform', 'ground', 'fast'],
+            description='速度档位：auto 按地图自动选（台下 entry_map=0.8 m/s，L1/L2=0.5 m/s）；也可显式传 platform/ground/fast',
+        ),
+        DeclareLaunchArgument(
             'lidar_points_topic', default_value='/livox/lidar/points',
             description='输入 PointCloud2 话题（供 cloud_filter 切片与自裁）',
         ),
@@ -166,5 +200,9 @@ def generate_launch_description():
             description='是否启用前方 350 mm 抱石 Self-CropBox 自裁盒',
         ),
         DeclareLaunchArgument('autostart', default_value='true', choices=['true', 'false']),
+        DeclareLaunchArgument(
+            'lifecycle_delay_sec', default_value='1.5',
+            description='延迟启动 lifecycle_manager 的秒数，等被管节点与 DDS 服务通道就绪后再配置激活',
+        ),
         OpaqueFunction(function=_build_nav_nodes),
     ])

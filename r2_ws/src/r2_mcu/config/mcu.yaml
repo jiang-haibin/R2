@@ -7,6 +7,7 @@
     cmd_timeout_sec: 0.25
     action_timeout_sec: 3.0
     mock_action_duration_sec: 0.2
-    # 仅为模拟联调限幅，不能视为已经验收的整车速度上限。
-    max_linear_speed: 0.3
-    max_angular_speed: 0.5
+    # 仅为仿真与模拟联调速度上限（覆盖 nav2 稳健档 0.8 m/s 与高速档 1.2 m/s）；
+    # 实车安全上限与制动余量仍待电控标定后下调/实测确认。
+    max_linear_speed: 1.3
+    max_angular_speed: 2.4

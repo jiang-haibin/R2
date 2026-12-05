@@ -49,6 +49,8 @@ import sim_ideal_odom  # noqa: E402
 class TestNavConfigAndSafety(unittest.TestCase):
     def setUp(self):
         self.nav_cfg = yaml.safe_load((R2_NAV_DIR / 'config/nav2_l1.yaml').read_text(encoding='utf-8'))
+        self.ground_cfg = yaml.safe_load((R2_NAV_DIR / 'config/nav2_ground_override.yaml').read_text(encoding='utf-8'))
+        self.fast_cfg = yaml.safe_load((R2_NAV_DIR / 'config/nav2_fast_override.yaml').read_text(encoding='utf-8'))
         self.stvl_cfg = yaml.safe_load((R2_NAV_DIR / 'config/nav2_stvl_override.yaml').read_text(encoding='utf-8'))
         self.mcu_cfg = yaml.safe_load(R2_MCU_YAML.read_text(encoding='utf-8'))
 
@@ -72,22 +74,59 @@ class TestNavConfigAndSafety(unittest.TestCase):
 
         dwb = self.nav_cfg['controller_server']['ros__parameters']['FollowPath']
         self.assertEqual(dwb['plugin'], 'dwb_core::DWBLocalPlanner')
-        # 必须启用舵轮横移自由度
+        # 必须启用舵轮全向平移且解绑差速对齐（使用 Twirling 而非 PathAlign / GoalAlign）
         self.assertLess(dwb['min_vel_y'], 0.0)
         self.assertGreater(dwb['max_vel_y'], 0.0)
-        # 速度上限必须严格 <= mcu.yaml，防止被 r2_mcu 静默截断
-        self.assertLessEqual(dwb['max_vel_x'], max_lin)
-        self.assertLessEqual(dwb['max_vel_y'], max_lin)
-        self.assertLessEqual(dwb['max_speed_xy'], max_lin)
-        self.assertLessEqual(dwb['max_vel_theta'], max_ang)
+        self.assertIn('Twirling', dwb['critics'])
+        self.assertNotIn('PathAlign', dwb['critics'])
+        self.assertNotIn('GoalAlign', dwb['critics'])
+        # 奇数采样确保对称速度区间严格包含 0.0，避免终点微颤无法满足 StoppedGoalChecker
+        self.assertEqual(dwb['vx_samples'] % 2, 1)
+        self.assertEqual(dwb['vy_samples'] % 2, 1)
+        self.assertEqual(dwb['vtheta_samples'] % 2, 1)
+        self.assertLessEqual(dwb['sim_time'], 0.8)
+        # 校验仿真域 FastDDS 纯 UDPv4 配置文件为合法 XML
+        ET.parse(SIM_WS_DIR / 'config/fastdds_udp_only.xml')
 
-        sm = self.nav_cfg['velocity_smoother']['ros__parameters']
-        self.assertLessEqual(sm['max_velocity'][0], max_lin)
-        self.assertLessEqual(sm['max_velocity'][1], max_lin)
-        self.assertLessEqual(sm['max_velocity'][2], max_ang)
+        # 台上 (0.5 m/s)、台下 (0.8 m/s) 与高速测试档 (1.2 m/s) 均必须严格 <= mcu.yaml
+        for label, cfg, expected_v in (
+            ('platform', self.nav_cfg, 0.50),
+            ('ground', self.ground_cfg, 0.80),
+            ('fast', self.fast_cfg, 1.20),
+        ):
+            fp = cfg['controller_server']['ros__parameters']['FollowPath']
+            self.assertAlmostEqual(fp['max_speed_xy'], expected_v, places=6, msg=label)
+            self.assertLessEqual(fp['max_vel_x'], max_lin, label)
+            self.assertLessEqual(abs(fp['min_vel_x']), max_lin, label)
+            self.assertLessEqual(fp['max_vel_y'], max_lin, label)
+            self.assertLessEqual(fp['max_speed_xy'], max_lin, label)
+            self.assertLessEqual(fp['max_vel_theta'], max_ang, label)
+
+            sm = cfg['velocity_smoother']['ros__parameters']
+            self.assertAlmostEqual(sm['max_velocity'][0], expected_v, places=6, msg=label)
+            self.assertLessEqual(sm['max_velocity'][0], max_lin, label)
+            self.assertLessEqual(sm['max_velocity'][1], max_lin, label)
+            self.assertLessEqual(sm['max_velocity'][2], max_ang, label)
+
+        # 验证 nav2.launch.py 按地图自动选速逻辑（entry_map -> ground, L1/L2 -> platform）
+        nav_launch_path = R2_NAV_DIR / 'launch/nav2.launch.py'
+        tree = ast.parse(nav_launch_path.read_text(encoding='utf-8'), filename=str(nav_launch_path))
+        fn_node = next(
+            node for node in tree.body
+            if isinstance(node, ast.FunctionDef) and node.name == '_resolve_speed_profile'
+        )
+        ns = {'Path': Path}
+        exec(compile(ast.Module(body=[fn_node], type_ignores=[]), str(nav_launch_path), 'exec'), ns)
+        resolve_fn = ns['_resolve_speed_profile']
+        self.assertEqual(resolve_fn('auto', Path('/maps/entry_map.yaml')), 'ground')
+        self.assertEqual(resolve_fn('auto', Path('/maps/l1_map.yaml')), 'platform')
+        self.assertEqual(resolve_fn('auto', Path('/maps/l2_map.yaml')), 'platform')
+        self.assertEqual(resolve_fn('fast', Path('/maps/l1_map.yaml')), 'fast')
+
+        sm_base = self.nav_cfg['velocity_smoother']['ros__parameters']
         # 控制与平滑频率应 >= 20 Hz，避免仿真低 RTF 下误触 0.25 s 墙钟看门狗
         self.assertGreaterEqual(self.nav_cfg['controller_server']['ros__parameters']['controller_frequency'], 20.0)
-        self.assertGreaterEqual(sm['smoothing_frequency'], 20.0)
+        self.assertGreaterEqual(sm_base['smoothing_frequency'], 20.0)
 
     def test_rectangular_footprint_and_no_unknown_traversal(self):
         for scope in ('local_costmap', 'global_costmap'):
@@ -115,6 +154,8 @@ class TestNavConfigAndSafety(unittest.TestCase):
         ast.parse(nav_launch_text)
         self.assertIn("('cmd_vel', '/cmd_vel_nav_raw')", nav_launch_text)
         self.assertIn("('cmd_vel_smoothed', '/cmd_vel_nav')", nav_launch_text)
+        self.assertIn('TimerAction', nav_launch_text)
+        self.assertIn('lifecycle_delay_sec', nav_launch_text)
         self.assertNotIn('nav2_amcl', nav_launch_text)
 
         for py_path in (
