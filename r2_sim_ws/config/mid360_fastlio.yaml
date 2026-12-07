@@ -1,10 +1,12 @@
 /**:
   ros__parameters:
     feature_extract_enable: false
-    point_filter_num: 3
+    # 2026-12-08 基于 140 s L1 多轮折返对照选定 G2_fine_balanced 为仿真默认参数：
+    # 在约 19.4% CPU 占用的低开销下将轨迹 3D RMSE 压至 0.147 m、PCD 表面 RMSE 降至 2.89 cm。
+    point_filter_num: 1
     max_iteration: 4
-    filter_size_surf: 0.12
-    filter_size_map: 0.15
+    filter_size_surf: 0.06
+    filter_size_map: 0.10
     cube_side_length: 120.0
     runtime_pos_log_enable: false
 
@@ -27,7 +29,7 @@
       b_acc_cov: 0.0001
       b_gyr_cov: 0.0001
       fov_degree: 360.0
-      det_range: 40.0
+      det_range: 20.0
       # 仿真 IMU 与雷达共轴、同原点，所以使用单位外参。
       extrinsic_est_en: false
       extrinsic_T: [0.0, 0.0, 0.0]

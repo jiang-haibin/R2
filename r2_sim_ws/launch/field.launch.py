@@ -80,9 +80,15 @@ def _resolve_sim_domain(context):
     ]
 
 
-def _build_model_xml(sdf_text: str, pattern_path: Path, show_chassis: bool) -> str:
-    """替换雷达扫描图案路径，并按开关决定是否保留纯视觉简化车身。"""
+def _build_model_xml(
+    sdf_text: str,
+    pattern_path: Path,
+    show_chassis: bool,
+    pitch_rad: float = 0.0,
+) -> str:
+    """替换雷达扫描图案路径与前倾角，并按开关决定是否保留纯视觉简化车身。"""
     model_xml = sdf_text.replace('__MID360_PATTERN__', escape(str(pattern_path)))
+    model_xml = model_xml.replace('__MID360_PITCH_RAD__', f'{pitch_rad:.9f}')
     if show_chassis:
         return model_xml
     root = ET.fromstring(model_xml)
@@ -93,6 +99,14 @@ def _build_model_xml(sdf_text: str, pattern_path: Path, show_chassis: bool) -> s
     return ET.tostring(root, encoding='unicode', xml_declaration=True)
 
 
+def _parse_pitch_deg(raw: str) -> float:
+    """解析并校验雷达前倾角（度），正值表示绕车体 +Y 轴向车头俯倾。"""
+    pitch_deg = float(raw)
+    if not math.isfinite(pitch_deg) or abs(pitch_deg) > 45.0:
+        raise ValueError(f"无效的 lidar_pitch_deg='{raw}'：须为 [-45.0, 45.0] 内的有限数（单位度）")
+    return pitch_deg
+
+
 def start_field(context):
     env_actions = _resolve_sim_domain(context)
     workspace = Path(__file__).resolve().parents[1]
@@ -100,6 +114,8 @@ def start_field(context):
     use_lio = LaunchConfiguration('lio').perform(context) == 'true'
     use_ideal_odom = LaunchConfiguration('ideal_odom').perform(context) == 'true'
     show_chassis = LaunchConfiguration('chassis').perform(context) == 'true'
+    pitch_deg = _parse_pitch_deg(LaunchConfiguration('lidar_pitch_deg').perform(context))
+    pitch_rad = math.radians(pitch_deg)
     if use_lio and use_ideal_odom:
         raise ValueError(
             '禁止同时启用 lio:=true 与 ideal_odom:=true：'
@@ -120,7 +136,9 @@ def start_field(context):
         (workspace / 'models/mid360.sdf').read_text(encoding='utf-8'),
         pattern,
         show_chassis=show_chassis,
+        pitch_rad=pitch_rad,
     )
+    print(f'MID-360 仿真安装前倾角：lidar_pitch_deg={pitch_deg:.2f}° ({pitch_rad:.6f} rad)', flush=True)
     gazebo_command = ['ign', 'gazebo', '-r', '-v', '3']
     if LaunchConfiguration('headless').perform(context) == 'true':
         gazebo_command.extend(['-s', '--headless-rendering'])
@@ -168,19 +186,33 @@ def start_field(context):
                 '-p', f"spawn_x:={float(LaunchConfiguration('spawn_x').perform(context))}",
                 '-p', f"spawn_y:={float(LaunchConfiguration('spawn_y').perform(context))}",
                 '-p', f'lidar_height:={SIM_LIDAR_HEIGHT_M}',
+                '-p', f'lidar_pitch:={pitch_rad}',
             ],
             output='screen',
         ))
     if use_lio:
-        map_dir = Path.home() / 'robot_data/sim/maps'
-        map_dir.mkdir(parents=True, exist_ok=True)
-        map_path = map_dir / f'nvwa-v3-{datetime.now():%Y%m%d-%H%M%S-%f}.pcd'
+        raw_map_path = LaunchConfiguration('map_save_path').perform(context).strip()
+        if raw_map_path:
+            map_path = Path(raw_map_path).expanduser()
+            map_path.parent.mkdir(parents=True, exist_ok=True)
+        else:
+            map_dir = Path.home() / 'robot_data/sim/maps'
+            map_dir.mkdir(parents=True, exist_ok=True)
+            map_path = map_dir / f'nvwa-v3-{datetime.now():%Y%m%d-%H%M%S-%f}.pcd'
+        raw_fastlio_cfg = LaunchConfiguration('fastlio_config').perform(context).strip()
+        if raw_fastlio_cfg:
+            fastlio_cfg = Path(raw_fastlio_cfg).expanduser()
+            if not fastlio_cfg.is_file():
+                raise FileNotFoundError(f'FAST-LIO2 配置文件不存在：{fastlio_cfg}')
+        else:
+            fastlio_cfg = workspace / 'config/mid360_fastlio.yaml'
+        print(f'FAST-LIO2 参数文件：{fastlio_cfg}', flush=True)
         print(f'/map_save 保存路径：{map_path}', flush=True)
         processes.append(Node(
             package='fast_lio',
             executable='fastlio_mapping',
             parameters=[
-                str(workspace / 'config/mid360_fastlio.yaml'),
+                str(fastlio_cfg),
                 {'use_sim_time': True, 'map_file_path': str(map_path)},
             ],
             output='screen',
@@ -214,5 +246,11 @@ def generate_launch_description():
                               description='本次轮下水平行驶面的场地 Z（m），地面 0、L1 0.60、L2 0.90'),
         DeclareLaunchArgument('spawn_z', default_value='',
                               description='可选的光心绝对场地 Z（m），默认行驶面上方 0.60 m'),
+        DeclareLaunchArgument('lidar_pitch_deg', default_value='0.0',
+                              description='雷达绕车体 +Y 轴向车头俯倾角（度），正值为前倾'),
+        DeclareLaunchArgument('map_save_path', default_value='',
+                              description='可选 /map_save 输出 .pcd 路径，留空按时间戳自动生成'),
+        DeclareLaunchArgument('fastlio_config', default_value='',
+                              description='可选 FAST-LIO2 参数 YAML 路径，留空使用默认 config/mid360_fastlio.yaml'),
         OpaqueFunction(function=start_field),
     ])

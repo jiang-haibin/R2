@@ -63,8 +63,49 @@ class BoxLink:
         return self.cy + self.sy * 0.5
 
 
+def _rot_from_rpy(roll: float, pitch: float, yaw: float) -> np.ndarray:
+    """SDF 外旋 XYZ (RPY) 转 3x3 旋转矩阵：Rz(yaw) @ Ry(pitch) @ Rx(roll)。"""
+    cr, sr = math.cos(roll), math.sin(roll)
+    cp, sp = math.cos(pitch), math.sin(pitch)
+    cy, sy = math.cos(yaw), math.sin(yaw)
+    return np.array([
+        [cy * cp, cy * sp * sr - sy * cr, cy * sp * cr + sy * sr],
+        [sy * cp, sy * sp * sr + cy * cr, sy * sp * cr - cy * sr],
+        [-sp, cp * sr, cp * cr],
+    ], dtype=np.float64)
+
+
+def _rpy_from_rot(rot: np.ndarray) -> tuple[float, float, float]:
+    """从 3x3 旋转矩阵反解外旋 XYZ (RPY)，与 SDF pose 约定一致。"""
+    sp = max(-1.0, min(1.0, float(-rot[2, 0])))
+    pitch = math.asin(sp)
+    if abs(abs(sp) - 1.0) > 1e-9:
+        roll = math.atan2(float(rot[2, 1]), float(rot[2, 2]))
+        yaw = math.atan2(float(rot[1, 0]), float(rot[0, 0]))
+    else:
+        roll = 0.0
+        yaw = math.atan2(float(-rot[0, 1]), float(rot[1, 1]))
+    return roll, pitch, yaw
+
+
+def _pose_matrix(element: ET.Element | None) -> np.ndarray:
+    """读取元素内 <pose> 构造 4x4 齐次变换矩阵；缺失时返回单位阵。"""
+    mat = np.eye(4, dtype=np.float64)
+    if element is None:
+        return mat
+    pose_text = element.findtext('pose')
+    if not pose_text or not pose_text.strip():
+        return mat
+    vals = [float(v) for v in pose_text.strip().split()]
+    if len(vals) != 6:
+        raise ValueError(f'无效 SDF pose 字段：{pose_text}')
+    mat[:3, :3] = _rot_from_rpy(vals[3], vals[4], vals[5])
+    mat[:3, 3] = vals[:3]
+    return mat
+
+
 def parse_sdf_boxes(sdf_path: Path) -> tuple[dict[str, BoxLink], dict[str, tuple[float, float, float]]]:
-    """解析 nvwa_v3.sdf 中的静态 box 与 cylinder 链接。
+    """解析 nvwa_v3.sdf 中的静态 box 与 cylinder 链接（复合 link 与子元素 pose）。
 
     返回：
     - boxes: name -> BoxLink（优先取 collision 的 box，无 collision 时取 visual 的 box）
@@ -75,25 +116,31 @@ def parse_sdf_boxes(sdf_path: Path) -> tuple[dict[str, BoxLink], dict[str, tuple
     boxes: dict[str, BoxLink] = {}
     cylinders: dict[str, tuple[float, float, float]] = {}
 
-    for link in root.findall('.//model[@name="competition_field"]/link'):
+    model = root.find('.//model[@name="competition_field"]')
+    model_tf = _pose_matrix(model)
+    for link in model.findall('link') if model is not None else []:
         name = link.attrib.get('name', '')
-        pose_el = link.find('pose')
-        if not name or pose_el is None or not pose_el.text:
+        if not name or link.find('pose') is None:
             continue
-        pose = [float(v) for v in pose_el.text.strip().split()]
-        if len(pose) != 6:
-            continue
-        cx, cy, cz, roll, pitch, yaw = pose
+        link_tf = model_tf @ _pose_matrix(link)
 
         # 优先检测视觉圆柱（例如 l2_central_pedestal 和 ground_north_pedestal）
         cyl_radius_el = link.find('./visual/geometry/cylinder/radius')
         if cyl_radius_el is not None and cyl_radius_el.text:
-            cylinders[name] = (cx, cy, float(cyl_radius_el.text.strip()))
+            vis_tf = link_tf @ _pose_matrix(link.find('visual'))
+            cylinders[name] = (float(vis_tf[0, 3]), float(vis_tf[1, 3]), float(cyl_radius_el.text.strip()))
 
-        box_size_el = link.find('./collision/geometry/box/size')
+        col_el = link.find('./collision')
+        box_size_el = col_el.find('./geometry/box/size') if col_el is not None else None
+        geom_owner = col_el
         if box_size_el is None:
-            box_size_el = link.find('./visual/geometry/box/size')
+            vis_el = link.find('./visual')
+            box_size_el = vis_el.find('./geometry/box/size') if vis_el is not None else None
+            geom_owner = vis_el
         if box_size_el is not None and box_size_el.text:
+            box_tf = link_tf @ _pose_matrix(geom_owner)
+            cx, cy, cz = (float(v) for v in box_tf[:3, 3])
+            roll, pitch, yaw = _rpy_from_rot(box_tf[:3, :3])
             sx, sy, sz = (float(v) for v in box_size_el.text.strip().split())
             boxes[name] = BoxLink(name, cx, cy, cz, sx, sy, sz, roll, pitch, yaw)
 
@@ -162,10 +209,11 @@ class GridCanvas:
 
 
 def _ramp_horizontal_bounds(ramp: BoxLink) -> tuple[float, float, float, float]:
-    """根据斜坡中心与绕 X 轴倾角 roll 计算其水平投影范围。"""
-    # nvwa_v3.sdf 中坡道沿 Y 方向倾斜，长度 sy 乘以 cos(roll) 得水平投影长度
+    """根据斜坡厚盒中心、厚度及绕 X 轴倾角 roll 计算其顶面的水平投影范围。"""
+    # nvwa_v3.sdf 中坡道沿 Y 方向倾斜，顶面中心相对厚盒中心沿局部 +Z 偏移 sz/2，即 world_y += -(sz/2)*sin(roll)
+    top_cy = ramp.cy - (ramp.sz * 0.5) * math.sin(ramp.roll)
     proj_y = ramp.sy * math.cos(ramp.roll)
-    return ramp.x_min, ramp.x_max, ramp.cy - proj_y * 0.5, ramp.cy + proj_y * 0.5
+    return ramp.x_min, ramp.x_max, top_cy - proj_y * 0.5, top_cy + proj_y * 0.5
 
 
 def build_l1_map(

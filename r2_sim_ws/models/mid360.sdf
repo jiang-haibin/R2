@@ -1,17 +1,14 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <sdf version="1.8">
-  <model name="mid360">
-    <link name="mid360_link">
-      <!-- 单个雷达刚体在选定高度平移。IMU 与雷达原点重合，轴向为前、左、上。 -->
+  <model name="mid360" canonical_link="chassis_link">
+    <!-- 水平底盘根 link：承载速度控制、里程计与纯视觉简化车体，确保前倾雷达时水平移动不钻地。 -->
+    <link name="chassis_link">
+      <pose>0 0 0 0 0 0</pose>
       <gravity>false</gravity>
       <inertial>
-        <mass>0.265</mass>
-        <inertia><ixx>0.0002</ixx><iyy>0.0002</iyy><izz>0.0003</izz></inertia>
+        <mass>1.0</mass>
+        <inertia><ixx>0.05</ixx><iyy>0.05</iyy><izz>0.08</izz></inertia>
       </inertial>
-      <visual name="sensor_marker">
-        <geometry><box><size>0.065 0.065 0.060</size></box></geometry>
-        <material><ambient>0.12 0.2 0.26 1</ambient><diffuse>0.14 0.55 0.64 1</diffuse></material>
-      </visual>
       <!-- 以下 chassis_* 均为纯视觉简化车体（无 collision），不参与物理碰撞也不遮挡 MID-360 射线。
            原点为雷达光心（默认位于行驶面上方 0.60 m，故行驶面在 z = -0.60 m）；
            水平外廓 0.65 × 0.65 m 与 r2_nav/config/nav2_l1.yaml 矩形足迹 1:1 对齐。 -->
@@ -63,6 +60,19 @@
         <geometry><cylinder><radius>0.05</radius><length>0.045</length></cylinder></geometry>
         <material><ambient>0.07 0.07 0.08 1</ambient><diffuse>0.10 0.10 0.12 1</diffuse></material>
       </visual>
+    </link>
+    <!-- 刚性前倾子 link：绕车体 +Y 轴正旋 __MID360_PITCH_RAD__（正值为向车头前倾），IMU 与雷达保持共轴同原点。 -->
+    <link name="mid360_link">
+      <pose relative_to="chassis_link">0 0 0 0 __MID360_PITCH_RAD__ 0</pose>
+      <gravity>false</gravity>
+      <inertial>
+        <mass>0.265</mass>
+        <inertia><ixx>0.0002</ixx><iyy>0.0002</iyy><izz>0.0003</izz></inertia>
+      </inertial>
+      <visual name="sensor_marker">
+        <geometry><box><size>0.065 0.065 0.060</size></box></geometry>
+        <material><ambient>0.12 0.2 0.26 1</ambient><diffuse>0.14 0.55 0.64 1</diffuse></material>
+      </visual>
       <sensor name="internal_imu" type="imu">
         <always_on>true</always_on>
         <update_rate>200</update_rate>
@@ -70,6 +80,10 @@
         <imu/>
       </sensor>
     </link>
+    <joint name="mid360_mount_joint" type="fixed">
+      <parent>chassis_link</parent>
+      <child>mid360_link</child>
+    </joint>
     <plugin filename="libignition-gazebo-velocity-control-system.so"
             name="ignition::gazebo::systems::VelocityControl">
       <topic>/sim/mid360/cmd_vel</topic>

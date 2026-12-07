@@ -151,15 +151,18 @@ ros2 topic echo /mcu_state --once
 ```bash
 source ~/r2_sim_ws/scripts/activate_ros.sh
 ros2 launch ~/r2_sim_ws/launch/field.launch.py
+# 若要对比向车头前倾建图，追加 lidar_pitch_deg:=10|15|20（默认 0.0 为平摆）
+ros2 launch ~/r2_sim_ws/launch/field.launch.py lidar_pitch_deg:=20.0
 ```
-> 默认即 `lio:=true mcu:=false ideal_odom:=false`，默认出生在红方 L1 `(-2.2, 0.5)`、雷达光心高出 L1 台面 `0.60 m`（场地绝对 `Z = 1.20 m`）。只看原始雷达不跑 FAST-LIO2 可加 `lio:=false`。
+> 默认即 `lio:=true mcu:=false ideal_odom:=false lidar_pitch_deg:=0.0`，默认出生在红方 L1 `(-2.2, 0.5)`、雷达光心高出 L1 台面 `0.60 m`（场地绝对 `Z = 1.20 m`）。只看原始雷达不跑 FAST-LIO2 可加 `lio:=false`；需要固定 `.pcd` 保存路径可加 `map_save_path:=...`。
 
 ### 终端 2：实时打印 FAST-LIO2 相对真值的误差
 ```bash
 source ~/r2_sim_ws/scripts/activate_ros.sh
-python3 ~/r2_sim_ws/tools/lio_error.py
+# 平摆用无参数；测试前倾角时传入相同 --pitch-deg，以做 SE(3) 对齐并旋回世界水平系分解误差
+python3 ~/r2_sim_ws/tools/lio_error.py --pitch-deg 0
 ```
-> 移动前先启动，第一对有效位姿用于对齐起点与航向，随后每秒打印 `XY / Z / Yaw / 3D RMSE / N`。
+> 移动前先启动，第一对有效位姿用于对齐起点与航向，随后每秒打印 `XY / Z / Yaw / Rot3D / 3D RMSE / N`。
 
 ### 终端 3：键盘控制虚拟雷达移动
 ```bash
@@ -175,13 +178,23 @@ rviz2 -d "$(ros2 pkg prefix --share fast_lio)/rviz/fastlio.rviz" --ros-args -p u
 ```
 > 若手动选显示项：`Fixed Frame` 为 `camera_init`，`/cloud_registered` 为当前帧，`/Laser_map` 为累计地图。
 
-### 扫完保存 `.pcd` 点云并退出
+### 扫完保存 `.pcd` 点云、退出与一键回看
 1. 先按空格把雷达停稳，在任意已加载仿真环境的终端执行：
    ```bash
    ros2 service call /map_save std_srvs/srv/Trigger '{}'
    ```
 2. 看到返回 `success=True` 后，按终端 1 启动时打印的路径在 `~/robot_data/sim/maps/` 确认新生成的 `.pcd` 文件。
 3. 退出：终端 3 按 `X`，其余终端按 `Ctrl+C`。
+4. **一键用 RViz2 回看已保存的 `.pcd`（自动选最新文件并按倾角摆平到 `map` 水平系）**：
+   ```bash
+   source ~/r2_sim_ws/scripts/activate_ros.sh
+   python3 ~/r2_sim_ws/tools/view_pcd.py
+   # 如需指定文件或手动指定倾角：
+   python3 ~/r2_sim_ws/tools/view_pcd.py ~/robot_data/sim/maps/<文件名>.pcd --pitch-deg 20
+   # 查看由 nvwa_v3.sdf 直出的标准场地先验点云图（已在 map 系，原点与倾角传 0）：
+   python3 ~/r2_sim_ws/tools/view_pcd.py ~/r2_sim_ws/maps/nvwa_v3_field.pcd --pitch-deg 0 --spawn-x 0 --spawn-y 0 --lidar-z 0
+   ```
+   > 关闭 RViz2 窗口即自动清理后台节点。若扫图出生点不在默认的红方 L1 `(-2.2, 0.5, 1.20)`，可追加 `--spawn-x ... --spawn-y ... --lidar-z ...`。
 
 ---
 
@@ -200,7 +213,7 @@ rviz2 -d "$(ros2 pkg prefix --share fast_lio)/rviz/fastlio.rviz" --ros-args -p u
 | **红方 L2（3×3 m）** | `spawn_x:=-0.8 spawn_y:=-0.8 surface_z:=0.90` | `1.50 m` | `maps/l2_map.yaml` |
 | **地面区（仅扫图/调试）** | `spawn_x:=-4.4 spawn_y:=-4.4 surface_z:=0` | `0.60 m` | `maps/entry_map.yaml`（爬坡待带重力 3D 模型） |
 
-### 2. 四张二维地图有什么区别 & 怎么重新生成
+### 2. 二维导航图与三维场地先验点云图（`.pcd`）说明与重生成
 
 | 地图文件 | 适用场景 | 边界处理 |
 | --- | --- | --- |
@@ -208,12 +221,18 @@ rviz2 -d "$(ros2 pkg prefix --share fast_lio)/rviz/fastlio.rviz" --ros-args -p u
 | `maps/l1_transfer_test_map.yaml` | L1 过 `1.00 m` 窄口专项测试 | 打通红/蓝方 `1.00 m` 传递区开口，用于测矩形足迹过窄口 |
 | `maps/l2_map.yaml` | L2 台面巡航 | 仅 `3×3 m` 顶面空闲，四周悬崖与中央圆柱 `(0,0)` 涂黑 |
 | `maps/entry_map.yaml` | 地面进场地图（预留） | 地面→坡道→传递区→L1 打通，坡道外悬崖与南侧楼梯涂黑 |
+| `maps/nvwa_v3_field.pcd` | **三维场地先验点云图**（`~/robot_data/sim/maps/` 同有副本） | 原点位于场地最中心 `(0,0,0)`、`z=0` 为地面顶面、`yaw=0°`；默认 `0.02 m` 分辨率、光滑圆柱（`r=0.135 m`）与实心斜坡 `<polyline>` 三棱柱、外法向剔除地下与贴合内表面；PCL v0.7 `DATA binary` `xyzi`（`379,796` 点 / `5.80 MB`；竖直面 `intensity=100`，水平/斜面 `50`） |
 
-修改 `worlds/nvwa_v3.sdf` 后，运行下面一条命令即可重新生成全套 `600×600 px @ 0.02 m/px` 地图与 `maps/waypoints.yaml`（自带逐厘米连通性与封口自检）：
+> 提示：`maps/nvwa_v3_field.pcd` 仅用于仿真定位基准（免手工标定 `T_map_pcd`）与二维/三维图件对齐核对；真实比赛因场地搭建公差及场外墙体/观众席远景，仍须赛前用真实 MID-360 实地扫图。
+
+修改 `worlds/nvwa_v3.sdf` 后，可分别重新生成二维栅格图与三维场地 `.pcd` 点云图：
 
 ```bash
 source ~/r2_sim_ws/scripts/activate_ros.sh
+# 重新生成全套 600×600 px @ 0.02 m/px 二维占据图与 waypoints.yaml（自带逐厘米自检）
 python3 ~/r2_sim_ws/tools/gen_2d_maps.py
+# 重新生成标准三维场地先验点云图（支持 --resolution / --yaw-deg / --pedestal-mode / --fields / --format）
+python3 ~/r2_sim_ws/tools/gen_field_pcd.py
 ```
 
 ### 3. 运行中常用快捷指令（功能 1 / 功能 2 运行期间）
@@ -252,14 +271,15 @@ ros2 param set /cloud_filter carrying_block true
 | 相对路径 | 职责 |
 | --- | --- |
 | [`worlds/nvwa_v3.sdf`](worlds/nvwa_v3.sdf) | 女娲补天竞技赛 V3 固定几何与地面标识（原点在场地中心，X 东、Y 北、Z 上） |
-| [`models/mid360.sdf`](models/mid360.sdf) | 无重力平面理想底盘刚体（默认带 `0.65 × 0.65 m` 纯视觉简化车体与车头指示，可由 `chassis:=false` 隐藏）、内置 200 Hz IMU、速度控制/里程计与 MID-360 扫描插件 |
+| [`models/mid360.sdf`](models/mid360.sdf) | 无重力平面理想底盘根 link `chassis_link`（默认带 `0.65 × 0.65 m` 纯视觉简化车体与车头指示，可由 `chassis:=false` 隐藏）＋刚性前倾子 link `mid360_link`（内置 200 Hz IMU 与 MID-360 扫描插件，支持 `lidar_pitch_deg`） |
 | [`config/field_bridge.yaml`](config/field_bridge.yaml) | Gazebo ↔ ROS 2 话题桥接（`/clock`、`/livox/imu`、速度、`/sim/chassis/odom`） |
 | [`config/mid360_fastlio.yaml`](config/mid360_fastlio.yaml) | 功能 4 中 FAST-LIO2 的话题、点云滤波与零外参配置 |
-| [`launch/field.launch.py`](launch/field.launch.py) | 统一仿真启动入口（按参数切换功能 1/2/3/4，校验域 `87` 并拦截实机域 `81`） |
+| [`config/pcd_viewer.rviz`](config/pcd_viewer.rviz) | `view_pcd.py` 配套的 RViz2 预设视图（`map` 水平系、`AxisColor Z` 着色） |
+| [`launch/field.launch.py`](launch/field.launch.py) | 统一仿真启动入口（按参数切换功能 1/2/3/4、支持 `lidar_pitch_deg` 与 `map_save_path`，校验域 `87` 并拦截实机域 `81`） |
 | [`scripts/activate_ros.sh`](scripts/activate_ros.sh) / [`scripts/build_ros.sh`](scripts/build_ros.sh) | 一键加载仿真运行环境 / 隔离构建 `livox_mid360_gz_sim` 插件 |
-| [`tools/gen_2d_maps.py`](tools/gen_2d_maps.py) / `maps/` | 从 `nvwa_v3.sdf` 导出四张 2D 占据图与 `waypoints.yaml` |
+| [`tools/gen_2d_maps.py`](tools/gen_2d_maps.py) / [`tools/gen_field_pcd.py`](tools/gen_field_pcd.py) / `maps/` | 从 `nvwa_v3.sdf` 导出四张 2D 占据图、`waypoints.yaml` 与三维标准场地先验点云 `maps/nvwa_v3_field.pcd` |
 | [`tools/sim_ideal_odom.py`](tools/sim_ideal_odom.py) / [`tools/nav_ab_smoke.py`](tools/nav_ab_smoke.py) | 阶段 1 理想定位 TF/`/odom` 适配与红方 L1 Nav2 一键验收脚本 |
-| [`tools/teleop.py`](tools/teleop.py) / [`tools/lio_error.py`](tools/lio_error.py) | 终端键盘控制与 FAST-LIO2 相对真值的实时误差显示 |
+| [`tools/teleop.py`](tools/teleop.py) / [`tools/lio_error.py`](tools/lio_error.py) / [`tools/lio_pitch_bench.py`](tools/lio_pitch_bench.py) / [`tools/view_pcd.py`](tools/view_pcd.py) | 终端键盘控制、SE(3) 实时误差显示、前倾建图对比、PCD 几何评估与一键看图工具 |
 | [`tools/mount_height.py`](tools/mount_height.py) | 本机离线 Open3D 射线试验脚本（评估雷达安装高度、前倾角与盖板遮挡） |
 
 上位机 MID-360 扫描插件构建于 `~/r2_sim_ws/install/`（重编命令：`bash ~/r2_sim_ws/scripts/build_ros.sh --packages-select livox_mid360_gz_sim`）；FAST-LIO2 独立构建于 `~/lio_ws/install/`；`r2_nav` / `r2_mcu` 等业务包构建于 `~/r2_ws/install/`（重编命令：`bash ~/r2_ws/scripts/build_ros.sh`）。点云地图和验收记录统一存放在 `~/robot_data/sim/`。
@@ -278,6 +298,17 @@ ros2 param set /cloud_filter carrying_block true
 
 ## 附录 C：上位机3 历史验证记录
 
+- **2026-12-08｜修复 `nvwa_v3.sdf` 东西斜坡为实心体并同步重建三维点云与二维地图**：将 `ramp_east`、`ramp_west` 由 `0.04 m` 悬空薄板改为“加厚沉底倾斜 `<box>` 碰撞体（`0.61 m` 厚，底缘沉入地面与实心传递区内部，兼容仅支持 `box`/`plane` 的 MID-360 插件）+ 精确直角三棱柱 `<polyline>` 视觉体”；同步适配 `gen_2d_maps.py`（复合位姿与顶面投影还原）与 `gen_field_pcd.py`（新增 `SdfPolyline` 采样与遮挡剔除），重新生成 `nvwa_v3_field.pcd`（`379,796` 点、`5.80 MB`）与全套 2D 占据图。本机 Open3D、`mount_height.py` 射线命中外侧壁（`t=0.500 m`）、坡下地面/空腔/接缝 `0` 残点及全量碰撞面距离中位 `0.000000 m`（最大 `0.004600 m`）均通过；备份于 `/home/rc/robot_data/deployment/solid-ramp-fix-20261208/` 并同步至上位机3，`ign sdf -k` 返回 `Valid.`、双端 SHA-256（`69f35960...3da98` / `343e96ab...b5a9f`）一致、远端系统 `python3` 加载 `379,796` 点通过。
+- **2026-12-08｜功能 4（140 s 来回折返 FAST-LIO2 参数寻优、默认参数切换与一键看图工具）**：在 `field.launch.py` 新增可选 `fastlio_config`、在 `lio_pitch_bench.py` 新增 `l1_patrol_2min`（`140.01 s` 多轮折返闭环 + `--smooth-ramp` 平滑加减速），固定 `lidar_pitch_deg:=20.0` 在上位机3 域 `87` 对比 5 组 FAST-LIO2 参数：
+  - `G0_baseline`（`pfn=3, 0.12/0.15, 40m`）：轨迹 3D RMSE `0.205 m`、XY 均值 `0.140 m`、PCD 表面 RMSE `4.07 cm`、`>10 cm` 离群 `1.91%`、CPU `17.0%`；
+  - `G1_pfn1`（`pfn=1, 0.12/0.15, 40m`）：3D RMSE `0.165 m`、XY 均值 `0.121 m`、PCD RMSE `3.61 cm`、离群 `1.58%`、台柱集中度 `82.9%`、CPU `18.2%`；
+  - **`G2_fine_balanced`（`pfn=1, 0.06/0.10, 20m`，已设为 `mid360_fastlio.yaml` 默认值）**：**3D RMSE `0.147 m`、XY 均值 `0.098 m`、Z 均值 `0.37 cm`、航向均值 `0.62°`、PCD 点数 `108,452`、表面中位误差 `0.60 cm`、RMSE `2.89 cm`、离群 `1.33%`、CPU `19.4%`（RTF `0.965`）**；
+  - `G3_ultra_fine`（`pfn=1, 0.04/0.06, iter=6`）与 `G4_fine_tight_imu`（`cov=0.02`）分别因体素过细难以拟合局部平面与 IMU 协方差过紧导致误差反弹至 `0.471 m` 与 `1.002 m`。
+  - 同日上线 `view_pcd.py` + `config/pcd_viewer.rviz` 一键回看工具并验证 `--no-rviz` 链路与进程组零残留退出（详见 [2026-12-08-fastlio-param-tune.json](../qa/2026-12-08-fastlio-param-tune.json) 与 [对比图](../qa/2026-12-08-fastlio-param-tune.png)）。
+- **2026-12-07｜三维场地先验点云图生成与同步（`nvwa_v3.sdf → nvwa_v3_field.pcd`）**：新增 `tools/gen_field_pcd.py`，以场地最中心 `(0, 0, 0)` 为原点（`z=0` 地面顶面、`yaw=0°`），按 `0.02 m` 采样静态实体外表面（两座圆柱按光滑圆柱采样，自动剔除地下与贴合内表面），写出 PCL v0.7 `DATA binary` `xyzi` 点云 `maps/nvwa_v3_field.pcd`（`415,298` 点、`6.34 MB`）。本机校验：Open3D 与 `lio_pitch_bench.load_pcd_xyz` 读回一致、无 NaN/Inf，包围盒 `[-5.550, 5.550] × [-5.550, 5.550] × [0.000, 1.700] m`，地下/L1 接缝/L2 内部/L1 下方地面残点均为 `0`，全量点到 SDF 碰撞面距离中位 `0.000000 m`、最大 `0.004600 m`（`>1 cm` 离群 `0`）。已同步至上位机3 `/home/rc/r2_sim_ws/` 与 `/home/rc/robot_data/sim/maps/`（SHA-256 `06fd5f60...67428c`），远端 `--help` 与 `load_pcd_xyz` 只读加载 `415,298` 点通过。
+- **2026-12-06｜功能 4（MID-360 前倾角 `10°/15°/20°` 与平摆 `0°` FAST-LIO2 动态建图对照）**：在 `mid360.sdf` 新增水平底盘根 link + 前倾子 link `mid360_link` 并升级 `lio_error.py` 为 SE(3) 世界系对齐，在上位机3 域 `87` 对红方 L1 巡航（`l1_patrol`，`Z=1.20 m`）与 L2 绕柱（`l2_orbit`，`Z=1.50 m`）以 `lio_pitch_bench.py` 走完全相同轨迹（无实体抱石/外墙，含 `8 cm` 矮边框）：
+  - **L1 巡航（`0° / 10° / 15° / 20°`）**：每帧有效回波 `129.1 / 570.8 / 845.9 / 1115.2`；轨迹 3D RMSE `1.045 / 0.215 / 0.197 / 0.169 m`、世界航向最大误差 `40.64° / 8.80° / 4.12° / 4.05°`；`.pcd` 5 cm 体素数 `1229 / 5151 / 6808 / 7897`，点到真实 SDF 表面 RMSE `0.070 / 0.043 / 0.053 / 0.041 m`（`>10 cm` 离群重影 `7.59% / 2.00% / 5.38% / 1.79%`）。
+  - **L2 绕柱（`0° / 10° / 15° / 20°`）**：每帧有效回波 `139.8 / 287.5 / 600.0 / 868.5`；轨迹 3D RMSE `0.463 / 0.093 / 0.059 / 0.050 m`、Z 绝对均值 `0.125 / 0.066 / 0.020 / 0.007 m`、航向最大误差 `30.58° / 1.57° / 1.80° / 2.72°`；`.pcd` 5 cm 体素数 `270 / 1863 / 4894 / 6807`，点到真实 SDF 表面 RMSE `0.075 / 0.033 / 0.031 / 0.021 m`（`>10 cm` 离群重影 `13.89% / 0.85% / 0.28% / 0.22%`）。详见 [2026-12-06-lio-pitch-compare.json](../qa/2026-12-06-lio-pitch-compare.json) 与 [对比图](../qa/2026-12-06-lio-pitch-compare.png)（上位机留档 `/home/rc/robot_data/sim/records/2026-12-06-lio-pitch-compare.json`）。
 - **2026-12-05｜功能 1 / 2（L1 全向裁剪版 Nav2 + STVL 理想定位基线）**：上位机3 域 `87` 零升级新装 `ros-humble-navigation2 1.1.20`、`ros-humble-nav2-bringup 1.1.20`、`ros-humble-spatio-temporal-voxel-layer 2.3.4`（85 包）。`use_stvl:=true` 终验：`nav_ab_smoke.py` 三组用例全过（北行 `10.38 s / 4.74 cm / 4.46°`、转东 `8.52 s / 4.90 cm / 4.45°`、中途取消 `0.36 s` 内返回 `CANCELED` 且实速归零），零配置告警、零残留进程。详见 [2026-12-05-nav2-sim-l1.json](../../r2_workspace/qa/2026-12-05-nav2-sim-l1.json) 与 `/home/rc/robot_data/sim/records/nav2-l1-ideal-final-20261205.json`。
 - **2026-12-02｜功能 3（MCU 与理想底盘速度闭环）**：前进 `0.18 m/s`、横移 `0.12 m/s`、转向 `0.40 rad/s` 均在 `/sim/chassis/odom` 复现，模式切换清零、命令超时停车、机构 Action 锁 `STOP` 及 L1/L2/地面按 `surface_z + 0.60 m` 出生通过。详见 [2026-12-02-mcu-sim.json](../../r2_workspace/qa/2026-12-02-mcu-sim.json)。
 - **2026-11-24｜功能 4（国赛场地虚拟 MID-360 与 FAST-LIO2 手动扫图）**：场景与模型通过 `ign sdf -k`，桌面/无窗口及键盘控制均通过。默认水平 `spawn_z=1.2 m` 短测首帧 10,000 射线得 110 个非零回波，126 个对齐样本累计 3D RMSE `0.323 m`（单次水平误差峰 `0.613 m`）。留存点云 `/home/rc/robot_data/sim/maps/nvwa-v3-20261123-230507-062826.pcd`（1905 点）及日志 `/home/rc/robot_data/sim/records/nvwa-v3-aligned-errors-20261123-230525.log`。
