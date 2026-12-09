@@ -163,6 +163,7 @@ class TestNavConfigAndSafety(unittest.TestCase):
             SIM_WS_DIR / 'tools/sim_ideal_odom.py',
             SIM_WS_DIR / 'tools/gen_2d_maps.py',
             SIM_WS_DIR / 'tools/nav_ab_smoke.py',
+            SIM_WS_DIR / 'tools/ramp_entry_smoke.py',
             R2_NAV_DIR / 'r2_nav/cloud_filter_node.py',
         ):
             ast.parse(py_path.read_text(encoding='utf-8'), filename=str(py_path))
@@ -191,6 +192,34 @@ class TestIdealOdomAdapter(unittest.TestCase):
         self.assertIsNotNone(adapter.convert(2_000, p, t))
         self.assertIsNone(adapter.convert(1_500, p, t))
         self.assertIsNone(adapter.convert(3_000, sim_ideal_odom.PlanarPose(float('nan'), 0.0, 0.0), t))
+
+    def test_3d_pose_roundtrip_and_level_footprint_on_ramp(self):
+        # 模拟从地面 (-3.50, 3.30, z=0, yaw=-90°) 出发，爬上 9.73° 西坡（抬头 pitch=-9.73°）
+        adapter = sim_ideal_odom.IdealOdomAdapter(
+            spawn_x=-3.50, spawn_y=3.30, spawn_z=0.0, spawn_yaw=-math.pi * 0.5, odom_pose_is_world=True
+        )
+        pitch_rad = -math.radians(9.73)
+        roll_rad = math.radians(0.8)
+        world_q = sim_ideal_odom.quaternion_from_rpy(roll_rad, pitch_rad, -math.pi * 0.5 + 0.05)
+        world_pose = sim_ideal_odom.Pose3D(-3.48, 0.95, 0.30, *world_q)
+        twist = sim_ideal_odom.Twist3D(0.35, 0.01, 0.06, 0.0, 0.0, 0.02)
+
+        res = adapter.convert_3d(1_000_000_000, world_pose, twist)
+        self.assertIsNotNone(res)
+        odom_pose, out_twist, q_b2f = res
+        reconstructed = sim_ideal_odom.compose_se3(adapter.map_to_odom_3d, odom_pose)
+        self.assertAlmostEqual(reconstructed.x, world_pose.x, places=7)
+        self.assertAlmostEqual(reconstructed.y, world_pose.y, places=7)
+        self.assertAlmostEqual(reconstructed.z, world_pose.z, places=7)
+        self.assertEqual(out_twist, twist)
+
+        # 验证 odom -> base_link -> base_footprint 合成后 roll/pitch 严格归零且保留 yaw
+        q_odom_fp = sim_ideal_odom.quat_mul(odom_pose.quat, q_b2f)
+        fp_r, fp_p, fp_y = sim_ideal_odom.rpy_from_quaternion(*q_odom_fp)
+        orig_y = sim_ideal_odom.yaw_from_quaternion(*odom_pose.quat)
+        self.assertAlmostEqual(fp_r, 0.0, places=7)
+        self.assertAlmostEqual(fp_p, 0.0, places=7)
+        self.assertAlmostEqual(sim_ideal_odom.wrap_angle(fp_y - orig_y), 0.0, places=7)
 
 
 class TestPointCloudFilter(unittest.TestCase):
@@ -279,7 +308,7 @@ class TestSimRobotModelVisual(unittest.TestCase):
         self.assertIsNotNone(root.find('.//plugin[csv_file_name]'))
         self.assertEqual(len(root.findall('.//plugin')), 3)
 
-        visuals = {v.get('name'): v for v in root.findall('.//link[@name="mid360_link"]/visual')}
+        visuals = {v.get('name'): v for v in root.findall('.//link/visual')}
         self.assertIn('sensor_marker', visuals)
         self.assertIn('chassis_body', visuals)
 
@@ -307,6 +336,48 @@ class TestSimRobotModelVisual(unittest.TestCase):
         self.assertIn('chassis_body', names_with)
         self.assertEqual(names_bare, {'sensor_marker'})
         self.assertEqual(xml_bare.findtext('.//plugin[csv_file_name]/csv_file_name'), str(dummy_pattern))
+
+    def test_r2_real_3d_sdf_gravity_wheels_and_caster_toggle(self):
+        sdf_text = (SIM_WS_DIR / 'models/r2_real/r2_real_3d.sdf').read_text(encoding='utf-8')
+        root = ET.fromstring(sdf_text)
+        # 3D 爬坡模型必须开启重力、具备 4 只球轮旋转关节与 3D 里程计
+        gravs = [el.text.strip() for el in root.findall('.//link/gravity')]
+        self.assertTrue(gravs and all(g == 'true' for g in gravs))
+        wheel_joints = [j.get('name') for j in root.findall('.//joint[@type="revolute"]')]
+        self.assertEqual(len(wheel_joints), 4)
+        self.assertEqual(root.findtext('.//plugin[odom_topic="/sim/chassis/odom"]/dimensions'), '3')
+        # 校验四轮底精确落在 Z=0
+        for wname in ('front_left_wheel', 'front_right_wheel', 'rear_left_wheel', 'rear_right_wheel'):
+            link = root.find(f'.//link[@name="{wname}"]')
+            self.assertIsNotNone(link)
+            pose = np.fromstring(link.findtext('pose'), sep=' ')
+            radius = float(link.findtext('collision/geometry/sphere/radius'))
+            self.assertAlmostEqual(pose[2] - radius, 0.0, places=6)
+
+        # 验证 field.launch.py 的 _build_r2_real_xml 可正确开关 caster_collision 且保留 ignition:expressed_in
+        launch_path = SIM_WS_DIR / 'launch/field.launch.py'
+        tree = ast.parse(launch_path.read_text(encoding='utf-8'), filename=str(launch_path))
+        fn_node = next(
+            node for node in tree.body
+            if isinstance(node, ast.FunctionDef) and node.name == '_build_r2_real_xml'
+        )
+        ns = {
+            'ET': ET, 'Path': Path, 'math': math,
+            'MID360_OPTIC_FROM_BASE_M': 0.0365, 'R2_CHASSIS_TOP_Z_M': 0.2574,
+            'escape': __import__('xml.sax.saxutils', fromlist=['escape']).escape,
+        }
+        exec(compile(ast.Module(body=[fn_node], type_ignores=[]), str(launch_path), 'exec'), ns)
+        build_fn = ns['_build_r2_real_xml']
+        xml_no_caster = build_fn(
+            sdf_text, Path('/tmp/p.csv'), SIM_WS_DIR / 'models/r2_real/meshes',
+            0.275, 0.0, 0.40, math.radians(15.0), True, False, False,
+        )
+        self.assertIn('ignition:expressed_in="chassis_link"', xml_no_caster)
+        root_nc = ET.fromstring(xml_no_caster)
+        col_names = {c.get('name') for c in root_nc.findall('.//link[@name="chassis_link"]/collision')}
+        self.assertNotIn('caster_left_collision', col_names)
+        self.assertNotIn('caster_right_collision', col_names)
+        self.assertIn('chassis_collision', col_names)
 
 
 if __name__ == '__main__':

@@ -19,3 +19,4 @@ CMakeLists.txt text eol=lf
 *.so binary
 *.png binary
 *.jpg binary
+*.stl binary

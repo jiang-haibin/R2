@@ -625,12 +625,13 @@ def _cmd_drive(args: argparse.Namespace) -> int:
 
 def _cmd_eval_pcd(args: argparse.Namespace) -> int:
     route = ROUTES[args.route]
+    lidar_z = route.surface_z + args.lidar_height if args.lidar_height is not None else route.lidar_z
     result = evaluate_pcd_geometry(
         pcd_path=Path(args.pcd),
         sdf_path=Path(args.sdf),
-        spawn_x=route.spawn_x,
+        spawn_x=route.spawn_x + args.lidar_x,
         spawn_y=route.spawn_y,
-        lidar_z=route.lidar_z,
+        lidar_z=lidar_z,
         pitch_deg=args.pitch_deg,
     )
     if args.output_json:
@@ -656,6 +657,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_eval.add_argument('--pitch-deg', type=float, required=True)
     p_eval.add_argument('--pcd', required=True)
     p_eval.add_argument('--sdf', required=True)
+    p_eval.add_argument('--lidar-x', type=float, default=0.0, help='雷达相对出生底盘中心 X 偏置（m），r2_real 为 0.275')
+    p_eval.add_argument('--lidar-height', type=float, default=None, help='雷达光心离行驶面高度（m），留空用路线默认 0.60')
     p_eval.add_argument('--output-json', default='')
     return parser
 

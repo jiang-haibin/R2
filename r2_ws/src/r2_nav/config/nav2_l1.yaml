@@ -143,7 +143,10 @@ local_costmap:
       use_sim_time: true
       update_frequency: 10.0
       publish_frequency: 5.0
-      global_frame: odom
+      # 使用 map 作为局部代价地图参考系：规避 Nav2 Humble 1.1.20 StaticLayer 在 rolling_window=true
+      # 且 global_frame(odom)!=map 时（当车体远离出生点 >6 m 且 map->odom 旋转）将前方截断为 -1 未知区的缺陷；
+      # 已于 2026-12-09 回归通过 L1 STVL 三用例与红方启动区到 L1 全流程三段进场。
+      global_frame: map
       robot_base_frame: base_link
       rolling_window: true
       width: 4

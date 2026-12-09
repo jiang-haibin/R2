@@ -19,6 +19,11 @@ from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
 SIM_LIDAR_HEIGHT_M = 0.60
+R2_REAL_DEFAULT_LIDAR_X_M = 0.275
+R2_REAL_DEFAULT_LIDAR_HEIGHT_M = 0.40
+R2_REAL_DEFAULT_PITCH_DEG = 15.0
+R2_CHASSIS_TOP_Z_M = 0.2574
+MID360_OPTIC_FROM_BASE_M = 0.0365
 DEFAULT_SIM_DOMAIN = '87'
 REAL_RESERVED_DOMAIN = '81'
 _DECIMAL_DOMAIN_RE = re.compile(r'^(0|[1-9][0-9]{0,2})\Z')
@@ -99,6 +104,55 @@ def _build_model_xml(
     return ET.tostring(root, encoding='unicode', xml_declaration=True)
 
 
+def _build_r2_real_xml(
+    sdf_text: str,
+    pattern_path: Path,
+    mesh_dir: Path,
+    lidar_x: float,
+    lidar_y: float,
+    lidar_z: float,
+    pitch_rad: float,
+    arm_folded: bool,
+    with_block: bool,
+    caster_collision: bool = True,
+) -> str:
+    """渲染参数化的真实 R2 车体 SDF：联动支架高度、雷达外参、大臂折展、抱石与万向轮碰撞开关。"""
+    base_z = lidar_z - MID360_OPTIC_FROM_BASE_M * math.cos(pitch_rad)
+    bracket_len = max(0.015, base_z - R2_CHASSIS_TOP_Z_M)
+    bracket_mid_z = R2_CHASSIS_TOP_Z_M + 0.5 * bracket_len
+    arm_stl = 'arm_folded.stl' if arm_folded else 'arm_open.stl'
+
+    replacements = {
+        '__MID360_PATTERN__': escape(str(pattern_path)),
+        '__R2_MESH_DIR__': escape(mesh_dir.resolve().as_uri()),
+        '__R2_ARM_STL__': arm_stl,
+        '__LIDAR_X__': f'{lidar_x:.6f}',
+        '__LIDAR_Y__': f'{lidar_y:.6f}',
+        '__LIDAR_Z__': f'{lidar_z:.6f}',
+        '__MID360_PITCH_RAD__': f'{pitch_rad:.9f}',
+        '__BRACKET_MID_Z__': f'{bracket_mid_z:.6f}',
+        '__BRACKET_LEN__': f'{bracket_len:.6f}',
+    }
+    model_xml = sdf_text
+    for key, val in replacements.items():
+        model_xml = model_xml.replace(key, val)
+    if with_block and caster_collision:
+        return model_xml
+    # 保留 ignition XML 命名空间前缀，避免重序列化后破坏 ignition:expressed_in 属性。
+    ET.register_namespace('ignition', 'http://ignitionrobotics.org/schema')
+    root = ET.fromstring(model_xml)
+    for link in root.findall('.//link'):
+        if not with_block:
+            for visual in list(link.findall('visual')):
+                if visual.get('name', '') == 'r2_earth_block':
+                    link.remove(visual)
+        if not caster_collision:
+            for col in list(link.findall('collision')):
+                if col.get('name', '').startswith('caster_'):
+                    link.remove(col)
+    return ET.tostring(root, encoding='unicode', xml_declaration=True)
+
+
 def _parse_pitch_deg(raw: str) -> float:
     """解析并校验雷达前倾角（度），正值表示绕车体 +Y 轴向车头俯倾。"""
     pitch_deg = float(raw)
@@ -107,38 +161,111 @@ def _parse_pitch_deg(raw: str) -> float:
     return pitch_deg
 
 
+def _parse_optional_float(raw: str, default: float, name: str, lo: float, hi: float) -> float:
+    text = raw.strip()
+    val = default if text == '' else float(text)
+    if not math.isfinite(val) or val < lo or val > hi:
+        raise ValueError(f"无效的 {name}='{raw}'：须在 [{lo}, {hi}] 范围内")
+    return val
+
+
 def start_field(context):
     env_actions = _resolve_sim_domain(context)
     workspace = Path(__file__).resolve().parents[1]
+    robot_model = LaunchConfiguration('robot_model').perform(context)
+    is_r2_real = robot_model in ('r2_real', 'r2_real_3d')
+    is_3d_physics = robot_model == 'r2_real_3d'
     use_mcu = LaunchConfiguration('mcu').perform(context) == 'true'
     use_lio = LaunchConfiguration('lio').perform(context) == 'true'
     use_ideal_odom = LaunchConfiguration('ideal_odom').perform(context) == 'true'
     show_chassis = LaunchConfiguration('chassis').perform(context) == 'true'
-    pitch_deg = _parse_pitch_deg(LaunchConfiguration('lidar_pitch_deg').perform(context))
+    arm_folded = LaunchConfiguration('arm_folded').perform(context) == 'true'
+    with_block = LaunchConfiguration('with_block').perform(context) == 'true'
+    caster_collision = LaunchConfiguration('caster_collision').perform(context) == 'true'
+    spawn_yaw = _parse_optional_float(
+        LaunchConfiguration('spawn_yaw').perform(context), 0.0, 'spawn_yaw', -math.pi * 2.0, math.pi * 2.0
+    )
+
+    default_pitch = R2_REAL_DEFAULT_PITCH_DEG if is_r2_real else 0.0
+    raw_pitch = LaunchConfiguration('lidar_pitch_deg').perform(context).strip()
+    pitch_deg = _parse_pitch_deg(raw_pitch if raw_pitch != '' else str(default_pitch))
     pitch_rad = math.radians(pitch_deg)
+
+    default_h = R2_REAL_DEFAULT_LIDAR_HEIGHT_M if is_r2_real else SIM_LIDAR_HEIGHT_M
+    lidar_height = _parse_optional_float(
+        LaunchConfiguration('lidar_height').perform(context),
+        default_h,
+        'lidar_height',
+        0.25 if is_r2_real else 0.10,
+        1.20,
+    )
+    default_lx = R2_REAL_DEFAULT_LIDAR_X_M if is_r2_real else 0.0
+    lidar_x = _parse_optional_float(
+        LaunchConfiguration('lidar_x').perform(context), default_lx, 'lidar_x', -0.35, 0.35
+    )
+    lidar_y = _parse_optional_float(
+        LaunchConfiguration('lidar_y').perform(context), 0.0, 'lidar_y', -0.35, 0.35
+    )
+
     if use_lio and use_ideal_odom:
         raise ValueError(
             '禁止同时启用 lio:=true 与 ideal_odom:=true：'
             '理想定位与 LIO 传感器定位必须二选一，避免争抢 odom/map TF 发布权'
         )
     # 默认高度以轮下支承面为基准。旧的 spawn_z 参数仍按光心绝对场地高度解释。
-    absolute_z = LaunchConfiguration('spawn_z').perform(context)
+    surface_z = float(LaunchConfiguration('surface_z').perform(context))
+    absolute_z = LaunchConfiguration('spawn_z').perform(context).strip()
     if absolute_z:
-        lidar_z = float(absolute_z)
+        lidar_world_z = float(absolute_z)
+        chassis_spawn_z = lidar_world_z - lidar_height
     else:
-        lidar_z = float(LaunchConfiguration('surface_z').perform(context)) + SIM_LIDAR_HEIGHT_M
-    if not math.isfinite(lidar_z):
-        raise ValueError('雷达光心场地高度须为有限数，单位 m')
+        lidar_world_z = surface_z + lidar_height
+        chassis_spawn_z = surface_z
+    if not math.isfinite(lidar_world_z) or not math.isfinite(chassis_spawn_z):
+        raise ValueError('出生高度须为有限数，单位 m')
+
     pattern = Path(get_package_share_directory('livox_mid360_gz_sim')) / 'config/mid360-real-centr.csv'
     if not pattern.is_file():
         raise FileNotFoundError(pattern)
-    model_xml = _build_model_xml(
-        (workspace / 'models/mid360.sdf').read_text(encoding='utf-8'),
-        pattern,
-        show_chassis=show_chassis,
-        pitch_rad=pitch_rad,
+
+    if is_r2_real:
+        sdf_filename = 'r2_real_3d.sdf' if is_3d_physics else 'r2_real.sdf'
+        r2_sdf_path = workspace / f'models/r2_real/{sdf_filename}'
+        r2_mesh_dir = workspace / 'models/r2_real/meshes'
+        if not r2_sdf_path.is_file():
+            raise FileNotFoundError(r2_sdf_path)
+        model_xml = _build_r2_real_xml(
+            r2_sdf_path.read_text(encoding='utf-8'),
+            pattern,
+            r2_mesh_dir,
+            lidar_x=lidar_x,
+            lidar_y=lidar_y,
+            lidar_z=lidar_height,
+            pitch_rad=pitch_rad,
+            arm_folded=arm_folded,
+            with_block=with_block,
+            caster_collision=caster_collision,
+        )
+        # 带重力模型出生微抬 5 mm，避免第 0 帧轮底与地面穿透弹跳
+        spawn_model_z = chassis_spawn_z + (0.005 if is_3d_physics else 0.0)
+        print(
+            f'仿真车型：{robot_model}（真车 STL，干净边=+X，physics_3d={is_3d_physics}，'
+            f'arm_folded={arm_folded}，with_block={with_block}，caster_collision={caster_collision}）',
+            flush=True,
+        )
+    else:
+        model_xml = _build_model_xml(
+            (workspace / 'models/mid360.sdf').read_text(encoding='utf-8'),
+            pattern,
+            show_chassis=show_chassis,
+            pitch_rad=pitch_rad,
+        )
+        spawn_model_z = lidar_world_z
+    print(
+        f'MID-360 仿真外参：xyz=({lidar_x:.3f}, {lidar_y:.3f}, {lidar_height:.3f}) m，'
+        f'lidar_pitch_deg={pitch_deg:.2f}° ({pitch_rad:.6f} rad)，轮底面={chassis_spawn_z:.2f} m',
+        flush=True,
     )
-    print(f'MID-360 仿真安装前倾角：lidar_pitch_deg={pitch_deg:.2f}° ({pitch_rad:.6f} rad)', flush=True)
     gazebo_command = ['ign', 'gazebo', '-r', '-v', '3']
     if LaunchConfiguration('headless').perform(context) == 'true':
         gazebo_command.extend(['-s', '--headless-rendering'])
@@ -166,7 +293,8 @@ def start_field(context):
                 '-world', 'nvwa_v3', '-string', model_xml, '-name', 'mid360',
                 '-x', LaunchConfiguration('spawn_x'),
                 '-y', LaunchConfiguration('spawn_y'),
-                '-z', str(lidar_z),
+                '-z', str(spawn_model_z),
+                '-Y', str(spawn_yaw),
             ],
             output='screen',
         ),
@@ -185,7 +313,12 @@ def start_field(context):
                 '-p', 'use_sim_time:=true',
                 '-p', f"spawn_x:={float(LaunchConfiguration('spawn_x').perform(context))}",
                 '-p', f"spawn_y:={float(LaunchConfiguration('spawn_y').perform(context))}",
-                '-p', f'lidar_height:={SIM_LIDAR_HEIGHT_M}',
+                '-p', f'spawn_z:={chassis_spawn_z if is_3d_physics else 0.0}',
+                '-p', f'spawn_yaw:={spawn_yaw}',
+                '-p', f'use_3d_pose:={"true" if is_3d_physics else "false"}',
+                '-p', f'lidar_x:={lidar_x}',
+                '-p', f'lidar_y:={lidar_y}',
+                '-p', f'lidar_height:={lidar_height}',
                 '-p', f'lidar_pitch:={pitch_rad}',
             ],
             output='screen',
@@ -233,21 +366,36 @@ def generate_launch_description():
             description='仿真 ROS 域（默认继承当前终端 ROS_DOMAIN_ID，未设置时为 87，禁止使用实机域 81）',
         ),
         DeclareLaunchArgument('headless', default_value='false', choices=['true', 'false']),
+        DeclareLaunchArgument('robot_model', default_value='mid360', choices=['mid360', 'r2_real', 'r2_real_3d'],
+                              description='仿真车型：mid360（简化方盒）、r2_real（无重力真车 STL）或 r2_real_3d（带重力与四轮全向关节的 3D 爬坡真车）'),
         DeclareLaunchArgument('chassis', default_value='true', choices=['true', 'false'],
-                              description='显示 0.65×0.65 m 简化车体视觉结构（纯视觉无碰撞，false 仅显示裸雷达方块）'),
+                              description='仅 robot_model:=mid360 时生效：显示 0.65×0.65 m 简化车体视觉结构'),
+        DeclareLaunchArgument('arm_folded', default_value='true', choices=['true', 'false'],
+                              description='仅 r2_real / r2_real_3d 时生效：true 为大臂折回检录态，false 为斜伸作业态'),
+        DeclareLaunchArgument('with_block', default_value='false', choices=['true', 'false'],
+                              description='仅 r2_real / r2_real_3d 时生效：是否在右侧夹爪显示 350 mm 抱持地石'),
+        DeclareLaunchArgument('caster_collision', default_value='true', choices=['true', 'false'],
+                              description='仅 robot_model:=r2_real_3d 时生效：是否启用车尾离地 6.1 mm 万向轮碰撞体'),
         DeclareLaunchArgument('lio', default_value='true', choices=['true', 'false']),
         DeclareLaunchArgument('mcu', default_value='false', choices=['true', 'false'],
                               description='启用 MCU 速度仲裁并驱动理想底盘，默认保留手动扫图'),
         DeclareLaunchArgument('ideal_odom', default_value='false', choices=['true', 'false'],
                               description='阶段 1 理想定位适配：发标准 map→odom→base_link 与 /odom，与 lio:=true 互斥'),
-        DeclareLaunchArgument('spawn_x', default_value='-2.2', description='雷达初始 X，单位 m'),
-        DeclareLaunchArgument('spawn_y', default_value='0.5', description='雷达初始 Y，单位 m'),
+        DeclareLaunchArgument('spawn_x', default_value='-2.2', description='车体/雷达初始 X，单位 m'),
+        DeclareLaunchArgument('spawn_y', default_value='0.5', description='车体/雷达初始 Y，单位 m'),
+        DeclareLaunchArgument('spawn_yaw', default_value='0.0', description='车体初始朝向 yaw（rad，0=+X 东，-1.5708=-Y 南/朝西坡顶）'),
         DeclareLaunchArgument('surface_z', default_value='0.60',
                               description='本次轮下水平行驶面的场地 Z（m），地面 0、L1 0.60、L2 0.90'),
         DeclareLaunchArgument('spawn_z', default_value='',
-                              description='可选的光心绝对场地 Z（m），默认行驶面上方 0.60 m'),
-        DeclareLaunchArgument('lidar_pitch_deg', default_value='0.0',
-                              description='雷达绕车体 +Y 轴向车头俯倾角（度），正值为前倾'),
+                              description='可选的光心绝对场地 Z（m），留空时按 surface_z + lidar_height 计算'),
+        DeclareLaunchArgument('lidar_x', default_value='',
+                              description='可选雷达光心车体 X 偏置（m），留空时 mid360=0.0、r2_real=0.275'),
+        DeclareLaunchArgument('lidar_y', default_value='0.0',
+                              description='雷达光心车体 Y 偏置（m）'),
+        DeclareLaunchArgument('lidar_height', default_value='',
+                              description='雷达光心离轮底行驶面高度（m），留空时 mid360=0.60、r2_real=0.40（可传 0.45 切至 45 cm 方案）'),
+        DeclareLaunchArgument('lidar_pitch_deg', default_value='',
+                              description='雷达绕车体 +Y 轴向车头俯倾角（度），留空时 mid360=0.0、r2_real=15.0'),
         DeclareLaunchArgument('map_save_path', default_value='',
                               description='可选 /map_save 输出 .pcd 路径，留空按时间戳自动生成'),
         DeclareLaunchArgument('fastlio_config', default_value='',
