@@ -153,3 +153,110 @@ R2/
 - **核心文档**：[软件架构与接口约定](docs/architecture.md) · [任务状态机与行为树](docs/r2_task.md) · [双向串口电控评审稿](docs/serial_protocol.md)
 - **交互式 HTML 小工具**：[全部交互页总览](docs/interactive/README.md)（进度看板、串口实验室、MID-360 视野、导航沙盘、模块依赖图、视觉导图、仿真任务编辑器与运行监控）
 - **工作空间手册**：[`r2_ws`](r2_ws/README.md) · [`r2_nav`](r2_ws/src/r2_nav/README.md) · [`r2_start`](r2_ws/src/r2_start/README.md) · [`r2_sim_ws`](r2_sim_ws/README.md) · [`仿真车型说明`](r2_sim_ws/models/README.md) · [`lio_ws`](lio_ws/README.md) · [`livox_ws`](livox_ws/docs/README.md) · [`yolo_ws`](yolo_ws/README.md)
+
+---
+
+## 5. 本地电脑仿真环境配置指南
+
+面向想在自己电脑上体验 3D 场地、四舵轮爬坡、FAST-LIO2 + 先验点云重定位与 Nav2 仿真的队员。
+
+### 前置要求
+- **系统与 ROS 版本**：原生/双系统 **Ubuntu 22.04 LTS (`x86_64`)** + **ROS 2 Humble**（`ros-humble-desktop`）；不建议在无 GPU 硬件加速的虚拟机中开 Gazebo 图形窗口（若无桌面环境可追加 `--headless` 无界面验收）。
+- **保持终端干净**：**不要**在 `~/.bashrc` 里自动 `source /opt/ros/humble/setup.bash` 或工作空间；构建与运行前确保退出 Conda/Python venv（`conda deactivate`）。
+
+### 第一步：安装 Gazebo Fortress、Nav2 与编译依赖
+
+确认已配置好 ROS 2 Humble 官方/镜像软件源后，安装仿真、导航与点云构建所需系统包：
+
+```bash
+sudo apt update
+sudo apt install --no-install-recommends \
+  git build-essential cmake pkg-config python3-colcon-common-extensions \
+  libapr1-dev libeigen3-dev libpcl-dev libgoogle-glog-dev \
+  python3-numpy python3-scipy python3-yaml zenity \
+  ignition-tools libignition-gazebo6 libignition-gazebo6-dev libignition-gazebo6-plugins \
+  libignition-physics5-dartsim-dev libignition-rendering6-ogre2-dev \
+  qml-module-qtquick-controls qml-module-qtquick-controls2 \
+  qml-module-qtquick-dialogs qml-module-qtquick-layouts \
+  ros-humble-ros-gz-bridge ros-humble-ros-gz-sim \
+  ros-humble-pcl-ros ros-humble-pcl-conversions \
+  ros-humble-navigation2 ros-humble-nav2-bringup ros-humble-spatio-temporal-voxel-layer
+```
+
+> 若提示找不到 `libignition-gazebo6*`，请先按 [Gazebo Fortress 官方安装说明](https://gazebosim.org/docs/fortress/install_ubuntu/) 添加 `packages.osrfoundation.org` 软件源后再执行上述命令。
+
+### 第二步：克隆仓库并软链至家目录
+
+各工作空间的隔离构建与激活脚本默认按 `~/<工作空间>` 查找路径。将仓库克隆到 `~/R2` 后统一软链到 `~/`，既能保持单一 Git 目录方便 `git pull`，又能直接兼容全部脚本：
+
+```bash
+git clone https://github.com/jiang-haibin/R2.git ~/R2
+ln -s ~/R2/{scripts,livox_ws,lio_ws,r2_ws,r2_sim_ws,robot_data} ~/
+```
+
+> 如果家目录下已有同名旧目录，先备份移走再建立软链。
+
+### 第三步：拉取仓库外两项第三方源码
+
+为控制主仓库体积，`Livox-SDK2` 与含 25 MB 扫描图案表的 MID-360 Gazebo 插件需按固定版本单独拉取：
+
+```bash
+# 1. Livox-SDK2 v1.3.1（livox_ws 编译 CustomMsg 与驱动依赖）
+mkdir -p ~/third_party
+git clone --branch v1.3.1 --single-branch \
+  https://github.com/Livox-SDK/Livox-SDK2.git ~/third_party/Livox-SDK2
+
+# 激活 livox_ros_driver2 的 ROS 2 清单文件
+cp ~/livox_ws/src/livox_ros_driver2/package_ROS2.xml \
+   ~/livox_ws/src/livox_ros_driver2/package.xml
+
+# 2. MID-360 非重复扫描仿真插件（固定提交）
+mkdir -p ~/r2_sim_ws/src
+git clone https://github.com/jongbob1918/livox_mid360_gz_sim_ros2.git \
+  ~/r2_sim_ws/src/livox_mid360_gz_sim
+git -C ~/r2_sim_ws/src/livox_mid360_gz_sim checkout f098433a5d662041392d45dee75df1a6b05c74b9
+```
+
+### 第四步：按依赖顺序隔离构建 4 个工作空间
+
+依次使用各空间自带的 `build_ros.sh`（内部 `env -i` 隔离编译，无需提前 `source`）：
+
+```bash
+# 1. 编译 Livox 消息定义与驱动
+bash ~/livox_ws/scripts/build_ros.sh
+
+# 2. 仅编译仿真定位所需的 FAST-LIO2（省内存）
+bash ~/lio_ws/scripts/build_ros.sh --packages-select fast_lio
+
+# 3. 编译 MID-360 Gazebo 仿真插件
+bash ~/r2_sim_ws/scripts/build_ros.sh --packages-select livox_mid360_gz_sim
+
+# 4. 编译 R2 核心业务包（r2_msgs / r2_mcu / r2_start / r2_nav）
+bash ~/r2_ws/scripts/build_ros.sh
+```
+
+> `lio_ws/scripts/build_ros.sh` 已内置 `-j2` 限并发控制内存占用，按顺序等待编译完成即可。
+
+### 第五步：运行仿真演示与可视化任务编辑器
+
+编译完成后，打开任意新桌面终端直接运行（脚本自动隔离进入仿真域 `ROS_DOMAIN_ID=87`，无需手动 `source`）：
+
+```bash
+# 1. 一键跑完默认全流程（demo.yaml：启动区 -> 侧爬西坡 -> L1 全域 9 点环巡），跑完保留窗口观察
+bash ~/r2_sim_ws/scripts/run_mission.sh --keep-open
+
+# 2. 打开可视化任务编辑器工作台（浏览器拖拽航点、切换预设并导出 YAML）
+bash ~/r2_sim_ws/scripts/edit_mission.sh
+```
+
+更多单步调试模式（RViz 鼠标指点导航、手动扫图、切换 `quick.yaml`/`build.yaml`/`stress.yaml` 等）详见 [`r2_sim_ws/README.md`](r2_sim_ws/README.md)。
+
+### 常见问题排查
+
+| 现象 | 原因与处理 |
+| --- | --- |
+| 报错“检测到已激活 Python venv 或 Conda” | 先执行 `conda deactivate`（或新开未激活 Conda 的终端）再运行脚本 |
+| `livox_ws` 编译提示找不到包或 SDK | 检查第三步是否已把 `package_ROS2.xml` 复制为 `package.xml`，且 `~/third_party/Livox-SDK2` 存在 |
+| 打开 Gazebo 窗口黑屏/闪退或通过 SSH 运行 | 确认已安装 `qml-module-qtquick-*` 且显卡 OpenGL 驱动正常；无图形桌面时改加 `--headless` 跑无窗口验收 |
+| 其他调试终端看不到仿真话题 | 新终端需先执行 `source ~/r2_sim_ws/scripts/activate_ros.sh` 切入仿真域 `87` |
+
