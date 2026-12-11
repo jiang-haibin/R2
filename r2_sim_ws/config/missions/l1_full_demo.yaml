@@ -1,0 +1,120 @@
+name: "红方启动区 -> 侧爬西坡 -> 红方L1全域9点环巡"
+description: "默认全流程闭环演示：FAST-LIO2 + 先验 nvwa_v3_field.pcd 闭环重定位（动态 map->odom 纠偏）"
+version: 1
+
+sim:
+  robot_model: r2_real_3d           # r2_real_3d | r2_real | mid360
+  localization: prior_pcd_reloc     # prior_pcd_reloc | open_loop_lio | ideal_odom
+  prior_pcd: maps/nvwa_v3_field.pcd
+  initial_map: maps/entry_map.yaml  # maps/entry_map.yaml | maps/l1_map.yaml | maps/l2_map.yaml
+  use_stvl: false
+  spawn:
+    x: -4.35
+    y: -5.15
+    surface_z: 0.0                  # 地面=0.0, L1=0.60, L2=0.90
+    yaw_deg: 90.0                   # 角度制：0°=+X东, 90°=+Y北, -90°=-Y南, 180°=-X西
+  lidar:
+    x: 0.275
+    y: 0.0
+    height: 0.40                    # 轮底行驶面上方高度 (m)
+    pitch_deg: 15.0                 # 向车头俯倾角 (度)
+  chassis:
+    arm_folded: true
+    with_block: false
+    caster_collision: true
+
+control:
+  settle_sec: 1.0
+  default_timeout_sec: 60.0
+  climb_speed: 0.32
+  shift_speed: 0.25
+
+steps:
+  - type: leave_box
+    name: "启动区直线离框"
+    target_y: -4.75
+    timeout_sec: 12.0
+
+  - type: nav_to
+    name: "地面绕行至西坡底对正"
+    x: -3.50
+    y: 3.30
+    yaw_deg: 0.0
+
+  - type: climb_ramp
+    name: "锁 yaw=0° 侧爬 9.73° 西坡至传递区"
+    target_x: -3.50
+    target_y: -1.30
+    yaw_deg: 0.0
+    speed: 0.32
+    mid_hold_sec: 0.0
+
+  - type: shift_to
+    name: "传递区锁 yaw=0° 过 1.00 m 开口入 L1"
+    target_x: -2.20
+    target_y: -1.30
+    yaw_deg: 0.0
+    speed: 0.25
+
+  - type: switch_map
+    name: "切换封口 l1_map 并清空代价地图"
+    map: maps/l1_map.yaml
+
+  - type: set_speed
+    name: "台上降速至 0.50 m/s"
+    max_vel_xy: 0.50
+    max_vel_theta: 1.10
+
+  - type: nav_to
+    name: "1_西廊南端朝北"
+    x: -2.25
+    y: -1.10
+    yaw_deg: 70.0
+
+  - type: nav_to
+    name: "2_西廊中段对正"
+    x: -2.25
+    y: 0.20
+    yaw_deg: 70.0
+
+  - type: nav_to
+    name: "3_西北角望赛场中心"
+    x: -2.25
+    y: 2.25
+    yaw_deg: -45.0
+
+  - type: nav_to
+    name: "4_北廊东端斜望"
+    x: -1.10
+    y: 2.25
+    yaw_deg: -30.0
+
+  - type: nav_to
+    name: "5_回西北角转南"
+    x: -2.25
+    y: 2.25
+    yaw_deg: -70.0
+
+  - type: nav_to
+    name: "6_西南角望赛场中心"
+    x: -2.25
+    y: -2.25
+    yaw_deg: 45.0
+
+  - type: nav_to
+    name: "7_南廊东端斜望"
+    x: -1.10
+    y: -2.25
+    yaw_deg: 30.0
+
+  - type: nav_to
+    name: "8_回西南角防切角"
+    x: -2.25
+    y: -2.25
+    yaw_deg: 45.0
+
+  - type: nav_to
+    name: "9_回到 L1 观察位"
+    x: -2.25
+    y: -1.30
+    yaw_deg: 0.0

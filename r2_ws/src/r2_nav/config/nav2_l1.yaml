@@ -42,7 +42,8 @@ controller_server:
     min_x_velocity_threshold: 0.001
     min_y_velocity_threshold: 0.001
     min_theta_velocity_threshold: 0.001
-    failure_tolerance: 0.3
+    # 留足 1.5 s 瞬时无解缓冲，避免窄廊大转向或减速擦边时仅 0.3 s 就直接判 Goal failed 中止
+    failure_tolerance: 1.5
     odom_topic: /odom
     progress_checker_plugin: "progress_checker"
     goal_checker_plugins: ["general_goal_checker"]

@@ -1,20 +1,21 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <sdf version="1.8">
-  <!-- R2 真实 SolidWorks 装配体 3D 物理爬坡模型（带重力、真实四轮接触与可选后万向轮碰撞）。
+  <!-- R2 真实 SolidWorks 装配体 3D 物理爬坡模型（带重力、简化四舵轮全向驱动与可选后万向轮碰撞）。
        坐标约定（右手系，轮底行驶面 Z=0，底盘主框中心 XY=0）：
-         +X = 干净无机构侧（雷达安装与前倾方向，默认朝坡顶正爬）
+         +X = 干净无机构侧（雷达安装与前倾方向；侧爬 yaw=0° 时朝东直视 L1/L2 赛场中心）
          -X = 外伸两只万向轮侧（后沿 -0.379 m，轮底离地 +0.0061 m）
          +Y = 左侧 R2 机械臂（宇树关节位于 (+0.00155, +0.2219, +0.31475) m）
-         -Y = 右侧地块夹爪（右沿 -0.408 m，可选 350 mm 抱持地石）
-       驱动方案：4 轮简化全向关节（MecanumDrive + 各向异性球轮接触），精确匹配 pillars.stl 实测四轮位
-       (±0.1865, ±0.178) m 与轮半径 0.050 m，直接兼容 /sim/mid360/cmd_vel 全向 (vx, vy, wz) 接口。
+         -Y = 右侧地块夹爪（右沿 -0.408 m，可选 350 mm 抱持地石；侧爬 yaw=0° 时朝西坡顶）
+       驱动方案：简化 4 舵轮（4 个 Z 轴舵向关节 + 4 个 Y 轴纯橡胶滚轮，各向同性摩擦 mu=mu2=1.5），
+       精确匹配 pillars.stl 实测四轮位 (±0.1865, ±0.178) m 与轮半径 0.050 m，由 sim_swerve_drive.py
+       将全向 Twist (vx, vy, wz) 解算为 4 舵角 + 4 轮速，正爬、侧爬与全向巡航均具备满抓地力无滚子侧滑。
        注：livox_mid360_gz_sim 插件通过 IsModelDescendant 自动跳过同模型所有子 collision，不会遮挡雷达射线。 -->
   <model name="r2_real_3d" canonical_link="chassis_link" xmlns:ignition="http://ignitionrobotics.org/schema">
     <link name="chassis_link">
       <pose>0 0 0 0 0 0</pose>
       <gravity>true</gravity>
       <inertial>
-        <!-- 质心大致位于车体主框中心高 0.22 m 处（远低于坡上后翻阈值 ~1.09 m） -->
+        <!-- 质心大致位于车体主框中心高 0.22 m 处（远低于坡上倾覆阈值） -->
         <pose>0 0 0.22 0 0 0</pose>
         <mass>15.0</mass>
         <inertia><ixx>0.75</ixx><iyy>0.75</iyy><izz>1.10</izz></inertia>
@@ -42,8 +43,8 @@
         </surface>
       </collision>
 
-      <!-- 后侧两只外伸万向轮低摩擦球体碰撞（实测 X≈-0.343 m, Y≈±0.044 m, 球底 Z=0.0061 m）。
-           用于实测 9.73° 坡底凹折角处是否触发后轮顶空；可通过 caster_collision:=false 关闭做对照。 -->
+      <!-- 后侧两只外伸万向轮低摩擦弹性球体碰撞（实测 X≈-0.343 m, Y≈±0.044 m, 球底 Z=0.0061 m）。
+           配弹性 contact 避免硬碰撞冲击尖峰；可通过 caster_collision:=false 关闭做对照。 -->
       <collision name="caster_left_collision">
         <pose>-0.343 0.044 0.0311 0 0 0</pose>
         <geometry><sphere><radius>0.025</radius></sphere></geometry>
@@ -51,6 +52,9 @@
           <friction>
             <ode><mu>0.02</mu><mu2>0.02</mu2></ode>
           </friction>
+          <contact>
+            <ode><kp>5000</kp><kd>150</kd><soft_cfm>0.002</soft_cfm><soft_erp>0.2</soft_erp></ode>
+          </contact>
         </surface>
       </collision>
       <collision name="caster_right_collision">
@@ -60,6 +64,9 @@
           <friction>
             <ode><mu>0.02</mu><mu2>0.02</mu2></ode>
           </friction>
+          <contact>
+            <ode><kp>5000</kp><kd>150</kd><soft_cfm>0.002</soft_cfm><soft_erp>0.2</soft_erp></ode>
+          </contact>
         </surface>
       </collision>
 
@@ -176,161 +183,192 @@
       </visual>
     </link>
 
-    <!-- 四只简化全向驱动轮：仅碰撞无重复 visual（外观由 pillars.stl 呈现），轮底精确贴合 Z=0。
-         绕 X 轴旋转 -pi/2 使局部 +Z 轴指向车体 +Y（左），符合 MecanumDrive 右手正转前进约定。 -->
+    <!-- 四组简化舵轮转向座与纯橡胶驱动轮（外观由 pillars.stl 呈现，轮底精确贴合 Z=0）。
+         舵向关节绕 Z 轴转动，驱动轮绕舵座局部 +Y 轴正转时向舵座 +X 方向纯滚动前进。 -->
+    <link name="fl_steer_link">
+      <pose>0.1865 0.178 0.050 0 0 0</pose>
+      <gravity>true</gravity>
+      <inertial>
+        <mass>0.25</mass>
+        <inertia><ixx>0.0008</ixx><iyy>0.0008</iyy><izz>0.0008</izz></inertia>
+      </inertial>
+    </link>
     <link name="front_left_wheel">
-      <pose>0.1865 0.178 0.050 -1.57079632679 0 0</pose>
+      <pose>0.1865 0.178 0.050 0 0 0</pose>
       <gravity>true</gravity>
       <inertial>
-        <mass>0.8</mass>
-        <inertia><ixx>0.002</ixx><iyy>0.002</iyy><izz>0.002</izz></inertia>
+        <mass>0.7</mass>
+        <inertia><ixx>0.0018</ixx><iyy>0.0018</iyy><izz>0.0018</izz></inertia>
       </inertial>
       <collision name="collision">
         <geometry><sphere><radius>0.050</radius></sphere></geometry>
         <surface>
           <friction>
-            <ode>
-              <mu>1.5</mu>
-              <mu2>0.04</mu2>
-              <fdir1 ignition:expressed_in="chassis_link">1 -1 0</fdir1>
-            </ode>
+            <ode><mu>1.5</mu><mu2>1.5</mu2></ode>
           </friction>
-          <!-- 模拟聚氨酯橡胶轮约 1~3 mm 弹性压缩，避免刚性四轮跨坡顶凸折角时对角失载侧滑 -->
           <contact>
-            <ode>
-              <kp>15000</kp>
-              <kd>400</kd>
-              <soft_cfm>0.001</soft_cfm>
-              <soft_erp>0.2</soft_erp>
-            </ode>
+            <ode><kp>15000</kp><kd>400</kd><soft_cfm>0.001</soft_cfm><soft_erp>0.2</soft_erp></ode>
           </contact>
         </surface>
       </collision>
     </link>
 
+    <link name="fr_steer_link">
+      <pose>0.1865 -0.178 0.050 0 0 0</pose>
+      <gravity>true</gravity>
+      <inertial>
+        <mass>0.25</mass>
+        <inertia><ixx>0.0008</ixx><iyy>0.0008</iyy><izz>0.0008</izz></inertia>
+      </inertial>
+    </link>
     <link name="front_right_wheel">
-      <pose>0.1865 -0.178 0.050 -1.57079632679 0 0</pose>
+      <pose>0.1865 -0.178 0.050 0 0 0</pose>
       <gravity>true</gravity>
       <inertial>
-        <mass>0.8</mass>
-        <inertia><ixx>0.002</ixx><iyy>0.002</iyy><izz>0.002</izz></inertia>
+        <mass>0.7</mass>
+        <inertia><ixx>0.0018</ixx><iyy>0.0018</iyy><izz>0.0018</izz></inertia>
       </inertial>
       <collision name="collision">
         <geometry><sphere><radius>0.050</radius></sphere></geometry>
         <surface>
           <friction>
-            <ode>
-              <mu>1.5</mu>
-              <mu2>0.04</mu2>
-              <fdir1 ignition:expressed_in="chassis_link">1 1 0</fdir1>
-            </ode>
+            <ode><mu>1.5</mu><mu2>1.5</mu2></ode>
           </friction>
           <contact>
-            <ode>
-              <kp>15000</kp>
-              <kd>400</kd>
-              <soft_cfm>0.001</soft_cfm>
-              <soft_erp>0.2</soft_erp>
-            </ode>
+            <ode><kp>15000</kp><kd>400</kd><soft_cfm>0.001</soft_cfm><soft_erp>0.2</soft_erp></ode>
           </contact>
         </surface>
       </collision>
     </link>
 
+    <link name="rl_steer_link">
+      <pose>-0.1865 0.178 0.050 0 0 0</pose>
+      <gravity>true</gravity>
+      <inertial>
+        <mass>0.25</mass>
+        <inertia><ixx>0.0008</ixx><iyy>0.0008</iyy><izz>0.0008</izz></inertia>
+      </inertial>
+    </link>
     <link name="rear_left_wheel">
-      <pose>-0.1865 0.178 0.050 -1.57079632679 0 0</pose>
+      <pose>-0.1865 0.178 0.050 0 0 0</pose>
       <gravity>true</gravity>
       <inertial>
-        <mass>0.8</mass>
-        <inertia><ixx>0.002</ixx><iyy>0.002</iyy><izz>0.002</izz></inertia>
+        <mass>0.7</mass>
+        <inertia><ixx>0.0018</ixx><iyy>0.0018</iyy><izz>0.0018</izz></inertia>
       </inertial>
       <collision name="collision">
         <geometry><sphere><radius>0.050</radius></sphere></geometry>
         <surface>
           <friction>
-            <ode>
-              <mu>1.5</mu>
-              <mu2>0.04</mu2>
-              <fdir1 ignition:expressed_in="chassis_link">1 1 0</fdir1>
-            </ode>
+            <ode><mu>1.5</mu><mu2>1.5</mu2></ode>
           </friction>
           <contact>
-            <ode>
-              <kp>15000</kp>
-              <kd>400</kd>
-              <soft_cfm>0.001</soft_cfm>
-              <soft_erp>0.2</soft_erp>
-            </ode>
+            <ode><kp>15000</kp><kd>400</kd><soft_cfm>0.001</soft_cfm><soft_erp>0.2</soft_erp></ode>
           </contact>
         </surface>
       </collision>
     </link>
 
+    <link name="rr_steer_link">
+      <pose>-0.1865 -0.178 0.050 0 0 0</pose>
+      <gravity>true</gravity>
+      <inertial>
+        <mass>0.25</mass>
+        <inertia><ixx>0.0008</ixx><iyy>0.0008</iyy><izz>0.0008</izz></inertia>
+      </inertial>
+    </link>
     <link name="rear_right_wheel">
-      <pose>-0.1865 -0.178 0.050 -1.57079632679 0 0</pose>
+      <pose>-0.1865 -0.178 0.050 0 0 0</pose>
       <gravity>true</gravity>
       <inertial>
-        <mass>0.8</mass>
-        <inertia><ixx>0.002</ixx><iyy>0.002</iyy><izz>0.002</izz></inertia>
+        <mass>0.7</mass>
+        <inertia><ixx>0.0018</ixx><iyy>0.0018</iyy><izz>0.0018</izz></inertia>
       </inertial>
       <collision name="collision">
         <geometry><sphere><radius>0.050</radius></sphere></geometry>
         <surface>
           <friction>
-            <ode>
-              <mu>1.5</mu>
-              <mu2>0.04</mu2>
-              <fdir1 ignition:expressed_in="chassis_link">1 -1 0</fdir1>
-            </ode>
+            <ode><mu>1.5</mu><mu2>1.5</mu2></ode>
           </friction>
-          <!-- 模拟聚氨酯橡胶轮约 1~3 mm 弹性压缩，避免刚性四轮跨坡顶凸折角时对角失载侧滑 -->
           <contact>
-            <ode>
-              <kp>15000</kp>
-              <kd>400</kd>
-              <soft_cfm>0.001</soft_cfm>
-              <soft_erp>0.2</soft_erp>
-            </ode>
+            <ode><kp>15000</kp><kd>400</kd><soft_cfm>0.001</soft_cfm><soft_erp>0.2</soft_erp></ode>
           </contact>
         </surface>
       </collision>
     </link>
 
-    <joint name="front_left_wheel_joint" type="revolute">
+    <!-- 4 个连续舵向关节 + 4 个驱动轮旋转关节 -->
+    <joint name="fl_steer_joint" type="revolute">
       <parent>chassis_link</parent>
+      <child>fl_steer_link</child>
+      <axis>
+        <xyz>0 0 1</xyz>
+        <limit><lower>-1.79769e+308</lower><upper>1.79769e+308</upper><effort>20.0</effort></limit>
+        <dynamics><damping>0.02</damping></dynamics>
+      </axis>
+    </joint>
+    <joint name="front_left_wheel_joint" type="revolute">
+      <parent>fl_steer_link</parent>
       <child>front_left_wheel</child>
       <axis>
-        <xyz>0 0 1</xyz>
+        <xyz>0 1 0</xyz>
         <limit><lower>-1.79769e+308</lower><upper>1.79769e+308</upper><effort>40.0</effort></limit>
         <dynamics><damping>0.05</damping></dynamics>
       </axis>
     </joint>
 
-    <joint name="front_right_wheel_joint" type="revolute">
+    <joint name="fr_steer_joint" type="revolute">
       <parent>chassis_link</parent>
+      <child>fr_steer_link</child>
+      <axis>
+        <xyz>0 0 1</xyz>
+        <limit><lower>-1.79769e+308</lower><upper>1.79769e+308</upper><effort>20.0</effort></limit>
+        <dynamics><damping>0.02</damping></dynamics>
+      </axis>
+    </joint>
+    <joint name="front_right_wheel_joint" type="revolute">
+      <parent>fr_steer_link</parent>
       <child>front_right_wheel</child>
       <axis>
-        <xyz>0 0 1</xyz>
+        <xyz>0 1 0</xyz>
         <limit><lower>-1.79769e+308</lower><upper>1.79769e+308</upper><effort>40.0</effort></limit>
         <dynamics><damping>0.05</damping></dynamics>
       </axis>
     </joint>
 
-    <joint name="rear_left_wheel_joint" type="revolute">
+    <joint name="rl_steer_joint" type="revolute">
       <parent>chassis_link</parent>
+      <child>rl_steer_link</child>
+      <axis>
+        <xyz>0 0 1</xyz>
+        <limit><lower>-1.79769e+308</lower><upper>1.79769e+308</upper><effort>20.0</effort></limit>
+        <dynamics><damping>0.02</damping></dynamics>
+      </axis>
+    </joint>
+    <joint name="rear_left_wheel_joint" type="revolute">
+      <parent>rl_steer_link</parent>
       <child>rear_left_wheel</child>
       <axis>
-        <xyz>0 0 1</xyz>
+        <xyz>0 1 0</xyz>
         <limit><lower>-1.79769e+308</lower><upper>1.79769e+308</upper><effort>40.0</effort></limit>
         <dynamics><damping>0.05</damping></dynamics>
       </axis>
     </joint>
 
-    <joint name="rear_right_wheel_joint" type="revolute">
+    <joint name="rr_steer_joint" type="revolute">
       <parent>chassis_link</parent>
-      <child>rear_right_wheel</child>
+      <child>rr_steer_link</child>
       <axis>
         <xyz>0 0 1</xyz>
+        <limit><lower>-1.79769e+308</lower><upper>1.79769e+308</upper><effort>20.0</effort></limit>
+        <dynamics><damping>0.02</damping></dynamics>
+      </axis>
+    </joint>
+    <joint name="rear_right_wheel_joint" type="revolute">
+      <parent>rr_steer_link</parent>
+      <child>rear_right_wheel</child>
+      <axis>
+        <xyz>0 1 0</xyz>
         <limit><lower>-1.79769e+308</lower><upper>1.79769e+308</upper><effort>40.0</effort></limit>
         <dynamics><damping>0.05</damping></dynamics>
       </axis>
@@ -373,24 +411,63 @@
       <child>mid360_link</child>
     </joint>
 
-    <!-- 4 轮简化全向物理驱动：直接接收 (vx, vy, wz) 并按实测轮位转化为四轮角速度 -->
-    <plugin filename="libignition-gazebo-mecanum-drive-system.so"
-            name="ignition::gazebo::systems::MecanumDrive">
-      <front_left_joint>front_left_wheel_joint</front_left_joint>
-      <front_right_joint>front_right_wheel_joint</front_right_joint>
-      <back_left_joint>rear_left_wheel_joint</back_left_joint>
-      <back_right_joint>rear_right_wheel_joint</back_right_joint>
-      <wheel_separation>0.356</wheel_separation>
-      <wheelbase>0.373</wheelbase>
-      <wheel_radius>0.050</wheel_radius>
-      <min_acceleration>-4.0</min_acceleration>
-      <max_acceleration>4.0</max_acceleration>
-      <topic>/sim/mid360/cmd_vel</topic>
-      <odom_topic>/sim/mecanum/wheel_odom</odom_topic>
-      <tf_topic>/sim/mecanum/tf_unused</tf_topic>
+    <!-- 4 舵向角闭环控制（速度命令模式，快响应零超调） -->
+    <plugin filename="libignition-gazebo-joint-position-controller-system.so"
+            name="ignition::gazebo::systems::JointPositionController">
+      <joint_name>fl_steer_joint</joint_name>
+      <topic>/sim/swerve/fl/steer_cmd</topic>
+      <use_velocity_commands>true</use_velocity_commands>
+      <cmd_max>25.0</cmd_max>
+      <p_gain>20.0</p_gain>
+    </plugin>
+    <plugin filename="libignition-gazebo-joint-position-controller-system.so"
+            name="ignition::gazebo::systems::JointPositionController">
+      <joint_name>fr_steer_joint</joint_name>
+      <topic>/sim/swerve/fr/steer_cmd</topic>
+      <use_velocity_commands>true</use_velocity_commands>
+      <cmd_max>25.0</cmd_max>
+      <p_gain>20.0</p_gain>
+    </plugin>
+    <plugin filename="libignition-gazebo-joint-position-controller-system.so"
+            name="ignition::gazebo::systems::JointPositionController">
+      <joint_name>rl_steer_joint</joint_name>
+      <topic>/sim/swerve/rl/steer_cmd</topic>
+      <use_velocity_commands>true</use_velocity_commands>
+      <cmd_max>25.0</cmd_max>
+      <p_gain>20.0</p_gain>
+    </plugin>
+    <plugin filename="libignition-gazebo-joint-position-controller-system.so"
+            name="ignition::gazebo::systems::JointPositionController">
+      <joint_name>rr_steer_joint</joint_name>
+      <topic>/sim/swerve/rr/steer_cmd</topic>
+      <use_velocity_commands>true</use_velocity_commands>
+      <cmd_max>25.0</cmd_max>
+      <p_gain>20.0</p_gain>
     </plugin>
 
-    <!-- 完整 3D 里程计发布器（保留真实 Z、Roll、Pitch 与 3D 速度，支持斜坡与台面统一适配） -->
+    <!-- 4 驱动轮转速闭环控制 -->
+    <plugin filename="libignition-gazebo-joint-controller-system.so"
+            name="ignition::gazebo::systems::JointController">
+      <joint_name>front_left_wheel_joint</joint_name>
+      <topic>/sim/swerve/fl/wheel_cmd</topic>
+    </plugin>
+    <plugin filename="libignition-gazebo-joint-controller-system.so"
+            name="ignition::gazebo::systems::JointController">
+      <joint_name>front_right_wheel_joint</joint_name>
+      <topic>/sim/swerve/fr/wheel_cmd</topic>
+    </plugin>
+    <plugin filename="libignition-gazebo-joint-controller-system.so"
+            name="ignition::gazebo::systems::JointController">
+      <joint_name>rear_left_wheel_joint</joint_name>
+      <topic>/sim/swerve/rl/wheel_cmd</topic>
+    </plugin>
+    <plugin filename="libignition-gazebo-joint-controller-system.so"
+            name="ignition::gazebo::systems::JointController">
+      <joint_name>rear_right_wheel_joint</joint_name>
+      <topic>/sim/swerve/rr/wheel_cmd</topic>
+    </plugin>
+
+    <!-- 完整 3D 里程计发布器（仅用于第三方误差审计，真雷达闭环模式不作为定位输入） -->
     <plugin filename="libignition-gazebo-odometry-publisher-system.so"
             name="ignition::gazebo::systems::OdometryPublisher">
       <dimensions>3</dimensions>

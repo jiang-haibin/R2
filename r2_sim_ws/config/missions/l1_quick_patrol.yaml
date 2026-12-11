@@ -1,0 +1,65 @@
+name: "红方L1台上快速4点巡航验证"
+description: "直接出生在 L1 观察位，跳过地面与爬坡，约 30 秒快速验证先验 .pcd 重定位与 Nav2 参数"
+version: 1
+
+sim:
+  robot_model: r2_real_3d
+  localization: prior_pcd_reloc
+  prior_pcd: maps/nvwa_v3_field.pcd
+  initial_map: maps/l1_map.yaml
+  use_stvl: false
+  spawn:
+    x: -2.25
+    y: -1.30
+    surface_z: 0.60
+    yaw_deg: 0.0
+  lidar:
+    x: 0.275
+    y: 0.0
+    height: 0.40
+    pitch_deg: 15.0
+  chassis:
+    arm_folded: true
+    with_block: false
+    caster_collision: true
+
+control:
+  settle_sec: 1.0
+  default_timeout_sec: 45.0
+  climb_speed: 0.32
+  shift_speed: 0.25
+
+steps:
+  - type: nav_to
+    name: "1_北上至西廊中段"
+    x: -2.25
+    y: 0.30
+    yaw_deg: 70.0
+
+  - type: nav_to
+    name: "2_西北角望L2中央柱"
+    x: -2.25
+    y: 2.25
+    yaw_deg: -45.0
+
+  - type: nav_to
+    name: "3_北廊东端停稳"
+    x: -1.10
+    y: 2.25
+    yaw_deg: -30.0
+
+  - type: wait
+    name: "原地驻停 1.5 秒核验静止精度"
+    sec: 1.5
+
+  - type: nav_to
+    name: "4_退回西北角防切角"
+    x: -2.25
+    y: 2.25
+    yaw_deg: -70.0
+
+  - type: nav_to
+    name: "5_沿西廊返回观察位"
+    x: -2.25
+    y: -1.30
+    yaw_deg: 0.0

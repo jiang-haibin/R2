@@ -1,4 +1,4 @@
-# 世界时钟、IMU、底盘反馈和速度单向桥接。点云和雷达真值由 MID-360 插件发布。
+# 世界时钟、IMU、底盘反馈、平面速度与简化四舵轮关节命令单向桥接。点云和雷达真值由 MID-360 插件发布。
 - ros_topic_name: /clock
   gz_topic_name: /world/nvwa_v3/clock
   ros_type_name: rosgraph_msgs/msg/Clock
@@ -22,3 +22,52 @@
   ros_type_name: nav_msgs/msg/Odometry
   gz_type_name: ignition.msgs.Odometry
   direction: GZ_TO_ROS
+
+# r2_real_3d 简化四舵轮关节控制（4 舵角 + 4 驱动转速）
+- ros_topic_name: /sim/swerve/fl/steer_cmd
+  gz_topic_name: /sim/swerve/fl/steer_cmd
+  ros_type_name: std_msgs/msg/Float64
+  gz_type_name: ignition.msgs.Double
+  direction: ROS_TO_GZ
+
+- ros_topic_name: /sim/swerve/fr/steer_cmd
+  gz_topic_name: /sim/swerve/fr/steer_cmd
+  ros_type_name: std_msgs/msg/Float64
+  gz_type_name: ignition.msgs.Double
+  direction: ROS_TO_GZ
+
+- ros_topic_name: /sim/swerve/rl/steer_cmd
+  gz_topic_name: /sim/swerve/rl/steer_cmd
+  ros_type_name: std_msgs/msg/Float64
+  gz_type_name: ignition.msgs.Double
+  direction: ROS_TO_GZ
+
+- ros_topic_name: /sim/swerve/rr/steer_cmd
+  gz_topic_name: /sim/swerve/rr/steer_cmd
+  ros_type_name: std_msgs/msg/Float64
+  gz_type_name: ignition.msgs.Double
+  direction: ROS_TO_GZ
+
+- ros_topic_name: /sim/swerve/fl/wheel_cmd
+  gz_topic_name: /sim/swerve/fl/wheel_cmd
+  ros_type_name: std_msgs/msg/Float64
+  gz_type_name: ignition.msgs.Double
+  direction: ROS_TO_GZ
+
+- ros_topic_name: /sim/swerve/fr/wheel_cmd
+  gz_topic_name: /sim/swerve/fr/wheel_cmd
+  ros_type_name: std_msgs/msg/Float64
+  gz_type_name: ignition.msgs.Double
+  direction: ROS_TO_GZ
+
+- ros_topic_name: /sim/swerve/rl/wheel_cmd
+  gz_topic_name: /sim/swerve/rl/wheel_cmd
+  ros_type_name: std_msgs/msg/Float64
+  gz_type_name: ignition.msgs.Double
+  direction: ROS_TO_GZ
+
+- ros_topic_name: /sim/swerve/rr/wheel_cmd
+  gz_topic_name: /sim/swerve/rr/wheel_cmd
+  ros_type_name: std_msgs/msg/Float64
+  gz_type_name: ignition.msgs.Double
+  direction: ROS_TO_GZ

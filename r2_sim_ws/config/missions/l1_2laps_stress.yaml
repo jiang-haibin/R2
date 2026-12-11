@@ -1,0 +1,115 @@
+name: "红方L1两圈连续巡航（先验PCD重定位压测）"
+description: "从启动区侧爬上 L1 后连续环巡 2 圈，验证先验 .pcd 闭环重定位长期无累积漂移"
+version: 1
+
+sim:
+  robot_model: r2_real_3d
+  localization: prior_pcd_reloc
+  prior_pcd: maps/nvwa_v3_field.pcd
+  initial_map: maps/entry_map.yaml
+  use_stvl: false
+  spawn:
+    x: -4.35
+    y: -5.15
+    surface_z: 0.0
+    yaw_deg: 90.0
+  lidar:
+    x: 0.275
+    y: 0.0
+    height: 0.40
+    pitch_deg: 15.0
+  chassis:
+    arm_folded: true
+    with_block: false
+    caster_collision: true
+
+control:
+  settle_sec: 1.0
+  default_timeout_sec: 60.0
+  climb_speed: 0.32
+  shift_speed: 0.25
+
+steps:
+  - type: leave_box
+    name: "启动区直线离框"
+    target_y: -4.75
+
+  - type: nav_to
+    name: "地面绕行至西坡底"
+    x: -3.50
+    y: 3.30
+    yaw_deg: 0.0
+
+  - type: climb_ramp
+    name: "侧爬 9.73° 西坡至传递区"
+    target_x: -3.50
+    target_y: -1.30
+    yaw_deg: 0.0
+    speed: 0.32
+    mid_hold_sec: 0.0
+
+  - type: shift_to
+    name: "传递区直入 L1 观察位"
+    target_x: -2.20
+    target_y: -1.30
+    yaw_deg: 0.0
+    speed: 0.25
+
+  - type: switch_map
+    name: "切换封口 l1_map"
+    map: maps/l1_map.yaml
+
+  - type: set_speed
+    name: "台上降速至 0.50 m/s"
+    max_vel_xy: 0.50
+    max_vel_theta: 1.10
+
+  - type: loop
+    name: "L1全域环巡两圈"
+    times: 2
+    steps:
+      - type: nav_to
+        name: "西廊南端"
+        x: -2.25
+        y: -1.10
+        yaw_deg: 70.0
+      - type: nav_to
+        name: "西廊中段"
+        x: -2.25
+        y: 0.20
+        yaw_deg: 70.0
+      - type: nav_to
+        name: "西北角"
+        x: -2.25
+        y: 2.25
+        yaw_deg: -45.0
+      - type: nav_to
+        name: "北廊东端"
+        x: -1.10
+        y: 2.25
+        yaw_deg: -30.0
+      - type: nav_to
+        name: "回西北角"
+        x: -2.25
+        y: 2.25
+        yaw_deg: -70.0
+      - type: nav_to
+        name: "西南角"
+        x: -2.25
+        y: -2.25
+        yaw_deg: 45.0
+      - type: nav_to
+        name: "南廊东端"
+        x: -1.10
+        y: -2.25
+        yaw_deg: 30.0
+      - type: nav_to
+        name: "回西南角"
+        x: -2.25
+        y: -2.25
+        yaw_deg: 45.0
+      - type: nav_to
+        name: "回观察位"
+        x: -2.25
+        y: -1.30
+        yaw_deg: 0.0

@@ -178,6 +178,8 @@ def start_field(context):
     use_mcu = LaunchConfiguration('mcu').perform(context) == 'true'
     use_lio = LaunchConfiguration('lio').perform(context) == 'true'
     use_ideal_odom = LaunchConfiguration('ideal_odom').perform(context) == 'true'
+    use_lio_odom_bridge = LaunchConfiguration('lio_odom_bridge').perform(context) == 'true'
+    use_prior_pcd_reloc = LaunchConfiguration('prior_pcd_reloc').perform(context) == 'true'
     show_chassis = LaunchConfiguration('chassis').perform(context) == 'true'
     arm_folded = LaunchConfiguration('arm_folded').perform(context) == 'true'
     with_block = LaunchConfiguration('with_block').perform(context) == 'true'
@@ -212,6 +214,14 @@ def start_field(context):
             '禁止同时启用 lio:=true 与 ideal_odom:=true：'
             '理想定位与 LIO 传感器定位必须二选一，避免争抢 odom/map TF 发布权'
         )
+    if use_lio_odom_bridge and not use_lio:
+        raise ValueError('lio_odom_bridge:=true 必须配合 lio:=true 使用')
+    if use_lio_odom_bridge and use_ideal_odom:
+        raise ValueError('禁止同时启用 lio_odom_bridge:=true 与 ideal_odom:=true')
+    if use_prior_pcd_reloc and not (use_lio and use_lio_odom_bridge):
+        raise ValueError('prior_pcd_reloc:=true 必须配合 lio:=true 与 lio_odom_bridge:=true 使用')
+    if use_prior_pcd_reloc and use_ideal_odom:
+        raise ValueError('禁止同时启用 prior_pcd_reloc:=true 与 ideal_odom:=true')
     # 默认高度以轮下支承面为基准。旧的 spawn_z 参数仍按光心绝对场地高度解释。
     surface_z = float(LaunchConfiguration('surface_z').perform(context))
     absolute_z = LaunchConfiguration('spawn_z').perform(context).strip()
@@ -305,6 +315,17 @@ def start_field(context):
             PythonLaunchDescriptionSource(str(comm_launch)),
             launch_arguments={'transport': 'sim', 'use_sim_time': 'true'}.items(),
         ))
+    if is_3d_physics:
+        swerve_script = workspace / 'tools/sim_swerve_drive.py'
+        swerve_cmd_topic = '/sim/chassis/cmd_vel' if use_mcu else '/sim/mid360/cmd_vel'
+        processes.append(ExecuteProcess(
+            cmd=[
+                sys.executable, str(swerve_script), '--ros-args',
+                '-p', 'use_sim_time:=true',
+                '-p', f'cmd_vel_topic:={swerve_cmd_topic}',
+            ],
+            output='screen',
+        ))
     if use_ideal_odom:
         ideal_odom_script = workspace / 'tools/sim_ideal_odom.py'
         processes.append(ExecuteProcess(
@@ -350,6 +371,46 @@ def start_field(context):
             ],
             output='screen',
         ))
+        if use_lio_odom_bridge:
+            lio_bridge_script = workspace / 'tools/lio_odom_bridge.py'
+            processes.append(ExecuteProcess(
+                cmd=[
+                    sys.executable, str(lio_bridge_script), '--ros-args',
+                    '-p', 'use_sim_time:=true',
+                    '-p', f"spawn_x:={float(LaunchConfiguration('spawn_x').perform(context))}",
+                    '-p', f"spawn_y:={float(LaunchConfiguration('spawn_y').perform(context))}",
+                    '-p', f'spawn_z:={chassis_spawn_z if is_3d_physics else 0.0}',
+                    '-p', f'spawn_yaw:={spawn_yaw}',
+                    '-p', f'lidar_x:={lidar_x}',
+                    '-p', f'lidar_y:={lidar_y}',
+                    '-p', f'lidar_height:={lidar_height}',
+                    '-p', f'lidar_pitch:={pitch_rad}',
+                    '-p', f'publish_map_odom_tf:={"false" if use_prior_pcd_reloc else "true"}',
+                ],
+                output='screen',
+            ))
+        if use_prior_pcd_reloc:
+            raw_prior_pcd = LaunchConfiguration('prior_pcd').perform(context).strip()
+            prior_pcd_path = (
+                Path(raw_prior_pcd).expanduser()
+                if raw_prior_pcd else (workspace / 'maps/nvwa_v3_field.pcd')
+            )
+            if not prior_pcd_path.is_file():
+                raise FileNotFoundError(f'先验 PCD 地图不存在：{prior_pcd_path}')
+            reloc_script = workspace / 'tools/pcd_localizer.py'
+            print(f'先验 PCD 重定位地图：{prior_pcd_path}', flush=True)
+            processes.append(ExecuteProcess(
+                cmd=[
+                    sys.executable, str(reloc_script), '--ros-args',
+                    '-p', 'use_sim_time:=true',
+                    '-p', f'prior_pcd:={prior_pcd_path}',
+                    '-p', f'lidar_x:={lidar_x}',
+                    '-p', f'lidar_y:={lidar_y}',
+                    '-p', f'lidar_height:={lidar_height}',
+                    '-p', f'lidar_pitch:={pitch_rad}',
+                ],
+                output='screen',
+            ))
     return env_actions + processes
 
 
@@ -377,6 +438,12 @@ def generate_launch_description():
         DeclareLaunchArgument('caster_collision', default_value='true', choices=['true', 'false'],
                               description='仅 robot_model:=r2_real_3d 时生效：是否启用车尾离地 6.1 mm 万向轮碰撞体'),
         DeclareLaunchArgument('lio', default_value='true', choices=['true', 'false']),
+        DeclareLaunchArgument('lio_odom_bridge', default_value='false', choices=['true', 'false'],
+                              description='与 lio:=true 配合启用：把 FAST-LIO2 /Odometry 转为标准 odom→base_link/base_footprint、odom→camera_init 与 /odom 供 Nav2 闭环'),
+        DeclareLaunchArgument('prior_pcd_reloc', default_value='false', choices=['true', 'false'],
+                              description='与 lio:=true lio_odom_bridge:=true 配合启用：在线用先验 .pcd 地图匹配校正 map→odom 动态 TF，消除开环漂移'),
+        DeclareLaunchArgument('prior_pcd', default_value='',
+                              description='先验重定位 .pcd 路径，留空默认 maps/nvwa_v3_field.pcd'),
         DeclareLaunchArgument('mcu', default_value='false', choices=['true', 'false'],
                               description='启用 MCU 速度仲裁并驱动理想底盘，默认保留手动扫图'),
         DeclareLaunchArgument('ideal_odom', default_value='false', choices=['true', 'false'],

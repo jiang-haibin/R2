@@ -70,6 +70,10 @@ def run_cli() -> None:
                         help='进 L1 后执行切 l1_map、清代价地图、降速至 0.50 m/s 与 L1 目标导航验收')
     parser.add_argument('--l1-tour', action='store_true',
                         help='需配合 --with-nav2：进 L1 切图降速后，按红方 L1 全域 7 个关键点环巡一遍回到观察位（不上 L2）')
+    parser.add_argument('--odom-topic', default='/sim/chassis/odom',
+                        help='闭环控制使用的里程计话题（理想定位用 /sim/chassis/odom；纯 FAST-LIO2 闭环传 /odom）')
+    parser.add_argument('--ramp-yaw', type=float, default=-math.pi * 0.5,
+                        help='爬西坡与进 L1 阶段锁定的车体朝向 yaw（rad）：0.0=侧爬雷达朝东，-1.5708=正爬干净边朝坡顶')
     parser.add_argument('--l1-map', default='', help='进台后切换的 l1_map.yaml 路径（留空默认 ~/r2_sim_ws/maps/l1_map.yaml）')
     parser.add_argument('--direct-topic', default='',
                         help='可选：不经 r2_mcu，直接向指定 Twist 话题（如 /sim/mid360/cmd_vel）发速')
@@ -90,6 +94,7 @@ def run_cli() -> None:
     from nav_msgs.msg import Odometry
     from rcl_interfaces.msg import Parameter, ParameterType, ParameterValue
     from rcl_interfaces.srv import GetParameters, SetParameters
+    from std_msgs.msg import String
 
     use_mcu = not bool(args.direct_topic.strip())
     if use_mcu:
@@ -103,9 +108,17 @@ def run_cli() -> None:
             super().__init__('ramp_entry_smoke')
             self._use_mcu = use_mcu
             self._cmd_topic = args.direct_topic.strip() if not use_mcu else '/cmd_vel_align'
+            self._odom_topic = args.odom_topic.strip()
+            self._ramp_yaw = float(args.ramp_yaw)
             self._cmd_pub = self.create_publisher(Twist, self._cmd_topic, 10)
             self._last_odom: Odometry | None = None
-            self.create_subscription(Odometry, '/sim/chassis/odom', self._on_odom, 20)
+            self._last_truth: Odometry | None = None
+            self._reloc_samples: list[dict] = []
+            self.create_subscription(Odometry, self._odom_topic, self._on_odom, 20)
+            self.create_subscription(String, '/reloc/status', self._on_reloc_status, 20)
+            # 当使用 /odom 或 /localization/odom（FAST-LIO2/重定位）闭环时，仅只读旁路订阅 Gazebo 物理真值用于误差审计，不参与控制
+            if self._odom_topic != '/sim/chassis/odom':
+                self.create_subscription(Odometry, '/sim/chassis/odom', self._on_truth, 20)
 
             self._mode_cli = self.create_client(SetMode, '/set_mode') if use_mcu else None
             self._nav_cli = (
@@ -139,6 +152,52 @@ def run_cli() -> None:
         def _on_odom(self, msg: Odometry) -> None:
             self._last_odom = msg
 
+        def _on_truth(self, msg: Odometry) -> None:
+            self._last_truth = msg
+
+        def _on_reloc_status(self, msg: String) -> None:
+            try:
+                self._reloc_samples.append(json.loads(msg.data))
+            except Exception:
+                pass
+
+        def reloc_summary(self) -> dict | None:
+            """汇总全程先验 .pcd 重定位诊断（仅当启用 pcd_localizer 时有数据）。"""
+            if not self._reloc_samples:
+                return None
+            last = self._reloc_samples[-1]
+            accepted = [s for s in self._reloc_samples if s.get('valid')]
+            avg_ms = sum(float(s.get('elapsed_ms', 0.0)) for s in self._reloc_samples) / len(self._reloc_samples)
+            avg_rmse = (
+                sum(float(s.get('rmse_m', 0.0)) for s in accepted) / len(accepted)
+                if accepted else None
+            )
+            return {
+                'samples': len(self._reloc_samples),
+                'match_count': int(last.get('match_count', len(self._reloc_samples))),
+                'accept_count': int(last.get('accept_count', len(accepted))),
+                'accept_rate': round(len(accepted) / max(1, len(self._reloc_samples)), 3),
+                'avg_elapsed_ms': round(avg_ms, 2),
+                'avg_accepted_rmse_m': round(avg_rmse, 4) if avg_rmse is not None else None,
+                'last_map_odom_corr': last.get('map_odom_corr'),
+            }
+
+        def truth_audit(self) -> dict | None:
+            """当闭环消费 /odom 时，计算当前估计相对 Gazebo 物理真值的只读误差审计。"""
+            if self._last_odom is None or self._last_truth is None:
+                return None
+            ep = self._last_odom.pose.pose.position
+            tp = self._last_truth.pose.pose.position
+            _, _, eyaw = rpy_from_quat(self._last_odom.pose.pose.orientation)
+            _, _, tyaw = rpy_from_quat(self._last_truth.pose.pose.orientation)
+            return {
+                'est_xyz': [round(ep.x, 4), round(ep.y, 4), round(ep.z, 4)],
+                'truth_xyz': [round(tp.x, 4), round(tp.y, 4), round(tp.z, 4)],
+                'xy_err_m': round(math.hypot(ep.x - tp.x, ep.y - tp.y), 4),
+                'z_err_m': round(ep.z - tp.z, 4),
+                'yaw_err_deg': round(math.degrees(abs(wrap_angle(eyaw - tyaw))), 2),
+            }
+
         def wait_ready(self, timeout_sec: float = 20.0) -> None:
             if self._mode_cli is not None and not self._mode_cli.wait_for_service(timeout_sec=timeout_sec):
                 raise RuntimeError('等待 /set_mode 超时')
@@ -148,7 +207,7 @@ def run_cli() -> None:
             while self._last_odom is None and time.monotonic() < deadline:
                 rclpy.spin_once(self, timeout_sec=0.05)
             if self._last_odom is None:
-                raise RuntimeError('未收到 /sim/chassis/odom')
+                raise RuntimeError(f'未收到 {self._odom_topic}')
 
         def set_mode(self, mode: int) -> None:
             if self._mode_cli is None:
@@ -197,7 +256,12 @@ def run_cli() -> None:
                     self.publish_twist(0.0, 0.0, 0.0)
                 rclpy.spin_once(self, timeout_sec=0.04)
 
-        def wait_stopped(self, timeout_sec: float = 3.0, thresh: float = 0.02) -> bool:
+        def publish_world_twist(self, cur_yaw: float, wx: float, wy: float, wz: float) -> None:
+            """将世界水平系速度 (wx, wy) 旋至车体局部系 (vx, vy) 发布，兼容任意朝向爬坡与进台。"""
+            c, s = math.cos(cur_yaw), math.sin(cur_yaw)
+            self.publish_twist(c * wx + s * wy, -s * wx + c * wy, wz)
+
+        def wait_stopped(self, timeout_sec: float = 3.0, thresh: float = 0.03) -> bool:
             deadline = time.monotonic() + timeout_sec
             while time.monotonic() < deadline:
                 self.publish_twist(0.0, 0.0, 0.0)
@@ -267,12 +331,11 @@ def run_cli() -> None:
                     self.publish_twist(0.0, 0.0, 0.0)
                     self.set_mode(0)
                     raise TimeoutError(f'离框超时：{self.round_state(st)}')
-                e_fwd, e_left = compute_body_error(st['x'], st['y'], st['yaw'], target_x, target_y + 0.05)
+                wy = clamp(1.2 * (target_y + 0.05 - st['y']), 0.10, 0.30)
+                wx = clamp(1.0 * (target_x - st['x']), -0.10, 0.10)
                 yaw_err = wrap_angle(target_yaw - st['yaw'])
-                vx = clamp(1.2 * e_fwd, -0.25, 0.30)
-                vy = clamp(1.0 * e_left, -0.10, 0.10)
                 wz = clamp(1.4 * yaw_err, -0.25, 0.25)
-                self.publish_twist(vx, vy, wz)
+                self.publish_world_twist(st['yaw'], wx, wy, wz)
             self.publish_twist(0.0, 0.0, 0.0)
             self.set_mode(0)
             stopped = self.wait_stopped(timeout_sec=2.0)
@@ -283,10 +346,10 @@ def run_cli() -> None:
             }
 
         def climb_west_ramp(self) -> dict:
-            """阶段 A：锁 yaw=-pi/2，沿中线 x=-3.50 爬 9.73° 西坡至传递区中心 (-3.50, -1.30)。"""
+            """阶段 A：锁 yaw=ramp_yaw，沿中线 x=-3.50 爬 9.73° 西坡至传递区中心 (-3.50, -1.30)。"""
             target_x = -3.50
             target_y = -1.30
-            target_yaw = -math.pi * 0.5
+            target_yaw = self._ramp_yaw
             self.set_mode(2)  # MODE_ALIGN
 
             t0 = time.monotonic()
@@ -301,7 +364,7 @@ def run_cli() -> None:
 
             print(
                 f'  [爬坡起步] pos=({self.state()["x"]:.3f},{self.state()["y"]:.3f},{self.state()["z"]:.3f}) '
-                f'yaw={self.state()["yaw_deg"]:.2f}°',
+                f'yaw={self.state()["yaw_deg"]:.2f}° (target_yaw={math.degrees(target_yaw):.1f}°)',
                 file=sys.stderr, flush=True,
             )
 
@@ -342,26 +405,28 @@ def run_cli() -> None:
                         'drift_xy_mm': round(math.hypot(h_end['x'] - h_start['x'], h_end['y'] - h_start['y']) * 1000.0, 2),
                         'drift_z_mm': round((h_end['z'] - h_start['z']) * 1000.0, 2),
                         'pitch_deg': round(h_end['pitch_deg'], 2),
+                        'roll_deg': round(h_end['roll_deg'], 2),
                     }
                     mid_hold_done = True
                     self.set_mode(2)  # 恢复 MODE_ALIGN 继续爬完
                     continue
 
-                e_fwd, e_left = compute_body_error(st['x'], st['y'], st['yaw'], target_x, target_y)
-                if abs(e_fwd) <= 0.04 and abs(e_left) <= 0.05 and abs(yaw_err) <= 0.06:
+                err_x = target_x - st['x']
+                err_y = target_y - st['y']
+                if abs(err_y) <= 0.04 and abs(err_x) <= 0.05 and abs(yaw_err) <= 0.06:
                     break
                 if time.monotonic() - t0 > args.timeout_sec:
                     self.publish_twist(0.0, 0.0, 0.0)
                     self.set_mode(0)
                     raise TimeoutError(f'爬坡超时，当前状态：{self.round_state(st)}')
 
-                # 爬坡段严限横向 vy 与角速度 wz，防斜坡打滑；临近目标平滑减速
-                vx = clamp(1.2 * e_fwd, -0.15, args.climb_speed)
-                if 0.0 < abs(vx) < 0.08 and abs(e_fwd) > 0.04:
-                    vx = math.copysign(0.08, e_fwd)
-                vy = clamp(1.0 * e_left, -0.08, 0.08)
-                wz = clamp(1.4 * yaw_err, -0.25, 0.25)
-                self.publish_twist(vx, vy, wz)
+                # 沿世界 -Y 方向匀速爬坡，严格锁 x=-3.50 与 yaw=ramp_yaw（投影至车体系兼容正爬/侧爬）
+                wy = clamp(1.2 * err_y, -args.climb_speed, 0.15)
+                if 0.0 < abs(wy) < 0.08 and abs(err_y) > 0.04:
+                    wy = math.copysign(0.08, err_y)
+                wx = clamp(1.5 * err_x, -0.12, 0.12)
+                wz = clamp(1.6 * yaw_err, -0.30, 0.30)
+                self.publish_world_twist(st['yaw'], wx, wy, wz)
 
             self.publish_twist(0.0, 0.0, 0.0)
             self.set_mode(0)
@@ -380,13 +445,14 @@ def run_cli() -> None:
                 'mid_ramp_hold': mid_hold_report,
                 'stopped_cleanly': stopped,
                 'end_state': self.round_state(end_st),
+                'truth_audit': self.truth_audit(),
             }
 
         def shift_transfer_into_l1(self) -> dict:
-            """阶段 B：在传递区停稳后，锁 yaw=-pi/2 纯左移 (+vy) 过 1.00 m 开口进入 L1 观察位 (-2.20, -1.30)。"""
+            """阶段 B：传递区停稳后，锁 yaw=ramp_yaw 沿 +X 过 1.00 m 开口进 L1 观察位 (-2.20, -1.30)。"""
             target_x = -2.20
             target_y = -1.30
-            target_yaw = -math.pi * 0.5
+            target_yaw = self._ramp_yaw
             self.set_mode(2)  # MODE_ALIGN
 
             t0 = time.monotonic()
@@ -399,20 +465,21 @@ def run_cli() -> None:
                 yaw_err = wrap_angle(target_yaw - st['yaw'])
                 max_yaw_err_deg = max(max_yaw_err_deg, abs(math.degrees(yaw_err)))
 
-                e_fwd, e_left = compute_body_error(st['x'], st['y'], st['yaw'], target_x, target_y)
-                if abs(e_left) <= 0.04 and abs(e_fwd) <= 0.05 and abs(yaw_err) <= 0.06:
+                err_x = target_x - st['x']
+                err_y = target_y - st['y']
+                if abs(err_x) <= 0.04 and abs(err_y) <= 0.05 and abs(yaw_err) <= 0.06:
                     break
                 if time.monotonic() - t0 > args.timeout_sec:
                     self.publish_twist(0.0, 0.0, 0.0)
                     self.set_mode(0)
-                    raise TimeoutError(f'传递区横移入 L1 超时，当前状态：{self.round_state(st)}')
+                    raise TimeoutError(f'传递区入 L1 超时，当前状态：{self.round_state(st)}')
 
-                vy = clamp(1.0 * e_left, -args.shift_speed, args.shift_speed)
-                if 0.0 < abs(vy) < 0.08 and abs(e_left) > 0.04:
-                    vy = math.copysign(0.08, e_left)
-                vx = clamp(1.0 * e_fwd, -0.08, 0.08)
-                wz = clamp(1.4 * yaw_err, -0.25, 0.25)
-                self.publish_twist(vx, vy, wz)
+                wx = clamp(1.0 * err_x, -0.10, args.shift_speed)
+                if 0.0 < abs(wx) < 0.08 and abs(err_x) > 0.04:
+                    wx = math.copysign(0.08, err_x)
+                wy = clamp(1.2 * err_y, -0.10, 0.10)
+                wz = clamp(1.6 * yaw_err, -0.30, 0.30)
+                self.publish_world_twist(st['yaw'], wx, wy, wz)
 
             self.publish_twist(0.0, 0.0, 0.0)
             self.set_mode(0)
@@ -425,6 +492,7 @@ def run_cli() -> None:
                 'max_yaw_err_deg': round(max_yaw_err_deg, 2),
                 'stopped_cleanly': stopped,
                 'end_state': self.round_state(end_st),
+                'truth_audit': self.truth_audit(),
             }
 
         def handover_to_l1_nav2(self, run_l1_tour: bool = False) -> dict:
@@ -509,15 +577,21 @@ def run_cli() -> None:
                 'verified_smoother_max_velocity': [round(v, 4) for v in verified_sm_v],
             }
             if run_l1_tour:
-                # 4a. 红方 L1 全域环巡（覆盖西长廊、西北建塔区、北廊东端、西南建塔区、南廊东端并回到观察位，不上 L2）
+                # 4a. 红方 L1 全域环巡（不上 L2）：
+                #     - 严格沿西/北/南三条走廊正中线（x=-2.25、y=+2.25、y=-2.25）通行，
+                #       在 1.38 m 有效宽度的走廊内给 0.65×0.65 m 矩形车体留出对称最大安全余量；
+                #     - 车头前倾雷达始终面向赛场内部，南北廊东端改用 ∓30° 斜望 L2 壁面、中央柱与蓝方半场，
+                #       同时提供 X/Y/Z 三轴强约束，避免 ±90° 贴壁直视平墙导致横移漂移与窄廊大转角扫墙。
                 tour_waypoints = [
-                    ('1_west_mid_l2_align', -2.20, 0.00, 0.0),
-                    ('2_northwest_spot', -2.20, 2.20, 2.3562),
-                    ('3_north_corridor_east', -0.75, 2.25, 0.0),
-                    ('4_northwest_turn_south', -2.20, 2.20, -1.5708),
-                    ('5_southwest_spot', -2.20, -2.20, -2.3562),
-                    ('6_south_corridor_east', -0.75, -2.25, 0.0),
-                    ('7_return_observe_pose', -2.20, -1.30, 0.0),
+                    ('1_west_south_face_north', -2.25, -1.10, 1.2217),  # +70° 先在南端转向北偏东，直视 L2 西壁与北半场
+                    ('2_west_mid_l2_align', -2.25, 0.20, 1.2217),       # +70° 沿西廊正中北上，不旋转不甩尾
+                    ('3_northwest_spot', -2.25, 2.25, -0.7854),         # -45° 抵西北角开阔区，朝东南直视 L2 与中央柱
+                    ('4_north_corridor_east', -1.10, 2.25, -0.5236),    # -30° 沿北廊正中东行，斜望 L2 北壁/中央柱/东半场
+                    ('5_northwest_turn_south', -2.25, 2.25, -1.2217),   # -70° 沿北廊正中退回西北角后转向南偏东
+                    ('6_southwest_spot', -2.25, -2.25, 0.7854),         # +45° 沿西廊正中南下抵西南角，朝东北直视 L2 与中央柱
+                    ('7_south_corridor_east', -1.10, -2.25, 0.5236),    # +30° 沿南廊正中东行，斜望 L2 南壁/中央柱/东半场
+                    ('8_southwest_return', -2.25, -2.25, 0.7854),       # +45° 沿南廊正中退回西南角（仅转 15° 防甩尾扫墙）
+                    ('9_return_observe_pose', -2.25, -1.30, 0.0),       # 0° 沿西廊正中回到观察位面向东侧赛场
                 ]
                 tour_results = []
                 tour_t0 = time.monotonic()
@@ -528,9 +602,17 @@ def run_cli() -> None:
                     )
                     res = self.send_nav_goal(gx, gy, gyaw, timeout_sec=args.timeout_sec)
                     res['name'] = label
+                    ta = self.truth_audit()
+                    if ta is not None:
+                        res['truth_audit'] = ta
                     tour_results.append(res)
+                    ta_txt = (
+                        f'，真值误差 {ta["xy_err_m"]*100:.2f} cm / {ta["yaw_err_deg"]:.2f}°'
+                        if ta is not None else ''
+                    )
                     print(
-                        f'  -> 到点耗时 {res["elapsed_sec"]:.2f}s，误差 {res["err_xy_m"]*100:.2f} cm / {res["err_yaw_deg"]:.2f}°，z={res["end_state"]["z"]:.3f} m',
+                        f'  -> 到点耗时 {res["elapsed_sec"]:.2f}s，控制误差 {res["err_xy_m"]*100:.2f} cm / {res["err_yaw_deg"]:.2f}°'
+                        f'{ta_txt}，z={res["end_state"]["z"]:.3f} m',
                         file=sys.stderr, flush=True,
                     )
                 self.set_mode(0)
@@ -554,6 +636,8 @@ def run_cli() -> None:
         report: dict = {
             'stage': args.stage,
             'use_mcu': use_mcu,
+            'odom_topic': node._odom_topic,
+            'ramp_yaw_deg': round(math.degrees(node._ramp_yaw), 2),
             'cmd_topic': node._cmd_topic,
             'start_state': node.round_state(node.state()),
         }
@@ -562,19 +646,30 @@ def run_cli() -> None:
             if node.state()['y'] < -4.85:
                 print('[阶段 0a] 启动区直线离框...', file=sys.stderr, flush=True)
                 report['stage_0a_leave_start_box'] = node.leave_start_box(target_y=-4.75)
-            print('[阶段 0b] 地面 entry_map Nav2 绕行至西坡底对正位 (-3.50, 3.30)...', file=sys.stderr, flush=True)
-            report['stage_0_ground_nav_to_ramp_bottom'] = node.send_nav_goal(
-                -3.50, 3.30, -math.pi * 0.5, timeout_sec=args.timeout_sec
+            print(
+                f'[阶段 0b] 地面 entry_map Nav2 绕行至西坡底对正位 (-3.50, 3.30, yaw={math.degrees(node._ramp_yaw):.0f}°)...',
+                file=sys.stderr, flush=True,
             )
-        print('[阶段 1] 锁 yaw=-90° 沿中线直爬 9.73° 西坡至传递区 (-3.50, -1.30)...', file=sys.stderr, flush=True)
+            report['stage_0_ground_nav_to_ramp_bottom'] = node.send_nav_goal(
+                -3.50, 3.30, node._ramp_yaw, timeout_sec=args.timeout_sec
+            )
+        print(
+            f'[阶段 1] 锁 yaw={math.degrees(node._ramp_yaw):.0f}° 沿中线直爬 9.73° 西坡至传递区 (-3.50, -1.30)...',
+            file=sys.stderr, flush=True,
+        )
         report['stage_1_west_ramp_climb'] = node.climb_west_ramp()
-        print('[阶段 2] 传递区锁 yaw 纯左移 (+vy) 过 1.00 m 开口入 L1 观察位 (-2.20, -1.30)...', file=sys.stderr, flush=True)
+        print(
+            f'[阶段 2] 传递区锁 yaw={math.degrees(node._ramp_yaw):.0f}° 过 1.00 m 开口入 L1 观察位 (-2.20, -1.30)...',
+            file=sys.stderr, flush=True,
+        )
         report['stage_2_transfer_shift_to_l1'] = node.shift_transfer_into_l1()
         if args.with_nav2:
             print('[阶段 3] 切换封口 l1_map + 清图 + 限速降回 0.50 m/s 并开始 L1 导航...', file=sys.stderr, flush=True)
             report['stage_3_l1_handover_and_nav'] = node.handover_to_l1_nav2(run_l1_tour=args.l1_tour)
         node.set_mode(0)
         report['final_stop_verified'] = node.wait_stopped(timeout_sec=2.0)
+        report['final_truth_audit'] = node.truth_audit()
+        report['prior_pcd_reloc_summary'] = node.reloc_summary()
         report['total_elapsed_sec'] = round(time.monotonic() - t_all, 3)
         print(json.dumps(report, ensure_ascii=False, indent=2))
     finally:

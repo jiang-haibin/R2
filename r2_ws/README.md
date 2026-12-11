@@ -1,6 +1,6 @@
 # R2 业务工作空间使用手册（`r2_ws`）
 
-运行环境：**上位机3**（Ubuntu 22.04 + ROS 2 Humble），上位机部署路径 `/home/rc/r2_ws`，对应本仓库中的 `r2_ws/`。
+运行环境：**上位机3**（Ubuntu 22.04 + ROS 2 Humble），部署路径 `/home/rc/r2_ws`，本机源码副本位于 `tasks/r2_workspace/r2_ws/`。
 
 > **与 `r2_sim_ws` 的分工**：
 > - 要在 **Gazebo 仿真（域 `87`）** 里跑 Nav2、遥控小车或扫图 → 直接看 `~/r2_sim_ws/README.md`，每个终端统一 `source ~/r2_sim_ws/scripts/activate_ros.sh`。
@@ -59,9 +59,9 @@ bash ~/r2_ws/scripts/build_ros.sh
 ### 场景 3｜启动只读网页监控看板（`r2_monitor`，本机已验证，待同步上位机）
 **什么时候用**：在浏览器实时查看发车自检、速度拦截告警、V3 场地车位与任意 ROS 2 话题实时打印（默认 `http://127.0.0.1:8080`）。
 
-- **无 ROS 离线演示（本地 Python 即可运行）**
-  ```bash
-  python3 r2_ws/src/r2_start/scripts/r2_monitor.py --demo --port 8080
+- **Windows 本机无 ROS 离线演示**
+  ```powershell
+  D:\miniconda\envs\yolo11\python.exe tasks\r2_workspace\r2_ws\src\r2_start\scripts\r2_monitor.py --demo --port 8080
   ```
 - **上位机实机域 `81` 随通信一并启动**（同步重编 `r2_start` 后）
   ```bash

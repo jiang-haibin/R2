@@ -340,21 +340,26 @@ class TestSimRobotModelVisual(unittest.TestCase):
     def test_r2_real_3d_sdf_gravity_wheels_and_caster_toggle(self):
         sdf_text = (SIM_WS_DIR / 'models/r2_real/r2_real_3d.sdf').read_text(encoding='utf-8')
         root = ET.fromstring(sdf_text)
-        # 3D 爬坡模型必须开启重力、具备 4 只球轮旋转关节与 3D 里程计
+        # 3D 爬坡模型必须开启重力、具备 4 舵向 + 4 驱动共 8 只旋转关节与 3D 里程计
         gravs = [el.text.strip() for el in root.findall('.//link/gravity')]
         self.assertTrue(gravs and all(g == 'true' for g in gravs))
-        wheel_joints = [j.get('name') for j in root.findall('.//joint[@type="revolute"]')]
-        self.assertEqual(len(wheel_joints), 4)
+        rev_joints = [j.get('name') for j in root.findall('.//joint[@type="revolute"]')]
+        self.assertEqual(len(rev_joints), 8)
+        self.assertEqual(sum(1 for n in rev_joints if n.endswith('_steer_joint')), 4)
+        self.assertEqual(sum(1 for n in rev_joints if n.endswith('_wheel_joint')), 4)
         self.assertEqual(root.findtext('.//plugin[odom_topic="/sim/chassis/odom"]/dimensions'), '3')
-        # 校验四轮底精确落在 Z=0
+        # 校验四轮底精确落在 Z=0 且具备各向同性纯橡胶摩擦与柔度接触
         for wname in ('front_left_wheel', 'front_right_wheel', 'rear_left_wheel', 'rear_right_wheel'):
             link = root.find(f'.//link[@name="{wname}"]')
             self.assertIsNotNone(link)
             pose = np.fromstring(link.findtext('pose'), sep=' ')
             radius = float(link.findtext('collision/geometry/sphere/radius'))
             self.assertAlmostEqual(pose[2] - radius, 0.0, places=6)
+            self.assertEqual(link.findtext('collision/surface/friction/ode/mu'), '1.5')
+            self.assertEqual(link.findtext('collision/surface/friction/ode/mu2'), '1.5')
+            self.assertIsNotNone(link.find('collision/surface/contact/ode/kp'))
 
-        # 验证 field.launch.py 的 _build_r2_real_xml 可正确开关 caster_collision 且保留 ignition:expressed_in
+        # 验证 field.launch.py 的 _build_r2_real_xml 可正确开关 caster_collision
         launch_path = SIM_WS_DIR / 'launch/field.launch.py'
         tree = ast.parse(launch_path.read_text(encoding='utf-8'), filename=str(launch_path))
         fn_node = next(
@@ -372,12 +377,270 @@ class TestSimRobotModelVisual(unittest.TestCase):
             sdf_text, Path('/tmp/p.csv'), SIM_WS_DIR / 'models/r2_real/meshes',
             0.275, 0.0, 0.40, math.radians(15.0), True, False, False,
         )
-        self.assertIn('ignition:expressed_in="chassis_link"', xml_no_caster)
         root_nc = ET.fromstring(xml_no_caster)
         col_names = {c.get('name') for c in root_nc.findall('.//link[@name="chassis_link"]/collision')}
         self.assertNotIn('caster_left_collision', col_names)
         self.assertNotIn('caster_right_collision', col_names)
         self.assertIn('chassis_collision', col_names)
+
+    def test_lio_odom_bridge_se3_conversion_and_twist(self):
+        import lio_odom_bridge
+        from sim_ideal_odom import level_footprint_quat, quat_mul, quaternion_from_rpy, rpy_from_quaternion
+
+        conv = lio_odom_bridge.LioPoseConverter(
+            spawn_x=-4.35, spawn_y=-5.15, spawn_z=0.0, spawn_yaw=math.pi * 0.5,
+            lidar_x=0.275, lidar_y=0.0, lidar_z=0.40, lidar_pitch=math.radians(15.0),
+            vel_alpha=1.0,
+        )
+        # 静止零位姿应精确还原初始底盘位姿 (-4.35, -5.15, 0.0, yaw=90°)
+        p0, v0, w0 = conv.convert_lio_pose((0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 1.0), 1.0)
+        self.assertAlmostEqual(p0.x, -4.35, places=6)
+        self.assertAlmostEqual(p0.y, -5.15, places=6)
+        self.assertAlmostEqual(p0.z, 0.0, places=6)
+        r0, pi0, y0 = rpy_from_quaternion(p0.qx, p0.qy, p0.qz, p0.qw)
+        self.assertAlmostEqual(r0, 0.0, places=6)
+        self.assertAlmostEqual(pi0, 0.0, places=6)
+        self.assertAlmostEqual(y0, math.pi * 0.5, places=6)
+        self.assertEqual(v0, (0.0, 0.0, 0.0))
+
+        # 模拟侧爬西坡（车体从起点移至 (-3.50, 1.00, 0.30)，姿态 roll=-9.73°, yaw=0°）
+        t_map_base = lio_odom_bridge.RigidTransform3D(
+            pos=(-3.50, 1.00, 0.30),
+            quat=quaternion_from_rpy(math.radians(-9.73), 0.0, 0.0),
+        )
+        t_cam_lidar = conv.t_map_camera_init.inverse().compose(t_map_base).compose(conv.t_base_lidar)
+        p1, _, _ = conv.convert_lio_pose(t_cam_lidar.pos, t_cam_lidar.quat, 2.0)
+        self.assertAlmostEqual(p1.x, -3.50, places=6)
+        self.assertAlmostEqual(p1.y, 1.00, places=6)
+        self.assertAlmostEqual(p1.z, 0.30, places=6)
+        r1, pi1, y1 = rpy_from_quaternion(p1.qx, p1.qy, p1.qz, p1.qw)
+        self.assertAlmostEqual(math.degrees(r1), -9.73, places=4)
+        self.assertAlmostEqual(math.degrees(pi1), 0.0, places=4)
+        self.assertAlmostEqual(math.degrees(y1), 0.0, places=4)
+        # 验证动态调平后的 base_footprint 水平无倾角
+        q_fp = quat_mul((p1.qx, p1.qy, p1.qz, p1.qw), level_footprint_quat((p1.qx, p1.qy, p1.qz, p1.qw)))
+        rf, pf, yf = rpy_from_quaternion(*q_fp)
+        self.assertAlmostEqual(rf, 0.0, places=6)
+        self.assertAlmostEqual(pf, 0.0, places=6)
+        self.assertAlmostEqual(yf, 0.0, places=6)
+
+        # 验证沿车体 -Y 方向移动 0.032 m / 0.1 s 时局部速度差分精确等于 vy=-0.32 m/s
+        t_map_base2 = lio_odom_bridge.RigidTransform3D(
+            pos=(-3.50, 1.00 - 0.032 * math.cos(math.radians(9.73)), 0.30 + 0.032 * math.sin(math.radians(9.73))),
+            quat=quaternion_from_rpy(math.radians(-9.73), 0.0, 0.0),
+        )
+        t_cam_lidar2 = conv.t_map_camera_init.inverse().compose(t_map_base2).compose(conv.t_base_lidar)
+        _, v2, _ = conv.convert_lio_pose(t_cam_lidar2.pos, t_cam_lidar2.quat, 2.1)
+        self.assertAlmostEqual(v2[0], 0.0, places=5)
+        self.assertAlmostEqual(v2[1], -0.32, places=5)
+        self.assertAlmostEqual(v2[2], 0.0, places=5)
+
+    def test_swerve_kinematics_shortest_angle_and_hold(self):
+        import sim_swerve_drive
+
+        kin = sim_swerve_drive.SwerveKinematics(wheel_radius=0.050)
+        # 1. 纯侧爬 vy=-0.32 m/s -> 四轮全转 -90°、正转 +6.4 rad/s
+        c1 = kin.solve(0.0, -0.32, 0.0)
+        for cmd in c1.values():
+            self.assertAlmostEqual(cmd.steer_rad, -math.pi * 0.5, places=6)
+            self.assertAlmostEqual(cmd.wheel_rad_s, 6.4, places=5)
+        # 2. 反向 vy=+0.32 m/s -> 走最短转角优化：舵角保持 -90° 不转 180°，轮速直接取反为 -6.4 rad/s
+        c2 = kin.solve(0.0, +0.32, 0.0)
+        for cmd in c2.values():
+            self.assertAlmostEqual(cmd.steer_rad, -math.pi * 0.5, places=6)
+            self.assertAlmostEqual(cmd.wheel_rad_s, -6.4, places=5)
+        # 3. 零速停车 -> 保持原舵角不乱抖，轮速归零
+        c3 = kin.solve(0.0, 0.0, 0.0)
+        for cmd in c3.values():
+            self.assertAlmostEqual(cmd.steer_rad, -math.pi * 0.5, places=6)
+            self.assertEqual(cmd.wheel_rad_s, 0.0)
+        # 4. 切正向 vx=+0.25 m/s -> 舵角只需顺转 90° 回到 0°，轮速 +5.0 rad/s
+        c4 = kin.solve(0.25, 0.0, 0.0)
+        for cmd in c4.values():
+            self.assertAlmostEqual(cmd.steer_rad, 0.0, places=6)
+            self.assertAlmostEqual(cmd.wheel_rad_s, 5.0, places=5)
+
+    def test_prior_pcd_matcher_4dof_convergence_and_gating(self):
+        import numpy as np
+        import lio_odom_bridge
+        import pcd_localizer
+        from sim_ideal_odom import quaternion_from_rpy, rpy_from_quaternion
+
+        # 构造带水平地面 + L2 两正交竖墙的标准先验点云（完全约束 X/Y/Z/Yaw）
+        xs, ys = np.meshgrid(np.linspace(-4.0, 1.0, 51), np.linspace(-4.0, 1.0, 51))
+        floor = np.column_stack([xs.ravel(), ys.ravel(), np.zeros(xs.size)])
+        wy, wz = np.meshgrid(np.linspace(-1.5, 1.5, 41), np.linspace(0.0, 0.9, 19))
+        wall_x = np.column_stack([np.full(wy.size, -1.5), wy.ravel(), wz.ravel()])
+        wx, wz2 = np.meshgrid(np.linspace(-1.5, 1.5, 41), np.linspace(0.0, 0.9, 19))
+        wall_y = np.column_stack([wx.ravel(), np.full(wx.size, -1.5), wz2.ravel()])
+        prior_pts = np.vstack([floor, wall_x, wall_y])
+
+        map_idx = pcd_localizer.build_prior_map_index(prior_pts, map_voxel_m=0.05)
+        t_base_lidar = lio_odom_bridge.RigidTransform3D(
+            pos=(0.275, 0.0, 0.40),
+            quat=quaternion_from_rpy(0.0, math.radians(15.0), 0.0),
+        )
+        matcher = pcd_localizer.PriorPcdMatcher(
+            map_index=map_idx,
+            lidar_to_base=t_base_lidar.inverse(),
+            smooth_alpha=0.85,
+            max_step_xy_m=0.35,
+            max_step_yaw_rad=math.radians(10.0),
+        )
+
+        # 真实底盘位姿在 (-2.30, -2.25, 0.0, yaw=+30°)，假设纯开环 odom 漂移了 (+0.26, -0.20, +0.04, yaw=+5°)
+        t_map_base_true = lio_odom_bridge.RigidTransform3D(
+            pos=(-2.30, -2.25, 0.0),
+            quat=quaternion_from_rpy(0.0, 0.0, math.radians(30.0)),
+        )
+        t_map_lidar_true = t_map_base_true.compose(t_base_lidar)
+        t_lidar_map_true = t_map_lidar_true.inverse()
+        rot_lm = pcd_localizer.rot_matrix_from_quat(t_lidar_map_true.quat)
+        pts_lidar = (map_idx.planar_pts @ rot_lm.T) + np.array(t_lidar_map_true.pos)
+        # 注入若干 r < 0.40 m 车体自遮挡杂点，验证预处理能滤除
+        self_noise = np.array([[0.10, 0.05, 0.0], [0.20, -0.10, 0.05], [-0.15, 0.12, -0.05]])
+        pts_lidar = np.vstack([pts_lidar[::3], self_noise])
+
+        t_odom_base_drifted = lio_odom_bridge.RigidTransform3D(
+            pos=(-2.04, -2.45, 0.04),
+            quat=quaternion_from_rpy(0.0, 0.0, math.radians(35.0)),
+        )
+        for _ in range(5):
+            res = matcher.update_from_scan(pts_lidar, t_odom_base_drifted)
+            self.assertTrue(res.accepted, f'先验匹配应通过门控：{res}')
+
+        t_est = matcher.map_to_odom_transform().compose(t_odom_base_drifted)
+        self.assertLess(math.hypot(t_est.pos[0] - (-2.30), t_est.pos[1] - (-2.25)), 0.015)
+        self.assertLess(abs(t_est.pos[2] - 0.0), 0.01)
+        _, _, est_yaw = rpy_from_quaternion(*t_est.quat)
+        self.assertLess(abs(math.degrees(pcd_localizer.wrap_angle(est_yaw - math.radians(30.0)))), 0.5)
+
+        # 验证极端错配（平移 2.5 m）被门控拒绝且不污染已有纠偏量
+        prev_corr = (matcher.corr_x, matcher.corr_y, matcher.corr_z, matcher.corr_yaw)
+        t_bad = lio_odom_bridge.RigidTransform3D(pos=(0.5, 0.5, 0.0), quat=quaternion_from_rpy(0.0, 0.0, 0.0))
+        res_bad = matcher.update_from_scan(pts_lidar, t_bad)
+        self.assertFalse(res_bad.accepted)
+        self.assertEqual(prev_corr, (matcher.corr_x, matcher.corr_y, matcher.corr_z, matcher.corr_yaw))
+
+    def test_prior_pcd_matcher_degeneracy_freeze_and_rviz_prior_topic(self):
+        import numpy as np
+        import yaml
+        import lio_odom_bridge
+        import pcd_localizer
+
+        # 仅有水平地面 + 单侧沿 Y 无限延伸直墙 x=1.5（沿 Y 方向完全退化）
+        xs, ys = np.meshgrid(np.linspace(-2.0, 2.0, 41), np.linspace(-3.0, 3.0, 61))
+        floor = np.column_stack([xs.ravel(), ys.ravel(), np.zeros(xs.size)])
+        wy, wz = np.meshgrid(np.linspace(-3.0, 3.0, 61), np.linspace(0.0, 1.0, 21))
+        wall = np.column_stack([np.full(wy.size, 1.5), wy.ravel(), wz.ravel()])
+        map_idx = pcd_localizer.build_prior_map_index(np.vstack([floor, wall]), map_voxel_m=0.05)
+
+        matcher = pcd_localizer.PriorPcdMatcher(
+            map_index=map_idx,
+            lidar_to_base=lio_odom_bridge.RigidTransform3D((0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 1.0)),
+            degeneracy_eig_thresh=15.0,
+        )
+        # 在 X 偏 +0.15 m、Z 偏 +0.06 m、同时沿退化轴 Y 偏 +0.20 m
+        pts_perturbed = map_idx.planar_pts[::4] + np.array([0.15, 0.20, 0.06])
+        res = matcher.align_map_points_4dof(pts_perturbed)
+        self.assertTrue(res.accepted, f'单轴退化仍应在强约束轴生效：{res}')
+        self.assertLess(res.active_dofs, 4)
+        self.assertAlmostEqual(res.delta_x, -0.15, delta=0.015)
+        self.assertAlmostEqual(res.delta_z, -0.06, delta=0.015)
+        # 退化轴 Y 应被冻结（接近 0，不乱拉）
+        self.assertLess(abs(res.delta_y), 0.02)
+
+        rviz_path = SIM_WS_DIR / 'config/sim_lio_nav.rviz'
+        rviz_cfg = yaml.safe_load(rviz_path.read_text(encoding='utf-8'))
+        topics = [
+            d.get('Topic', {}).get('Value')
+            for d in rviz_cfg['Visualization Manager']['Displays']
+            if isinstance(d.get('Topic'), dict)
+        ]
+        self.assertIn('/prior_pcd_map', topics)
+        self.assertIn('/cloud_registered', topics)
+
+    def test_mission_runner_yaml_presets_and_overrides(self):
+        import mission_runner
+
+        missions_dir = SIM_WS_DIR / 'config/missions'
+        m_full = mission_runner.load_mission_yaml(missions_dir / 'l1_full_demo.yaml')
+        self.assertEqual(m_full['sim']['localization'], 'prior_pcd_reloc')
+        self.assertEqual(len(m_full['steps']), 15)
+
+        m_quick = mission_runner.load_mission_yaml(missions_dir / 'l1_quick_patrol.yaml')
+        self.assertAlmostEqual(m_quick['sim']['spawn']['surface_z'], 0.60, places=4)
+        self.assertEqual(len(m_quick['steps']), 6)
+
+        m_2laps = mission_runner.load_mission_yaml(missions_dir / 'l1_2laps_stress.yaml')
+        # 6 步进场/切图/降速 + 2 圈 × 9 步 = 24 步
+        self.assertEqual(len(m_2laps['steps']), 24)
+        self.assertIn('第2/2圈', m_2laps['steps'][-1]['name'])
+
+        m_build = mission_runner.load_mission_yaml(missions_dir / 'l1_pickup_to_shared_build.yaml')
+        self.assertEqual(m_build['sim']['localization'], 'prior_pcd_reloc')
+        self.assertEqual(len(m_build['steps']), 11)
+        self.assertEqual(m_build['steps'][6]['yaw_deg'], -90.0)
+        self.assertEqual(m_build['steps'][9]['x'], -0.55)
+        self.assertEqual(m_build['steps'][9]['y'], -2.25)
+
+        # 验证命令行覆写联动（--open-loop-lio / --mid-hold 2.5 / --front-climb）
+        m_ov = mission_runner.load_mission_yaml(
+            missions_dir / 'l1_full_demo.yaml',
+            override_localization='open_loop_lio',
+            override_mid_hold_sec=2.5,
+            override_ramp_yaw_deg=-90.0,
+        )
+        self.assertEqual(m_ov['sim']['localization'], 'open_loop_lio')
+        self.assertAlmostEqual(m_ov['steps'][1]['yaw_deg'], -90.0, places=4)
+        self.assertAlmostEqual(m_ov['steps'][2]['yaw_deg'], -90.0, places=4)
+        self.assertAlmostEqual(m_ov['steps'][2]['mid_hold_sec'], 2.5, places=4)
+        self.assertAlmostEqual(m_ov['steps'][3]['yaw_deg'], -90.0, places=4)
+
+        shell_out = mission_runner.emit_shell_vars(m_full, SIM_WS_DIR)
+        self.assertIn('MISSION_LOCALIZATION=prior_pcd_reloc', shell_out)
+        self.assertIn('MISSION_NEEDS_NAV2=true', shell_out)
+
+        editor_html = (SIM_WS_DIR / 'tools/sim_mission_editor.html').read_text(encoding='utf-8')
+        self.assertIn('<dialog id="paste-dialog"', editor_html)
+        self.assertIn('run_l1_full_demo.sh', editor_html)
+        self.assertIn('/api/export', editor_html)
+
+    def test_mission_editor_server_export_list_load_and_history(self):
+        import tempfile
+        import mission_editor_server
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            target_dir = root / 'custom_missions'
+            hist_path = root / 'history.json'
+            store = mission_editor_server.MissionFileStore(default_dir=target_dir, history_path=hist_path)
+
+            sample_yaml = (SIM_WS_DIR / 'config/missions/l1_quick_patrol.yaml').read_text(encoding='utf-8')
+            exp = store.export_yaml(str(target_dir), 'my_demo', sample_yaml)
+            self.assertTrue(exp['ok'])
+            self.assertEqual(exp['name'], 'my_demo.yaml')
+            self.assertEqual(exp['step_count'], 6)
+            self.assertTrue(Path(exp['path']).is_file())
+
+            listing = store.list_dir(str(target_dir))
+            self.assertEqual(len(listing['files']), 1)
+            self.assertEqual(listing['files'][0]['name'], 'my_demo.yaml')
+
+            loaded = store.load_yaml(exp['path'])
+            self.assertTrue(loaded['ok'])
+            self.assertIn('l1_map.yaml', loaded['content'])
+
+            info = store.get_info()
+            actions = [f['action'] for f in info['recent_files']]
+            self.assertEqual(actions[:2], ['import', 'export'])
+            self.assertIn(str(target_dir.resolve()), info['recent_dirs'])
+
+            # 拒绝非法 YAML 与非 yaml 扩展名
+            with self.assertRaises(ValueError):
+                store.export_yaml(str(target_dir), 'bad.yaml', 'name: bad\nsteps: []\n')
+            with self.assertRaises(ValueError):
+                store.load_yaml(str(hist_path))
 
 
 if __name__ == '__main__':
