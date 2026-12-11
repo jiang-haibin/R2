@@ -1,0 +1,942 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'">
+<title>R2 串口实验室 · 逐字节读懂通信</title>
+<style>
+:root{--ink:#15283d;--sub:#51677d;--line:#d7e1eb;--bg:#f2f6fa;--blue:#1659ba;--teal:#007968;--red:#b32532;--mono:Consolas,"SFMono-Regular",monospace;--tone:var(--blue);--tint:#eaf2ff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Segoe UI","Microsoft YaHei",sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+button,select,summary,input[type=range],input[type=checkbox]{cursor:pointer}
+button,select,input[type=number],textarea{background:white;border:1px solid #bfcedd;border-radius:8px;padding:8px 13px}
+button{font-weight:600;transition:background .12s,border-color .12s}
+button:hover:not(:disabled),select:hover{border-color:var(--tone);color:var(--tone)}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible,textarea:focus-visible{outline:3px solid #e59a18;outline-offset:3px}
+[hidden]{display:none!important}
+h1,h2,h3,p{margin:0}
+h1{font-size:23px;letter-spacing:.02em}h2{font-size:21px}h3{font-size:17px}
+small,.small{font-size:14px;color:var(--sub)}
+code,samp,.mono,pre{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.wrap{max-width:1240px;margin:auto;padding:0 26px}
+header{background:#12283e;color:white}
+.bar,.row,.between,.controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.between,.bar{justify-content:space-between}
+.bar{min-height:69px;padding-block:12px}
+.brand{display:flex;align-items:center;gap:13px}
+.mark{font:italic 800 21px var(--mono);background:#b6f2db;color:#113144;padding:5px 9px;border-radius:7px}
+.meta{font-size:14px;color:#d3e1ef}
+nav{display:flex;gap:26px}
+nav button{border:0;background:transparent;color:#bdd0e1;border-bottom:3px solid transparent;border-radius:0;padding:9px 4px 12px}
+nav button[aria-pressed=true],nav button:hover:not(:disabled){color:white;border-bottom-color:#83dec5}
+main{padding-block:22px 38px!important}
+.panel{background:white;border:1px solid var(--line);border-radius:15px;padding:23px;margin-bottom:16px;box-shadow:0 3px 8px #13283c04}
+.lead{margin-top:5px;color:var(--sub)}
+.primary,.primary:hover:not(:disabled){background:var(--tone);border-color:var(--tone);color:white}
+.strong{color:var(--tone);font-weight:700}
+.bad{color:var(--red)}.good{color:var(--teal)}
+.flow{display:grid;grid-template-columns:1fr minmax(360px,2.35fr) 1fr;gap:18px;align-items:center;padding-block:17px}
+.device{text-align:center;line-height:1.4}
+.device svg{display:block;margin:0 auto 3px;height:91px;width:150px;max-width:100%}
+.device b{font-size:18px}
+.lanes{display:grid;gap:8px}
+.lane{display:block;text-align:left;padding:10px 18px 12px;color:var(--c);border:1px solid var(--line);background:white}
+.lane[aria-pressed=true]{border-color:var(--c);background:var(--p);box-shadow:inset 0 0 0 1px var(--c)}
+.lane:hover:not(:disabled){color:var(--c);border-color:var(--c)}
+.lane .between{gap:2px 10px}.lane .small{font-weight:400}
+.lane .say{font-size:17px;font-weight:700;overflow-wrap:anywhere}
+.line{position:relative;height:2px;background:currentColor;margin:9px 2px 2px}
+.line:after{content:"";position:absolute;right:-1px;top:-4px;border-left:10px solid currentColor;border-block:5px solid transparent}
+.back .line{transform:rotate(180deg)}
+#explore[data-kind="2"]{--tone:var(--teal);--tint:#e4f7f1}
+.maphead{margin-bottom:15px}
+.maphead select{max-width:100%}
+.frame{display:flex;flex-wrap:wrap;gap:8px;margin:13px 0 17px;align-items:stretch}
+.field{flex:var(--n) 1 calc(var(--n)*44px);min-width:calc(var(--n)*42px + 6px);max-width:calc(var(--n)*110px + 28px);text-align:center}
+.fieldname{font-size:14px;font-weight:650;margin:0 0 5px;white-space:nowrap}
+.cells{display:grid;gap:2px;grid-template-columns:repeat(var(--n),minmax(0,1fr))}
+.byte{padding:9px 0 5px;line-height:1.25;background:#f0f4f8;border:1px solid #dce4ef;border-radius:6px;min-height:60px}
+.byte b{display:block;font:700 22px var(--mono)}
+.byte small{display:block;font:13px/1.5 var(--mono);margin-top:3px}
+.field.related .byte,.field.covered .byte{background:var(--tint);border-color:var(--tone)}
+.field.related .fieldname{color:var(--tone)}
+.field .byte[aria-pressed=true],.field .byte[aria-pressed=true]:hover{color:white;background:var(--tone);border-color:var(--tone)}
+.byte[aria-pressed=true] small{color:white}
+.field .byte.damaged{box-shadow:inset 0 -4px var(--red)}
+.value{font-size:13px;margin-top:5px;color:var(--sub);overflow-wrap:anywhere}
+.hint{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:14px;color:var(--sub)}
+.hint button{padding:5px 10px;font-size:14px}
+.inspector{border-top:1px solid var(--line);margin-top:16px;padding-top:19px;scroll-margin:12px}
+.inspector .controls{gap:6px}
+.focusgrid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:24px;margin-top:18px}
+.reading{display:grid;align-content:start;gap:11px}
+.eyebrow{color:var(--tone);font:600 14px/1.5 var(--mono)}
+.math{padding:11px 15px;border-left:4px solid var(--tone);background:var(--tint);border-radius:0 8px 8px 0;overflow-wrap:anywhere}
+.math b{display:block;font-size:18px}
+.digits{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;font:16px var(--mono)}
+.editor{background:#f6f9fc;border-radius:11px;padding:18px;min-width:0;align-self:start}
+.editor>*+*,.stack>*+*{margin-top:12px}
+.editor input[type=number]{min-width:0;width:136px}
+input[type=range]{accent-color:var(--tone);width:100%;margin:12px 0}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chips button{padding:6px 10px;font-size:14px}
+.flags{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+.flags label{font-size:14px;display:flex;align-items:center;gap:6px;padding:5px 0}
+.flags input{width:17px;height:17px;accent-color:var(--teal)}
+details{margin-top:13px}
+summary{color:var(--sub);font-weight:600}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;padding:15px;border-radius:8px;background:#142b42;color:#ecf5ff;font-size:14px}
+.raw{margin-top:16px;overflow-wrap:anywhere}
+textarea{width:100%;margin-block:8px;font:15px/1.6 var(--mono)}
+#crc .frame{margin-bottom:10px}
+.bits{display:flex;gap:6px;max-width:460px;margin:10px 0}
+.bits button{padding:6px 0;flex:1;min-width:0;font:700 21px var(--mono)}
+.bits small{display:block;font:12px var(--mono);margin-bottom:5px}
+.bits .changed{background:#ffe9e9;color:var(--red);border-color:#d27979}
+.compare{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:15px 0}
+.compare>div{background:#f2f6fa;padding:14px;border-radius:9px}
+.compare samp{display:block;font-size:25px;font-weight:700}
+.result{padding:13px 16px;border-radius:9px;background:#e6f6ef;color:#046551}
+.result.fail{background:#ffeded;color:#99212e}
+.steps{display:grid;grid-template-columns:minmax(220px, .8fr) minmax(0,2fr);gap:24px;margin-top:20px}
+#steps{display:grid;align-content:start;gap:6px}
+#steps button{text-align:left;border-color:transparent}
+#steps button[aria-pressed=true]{background:#eaf2ff;color:var(--blue);border-color:#a8c5ef}
+#steps span{font:14px var(--mono);margin-right:10px}
+.route{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:14px;text-align:center;margin-block:20px}
+.route .line{margin:10px 4px}
+.route .lost{border-top:2px dashed var(--red);height:2px}
+.quote{font-size:21px;font-weight:650;margin:16px 0}
+#storyBytes{word-spacing:4px;overflow-wrap:anywhere;font:16px/1.9 var(--mono);color:var(--sub)}
+#storyBytes:empty{display:none}
+#mobileBack{display:none}
+footer{font-size:13px;text-align:center;color:var(--sub)}
+.catalog{display:grid;grid-template-columns:2fr 3fr;gap:18px;margin-top:18px}
+.typeGroup{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px;margin-top:7px}
+.typeGroup button{text-align:left;padding:12px;line-height:1.55}
+.typeGroup b{display:block;font:700 22px var(--mono);color:var(--tone)}
+.typeGroup small{display:block;font-weight:400}
+#types [aria-pressed=true]:not(.byte){background:var(--tint);border-color:var(--tone);color:var(--tone);box-shadow:inset 0 0 0 1px var(--tone)}
+.pending{color:#8a4b00;font-weight:650}
+#typeDemo[data-up="true"]{--tone:var(--teal);--tint:#e4f7f1}
+#journey{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:10px}
+#journey button{font-size:14px}
+#typeDemo .route{max-width:570px;margin:14px auto}
+#typeDemo .route b{font-size:17px}
+#typeDemo .route .line{margin-bottom:0}
+#typeDemo .route span{font-weight:650;color:var(--tone)}
+#typeDemo .route .line{color:var(--tone)}
+.guideGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px}
+.guideGrid>div{background:#f4f7fa;border-radius:10px;padding:15px}
+.guideGrid h3{margin-bottom:6px}
+#typeDetail{scroll-margin-top:12px}
+#demoBytes .value{display:block}
+#typeDemo .quote{font-size:19px;margin:10px 0}
+#demoSize{font-variant-numeric:tabular-nums}
+#types details p{margin:10px 0}
+#types select{max-width:100%}
+@media(max-width:900px){
+ .catalog,.guideGrid{grid-template-columns:1fr}.catalog{gap:12px}
+ .wrap{padding-inline:15px}.panel{padding:17px}.flow{grid-template-columns:1fr 2.8fr 1fr;gap:10px}
+ .device svg{height:68px}.focusgrid{gap:14px}.field{flex-basis:calc(var(--n)*47px)}
+ .steps{grid-template-columns:1fr}#steps{display:flex;flex-wrap:wrap}
+}
+@media(max-width:680px){
+ body{font-size:15px}.wrap{padding-inline:11px}main{padding-block:12px!important}
+ h1{font-size:20px}h2{font-size:18px}.bar{gap:4px}.meta{font-size:12px}
+ nav{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}nav button{font-size:15px}
+ .typeGroup{gap:5px}.typeGroup button{padding:8px 5px;text-align:center;font-size:14px}.typeGroup small{font-size:12px}
+ .panel{padding:14px;border-radius:12px;margin-bottom:12px}
+ .flow{grid-template-columns:1fr 1fr;gap:10px;padding-top:9px}.device svg{width:90px;height:55px}
+ .device b{font-size:16px}.device .small{font-size:12px}.lanes{grid-column:1/-1;grid-row:2;gap:6px}
+ .lane{padding:7px 10px}.lane .say{font-size:15px}.lane .small{font-size:13px}
+ .focusgrid{grid-template-columns:1fr}.controls{gap:6px;max-width:100%}
+ .frame{gap:9px 6px}.field{flex-basis:calc(var(--n)*37px);min-width:calc(var(--n)*37px + 4px)}
+ .byte{min-height:48px;padding:5px 0}.byte b{font-size:19px}.byte small{font-size:12px}
+ .value{display:none}.fieldname{font-size:13px;margin-bottom:2px}
+ .editor{padding:14px}.row,.between{gap:9px}button,select{min-height:42px}
+ #mobileBack{display:inline-block}.quote{font-size:18px}.compare>div{padding:10px}
+ .flags{grid-template-columns:1fr}.bits{gap:3px}.inspectTitle{width:100%}
+}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <div class="bar"><div class="brand"><span class="mark">R2</span><h1>串口实验室</h1></div><div class="meta">2026.12.10 电控评审稿　·　离线演示</div></div>
+  <nav aria-label="学习内容"><button data-page="explore" aria-pressed="true">逐字节拆包</button><button data-page="types" aria-pressed="false">类型与机构指令</button><button data-page="crc" aria-pressed="false">试试传错一位</button><button data-page="story" aria-pressed="false">从开机到断线</button></nav>
+</div></header>
+<main class="wrap">
+<section id="explore">
+  <div class="panel flow">
+    <div class="device">
+      <svg viewBox="0 0 160 100" role="img" aria-label="上位机小型电脑">
+        <defs><linearGradient id="metal" x2=".9" y2="1"><stop stop-color="#edf4fb"/><stop offset="1" stop-color="#a5b8cc"/></linearGradient><pattern id="grille" width="5" height="8" patternUnits="userSpaceOnUse"><path d="M2 0v8" stroke="#182d44" stroke-width="2"/></pattern></defs>
+        <ellipse cx="80" cy="82" rx="65" ry="10" fill="#e6edf5"/>
+        <path d="M14 32 70 9 146 30 90 56Z" fill="url(#metal)" stroke="#657e99" stroke-linejoin="round" stroke-width="2"/>
+        <path d="M14 32 90 56V90L14 65Z" fill="#314961"/><path d="M90 56 146 30V64L90 90Z" fill="#637e99"/>
+        <g transform="matrix(1 .32 0 1 14 32)"><rect x="9" y="13" width="15" height="7" rx="1" fill="#0c2035"/><rect x="29" y="13" width="15" height="7" rx="1" fill="#0c2035"/><path d="M11 17h11m9 0h11" stroke="#66b8ff" stroke-width="2"/><circle cx="61" cy="16" r="6" fill="#172f47" stroke="#91a8bb"/><circle cx="61" cy="16" r="2.5" fill="#70efd5"/></g>
+        <path transform="matrix(1 -.46 0 1 96 59)" d="M0 0H44V20H0Z" fill="url(#grille)"/>
+        <path d="m36 30 36-14m-29 16 36-14m-29 16 36-14m-29 16 36-14" stroke="#879db4" stroke-width="2"/>
+      </svg>
+      <b>上位机</b><div class="small">决定车怎么走</div>
+    </div>
+    <div class="lanes">
+      <button class="lane" id="driveLane" style="--c:#1659ba;--p:#eef5ff" aria-pressed="true"><div class="between"><span class="say" id="driveSay"></span><span class="small">下发命令 · 每 20 ms</span></div><div class="line"></div></button>
+      <button class="lane back" id="stateLane" style="--c:#007968;--p:#eaf8f4" aria-pressed="false"><div class="between"><span class="say" id="stateSay"></span><span class="small">回传状态 · 每 50 ms</span></div><div class="line"></div></button>
+      <small style="text-align:center">点箭头切换方向。两帧可分别编辑，回报使用示例测量值。</small>
+      <button id="openTypes">类型有哪些？看抓取指令和后续扩展 →</button>
+    </div>
+    <div class="device">
+      <svg viewBox="0 0 160 100" role="img" aria-label="下位机微控制器电路板">
+        <ellipse cx="80" cy="83" rx="64" ry="10" fill="#e6edf5"/>
+        <g transform="matrix(1 .29 -.72 .57 52 6)">
+          <rect x="0" y="5" width="104" height="88" rx="6" fill="#154958"/><rect width="104" height="88" rx="6" fill="#118979" stroke="#125662" stroke-width="2"/>
+          <g stroke="#70c6a6" fill="none" stroke-width="1.4"><path d="M26 14v13l20 10M36 14v11l12 7M65 16v14l-9 8M83 18v10l-12 9M20 63h12l10-13M20 68h17l8-12M75 66H63l-9-13M86 61H68l-8-12"/></g>
+          <path d="M12 9h80M12 79h80" stroke="#163548" stroke-width="9"/><path d="M13 9h78M13 79h78" stroke="#ffcb65" stroke-width="4" stroke-dasharray="3 4"/>
+          <g transform="rotate(45 50 43)"><rect x="33" y="26" width="34" height="34" fill="#c6d4dc" stroke="#e1edf4" stroke-width="5" stroke-dasharray="2 2"/><rect x="33" y="26" width="34" height="34" rx="2" fill="#182e40"/><circle cx="39" cy="32" r="1.8" fill="#b2c1d1"/></g>
+          <rect x="-5" y="32" width="20" height="23" rx="2" fill="#ced9e5" stroke="#425971"/><path d="M-4 55h18v5H-4z" fill="#647a90"/>
+          <rect x="79" y="38" width="13" height="15" fill="#253b4d"/><rect x="77" y="57" width="7" height="4" fill="#f6cf55"/><rect x="88" y="57" width="7" height="4" fill="#a0ffa0"/>
+        </g>
+      </svg>
+      <b>下位机</b><div class="small">控制舵轮和电机</div>
+    </div>
+  </div>
+  <div class="panel">
+    <div class="between maphead" id="mapHead">
+      <div><h2 id="packetTitle"></h2><p class="lead">点任意一格看解释。格内是十六进制，方括号里是程序从 0 开始数的位置。</p></div>
+      <div class="controls"><label for="sample" class="small">换个例子</label><select id="sample"></select><button id="reset">还原</button></div>
+    </div>
+    <div class="frame" id="bytes" role="group" aria-label="可选择的串口字节"></div>
+    <div class="hint"><span id="rangeNote"></span><div class="controls"><button id="pasteBtn" aria-expanded="false" aria-controls="importBox">粘贴一帧</button><button id="copy">复制整帧</button></div></div>
+    <div id="importBox" class="raw" hidden><label for="rawInput">输入十六进制字节，支持空格、换行或连续书写</label><textarea id="rawInput" rows="2" spellcheck="false"></textarea><div class="row"><button id="import" class="primary">校验并拆解</button><span id="importMsg" role="status"></span></div></div>
+    <div class="inspector" id="detail">
+      <div class="between"><div class="inspectTitle"><div id="position" class="eyebrow"></div><h2 id="fieldTitle"></h2></div><div class="controls"><button id="prev">← 上一字节</button><button id="next">下一字节 →</button><button id="mobileBack">回到整帧</button></div></div>
+      <div class="focusgrid">
+        <div class="reading"><div class="digits" id="digits"></div><div class="math" id="math"></div><p id="meaning"></p><details id="codeBox"><summary>看接收端怎么读这几个字节（C）</summary><pre id="code"></pre></details></div>
+        <div class="editor" id="editor"></div>
+      </div>
+    </div>
+  </div>
+  <div class="panel between"><div><h3>如果传输途中有一位变了呢？</h3><p class="small">把这一帧带到下一页，比较发送值、收到的值和两边算出的 CRC。</p></div><button class="primary" id="tryCrc">用这帧做实验 →</button></div>
+</section>
+<section id="types" hidden>
+  <div class="panel">
+    <h2>第 3 个字节，决定接下来按哪张表读</h2>
+    <p class="lead">每帧都从 <code>A5 5A</code> 开始，紧跟着就是类型 <code>buf[2]</code>。点下面任意一类，看谁发给谁，以及同一位置的字节为什么会有不同含义。</p>
+    <div class="catalog">
+      <div><b>首轮评审 · 速度和底盘状态</b><div class="typeGroup" id="baseTypes"></div></div>
+      <div><span class="pending">机构扩展示例 · 编号和字段待定</span><div class="typeGroup" id="extraTypes"></div></div>
+    </div>
+    <p class="small" style="margin-top:12px">如果只有速度和状态，按方向就能分清。以后速度和抓取都往下发，类型就能告诉单片机该读哪种内容。普通停车仍发 01，使能和三轴都填零。失联时由板端自己计时停车，无需另发指令。</p>
+  </div>
+  <div class="panel" id="typeDemo">
+    <div class="between"><h2 id="demoHeading"></h2><span id="demoScope" class="small"></span></div>
+    <div id="actionPanel" class="stack" style="margin-top:14px">
+      <div class="row"><label for="operation">要做什么</label><select id="operation"></select><label for="scenario">这次发生什么</label><select id="scenario"></select></div>
+      <div id="heightRow" hidden><label for="height">目标高度示例（mm） </label><input type="number" id="height" min="0" max="65535" value="120" step="1"><p class="small">仅演示两个字节能表示的数值。零点、机械行程和越界处理待定。</p></div>
+      <p class="small" id="opHint"></p>
+      <div><b>跟着第 7 次动作走一遍</b><div id="journey" aria-label="点选收发步骤"></div></div>
+    </div>
+    <div class="route"><b>上位机</b><div id="demoRoute"></div><b>下位机</b></div>
+    <p id="demoSpeech" class="quote" aria-live="polite"></p><p id="demoWhy"></p>
+    <div id="demoWire">
+      <div id="demoBytes" class="frame" role="group" aria-label="此步骤的示例字节"></div>
+      <div class="hint"><span id="demoSize"></span><span>点任意字节看它的作用 ↓</span></div>
+      <div class="inspector reading" id="typeDetail" aria-live="polite">
+        <div id="demoPosition" class="eyebrow"></div><div id="demoMath" class="math"></div><p id="demoMeaning"></p>
+      </div>
+    </div>
+    <div class="between" style="margin-top:18px"><button id="demoReturn">去逐字节拆包页修改这帧</button><button id="demoNext" class="primary">下一步 →</button></div>
+  </div>
+  <div class="panel stack">
+    <h2>抓一次石头，为什么要区分这几个数？</h2>
+    <p>假设车已对准并停稳。上位机说“请抓一次”，下位机负责夹爪电机、限位和本地保护。下位机随后可以连续报告“已受理”“正在夹”“机构动作完成”。</p>
+    <div class="guideGrid">
+      <div><h3><code>03</code> 选消息种类</h3>看 <code>buf[2]</code>。这里的 03 表示交给机构处理。若这里写 01，下位机会按速度命令检查，连要求的长度都不同。</div>
+      <div><h3><code>01</code> 选具体动作</h3>进入 03 后，再读 <code>buf[8]</code>。01 抓、02 放、03 抬、04 翻。多一种固定动作，只需约定新的动作码及完成条件。</div>
+      <div><h3><code>07 00</code> 指这一次动作</h3>第 7 次抓取只执行一次。重发、反馈、取消都指向 7。帧序号随每次发送变化。下一次真的要再抓，才换动作号。</div>
+    </div>
+    <p>动作号仅放在这三种机构示例里。它把一次请求和后续几条反馈对应起来。示例用两字节，实际宽度、保存多久、回绕和重启后的核对办法都待评审。现有 ROS 的 <code>action_id</code> 是进程内 32 位编号，不能直接截短后当作唯一标识。</p>
+    <details open><summary>动作期间，底盘、回报和取消各管什么？</summary>
+      <p><b>开始前</b>　上位机锁 STOP，发零速并核实停稳。下位机检查急停、故障、忙闲和动作条件。条件不符时回拒绝及原因。这里只演示原地机构动作。</p>
+      <p><b>执行中</b>　速度停车帧和底盘状态仍周期收发。示例省略了穿插的帧，所以序号可跳变。02 的受理序号只确认速度命令。机构反馈不能给速度超时计时器续期，停车帧也没有取消机构的含义。</p>
+      <p><b>取消或异常</b>　05 表示请求取消。下位机按机构条件安全收尾，再回实际结果。若早已结束就回原结果。断线时如何保持负载、制动或安全停止，须由电控按机构确定。硬件急停始终独立生效。</p>
+      <p><b>结束后</b>　仍保持 STOP。任务层核实结果后再显式切换模式。抓取还要看夹持检测是否有效，必要时用视觉复核。未知就保留未知。</p>
+    </details>
+    <details><summary>04 怎么读？展开查看所有阶段码和原因码</summary>
+      <p>示例载荷依次为两字节动作号、一字节阶段、一字节原因。阶段可在受理、变化和执行期间回报。只有完成、拒绝、失败和已取消表示本次请求有最终结果。</p>
+      <p><code>01</code> 已受理　<code>02</code> 执行中　<code>03</code> 完成　<code>04</code> 拒绝（未开始）　<code>05</code> 失败（开始后异常）　<code>06</code> 已取消。</p>
+      <p>原因示例为 <code>00</code> 无附加异常、<code>01</code> 机构忙、<code>02</code> 未在限定时间到位。上位机等不到回报时只能说结果未知。它不能伪造一帧“失败”。</p>
+      <p>这些码仅供讨论。ROS 的 Goal、Feedback、Result 分别表达请求、执行进度和结束结果。拒绝在受理前处理。串口阶段值与 ROS 结果常量分开转换。串口等待回报、机构执行时限和底盘失联计时也分别处理。</p>
+    </details>
+    <details><summary>单片机代码怎么判断类型？</summary>
+      <p>先找帧头，核对方向和允许的长度，收齐并检查 CRC。下面只演示分发。两个方向放在一起方便对照，实际每端只接收发给自己的类型。各处理函数还要检查序号、参数和本地许可。</p>
+      <pre>// 示意伪代码。首轮只认识 01、02。
+switch (buf[2]) {
+  case 0x01: read_drive(buf + 6); break;  // 下位机读使能和速度
+  case 0x02: read_state(buf + 6); break;  // 上位机读状态
+  // 以下只在双方另行确认并实现后才加入
+  case 0x03: request_action(buf + 6); break;
+  case 0x04: report_action(buf + 6); break;
+  case 0x05: cancel_action(buf + 6); break;
+  default: return;  // 不执行，也不刷新速度超时
+}</pre>
+    </details>
+  </div>
+  <div class="panel stack" id="future">
+    <h2>后续增加功能，改哪个字节？</h2>
+    <div class="guideGrid">
+      <div><h3>增加一种动作</h3>仍可用 03。比如以后增加“回原点”，给它分配一个空闲动作码，约定起始条件、限位和完成信号。04、05 可以复用。</div>
+      <div><h3>动作要带参数</h3>固定抬升只需动作码。若要指定高度，可另设带参数的动作码，在后面加两字节高度。载荷多 2，长度和 CRC 随之变化。</div>
+      <div><h3>增加独立消息</h3>方向、发送频率或用途不同，可以单独分类型。例如下位机上报按钮、阵营和夹持有效性，上位机周期发送跨台定位。编号留待讨论。</div>
+    </div>
+    <div class="compare"><div>固定抬升 · 载荷 3 字节<samp>07 00　03</samp>动作 7，按约定档位抬升</div><div>指定高度 · 载荷 5 字节<samp>07 00　11　<span class="strong">78 00</span></samp>动作 7，读出目标高度 120 mm</div></div>
+    <button id="extend" class="primary">试加两个字节，指定抬升 120 mm ↑</button>
+    <details open><summary>哪些信息需要双方先说清楚？</summary>
+      <p><b>抬升与翻转</b>　先定固定档位还是连续目标。连续目标要写清零点、单位、方向、范围、超时、限位和拒绝条件。页面中的 120 mm 只是算例。</p>
+      <p><b>按钮、阵营与夹持</b>　说明谁采集、多久更新、按钮按下沿如何避免漏报，以及检测无效怎样表示。“不知道是否有石头”和“确认没有石头”需要不同取值。</p>
+      <p><b>跨台动作与定位</b>　一次上下台请求可沿用动作流程。执行时需要持续更新的车体位置和朝向可另发定位帧。先对齐坐标系、单位、时效、丢定位时的处理和板端闭环职责。</p>
+      <p><b>兼容旧板</b>　保留已有含义。新动作先验证动作码及对应长度，再执行。未知类型、未知动作或错长均不执行。双方分别编解码同一组样帧，测试重发、取消、迟到和断电恢复，再启用扩展。</p>
+    </details>
+  </div>
+</section>
+<section id="crc" hidden>
+  <div class="panel">
+    <div class="between"><h2>只改接收端的一位，看看结果</h2><div class="controls"><button id="classic">重现 200 变 456</button><button id="clean">恢复正确传输</button></div></div>
+    <p class="lead">发送端已经算好 CRC。点下面任意字节，再点 0 或 1 翻转一位。红色下划线标出传输中发生变化的位置。</p>
+    <div class="frame" id="rxBytes" aria-label="接收端字节"></div>
+    <div class="focusgrid"><div class="stack"><h3 id="bitTitle"></h3><div class="bits" id="bits"></div><div id="change"></div><div class="math" id="effect"></div></div>
+      <div><h3>接收端核对 CRC</h3><div class="compare"><div>帧尾收到的值<samp id="given"></samp></div><div>重新计算的值<samp id="calc"></samp></div></div><div class="result" role="status" id="verdict"></div></div>
+    </div>
+    <hr style="border:0;border-top:1px solid var(--line);margin:24px 0 16px">
+    <p id="crcNote"></p>
+    <details><summary>为什么还要检查帧头和序号？</summary><p class="lead">把第一个字节 A5 改掉试试。帧头在 CRC 范围外，两边算出的 CRC 仍可相同，但接收端找不到正确的起点。原样重复一条旧命令时，CRC 也会通过，接收端还要检查序号和本地控制条件。</p></details>
+  </div>
+</section>
+<section id="story" hidden>
+  <div class="panel">
+    <h2>一次直行，双方怎么配合？</h2><p class="lead">下面只挑关键帧。两端按各自周期收发，回报里带上最近受理的命令序号。</p>
+    <div class="steps"><div id="steps"></div><div>
+      <div id="storyBody" aria-live="polite"><div class="route"><b>上位机</b><div id="route"></div><b>下位机</b></div><p class="quote" id="quote"></p><p id="explain"></p><p class="math" style="margin-top:20px" id="car"></p><p class="raw" id="storyBytes"></p></div>
+      <div class="between" style="margin-top:18px"><button id="openFrame">逐字节看这帧</button><div class="controls"><button id="storyPrev">上一步</button><button class="primary" id="storyNext">下一步 →</button></div></div>
+    </div></div>
+  </div>
+  <div class="panel stack"><h3>三个超时分别由谁处理？</h3><p><b>100 ms · 下位机</b>　收不到新的有效速度命令，独立开始停车。</p><p><b>150 ms · 上位机串口</b>　状态停止更新，或最近获确认的命令太旧，锁定停车并重新确认通信。</p><p><b>250 ms · 上位机速度来源</b>　导航或对位停止给新速度，即便串口还通，上位机也发停车命令。</p><p class="small">以上为评审参数。制动开始到车轮停稳的时间和距离还要实测。</p></div>
+</section>
+<footer>R2 视觉组　·　所有收发和车速均为示例　·　仅在本页计算，实车参数待联调</footer>
+</main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const hex = n => n.toString(16).padStart(2,'0').toUpperCase();
+const bytesText = a => Array.from(a,hex).join(' ');
+const binary = n => n.toString(2).padStart(8,'0');
+const narrow = () => matchMedia('(max-width:680px)').matches;
+function button(text, action) {
+  const b=document.createElement('button');
+  b.type='button'; b.textContent=text; b.onclick=action;
+  return b;
+}
+function crc16(bytes) {
+  let crc=0xffff;
+  for (const b of bytes) {
+    crc ^= b<<8;
+    for (let i=0;i<8;i++) crc=((crc&0x8000)?(crc<<1)^0x1021:crc<<1)&0xffff;
+  }
+  return crc;
+}
+function checksum(a){return crc16(a.slice(2,-2))}
+function seal(a) {
+  const crc=checksum(a);
+  a[a.length-2]=crc&255; a[a.length-1]=crc>>>8;
+  return a;
+}
+function word(n){return [n&255,(n>>>8)&255]}
+function drive(seq,enable,x=0,y=0,z=0){
+  return seal([165,90,1,7,...word(seq),enable,...word(x),...word(y),...word(z),0,0]);
+}
+function state(seq,flags,ack,fault=0,x=0,y=0,z=0){
+  return seal([165,90,2,11,...word(seq),flags,...word(ack),...word(fault),...word(x),...word(y),...word(z),0,0]);
+}
+// 这些值是独立的教学快照。回报中的实速由示例给出，不从目标值推算。
+const samples=[
+  ['直行命令',drive(42,1,200)],
+  ['直行回报',state(15,39,42,0,180)],
+  ['停车命令',drive(41,0)],
+  ['确认停车命令',state(14,3,41)],
+  ['右移并旋转',drive(43,1,200,-100,500)],
+  ['多轴实速回报',state(16,39,43,0,190,-95,480)],
+  ['下位机超时',state(17,16,0)],
+  ['硬件急停',state(18,8,0)]
+];
+const flagNames=['受理序号有效','本地就绪','速度控制中','急停有效','命令超时','实速有效','保留','保留'];
+const flagVars=['ACK_VALID','READY','DRIVE_ACTIVE','ESTOP','LINK_TIMEOUT','VEL_VALID','保留','保留'];
+const common=[
+  ['帧头','head',0,2],['类型','type',2,1],['长度','len',3,1],['序号','seq',4,2]
+];
+function fields(kind) {
+  const speedStart=kind===1?7:11;
+  const middle=kind===1?[['使能','enable',6,1]]:[['状态位','flags',6,1],['受理序号','ack',7,2],['故障码','fault',9,2]];
+  return [...common,...middle,['前后','vx',speedStart,2],['左右','vy',speedStart+2,2],['旋转','wz',speedStart+4,2],['校验','crc',speedStart+6,2]]
+    .map(([name,key,start,size])=>({name,key,start,size,signed:['vx','vy','wz'].includes(key)}));
+}
+const fieldAt=(kind,i)=>fields(kind).find(f=>i>=f.start && i<f.start+f.size);
+function read(a,f){
+  const n=a[f.start]+(f.size===2?256*a[f.start+1]:0);
+  return f.signed && n>=32768?n-65536:n;
+}
+const fieldValue=(a,key)=>read(a,fields(a[2]).find(f=>f.key===key));
+function speed(key,n) {
+  if(!n) return '0';
+  if(key==='wz') return (n>0?'逆时针':'顺时针')+' '+Math.abs(n)/1000+' rad/s';
+  return (key==='vx'?(n>0?'向前':'向后'):(n>0?'向左':'向右'))+' '+Math.abs(n)/10+' cm/s';
+}
+function brief(a,f){
+  const n=read(a,f);
+  switch(f.key){
+    case 'head':return '起点';
+    case 'type':return n===1?'命令':'回报';
+    case 'len':return n+' 字节';
+    case 'seq':return '#'+n;
+    case 'enable':return n===1?'允许':n===0?'停车':'非法值';
+    case 'ack':return a[6]&1?'#'+n:'无效';
+    case 'flags':return '8 个开关';
+    case 'fault':return n?'故障 '+n:'无故障';
+    case 'crc':return 'CRC16';
+    default:return a[2]===2&&!(a[6]&32)?'未知':n+(f.key==='wz'?' mrad/s':' mm/s');
+  }
+}
+function frameError(a){
+  if(a.length<8)return '字节太少';
+  if(a[0]!==165||a[1]!==90)return '帧头应为 A5 5A';
+  if(![1,2].includes(a[2]))return '类型应为 01 或 02';
+  const n=a[2]===1?7:11;
+  if(a[3]!==n||a.length!==n+8)return '这种帧的长度字段应为 '+hex(n)+'，整帧应为 '+(n+8)+' 字节';
+  if(checksum(a)!==(a.at(-2)+256*a.at(-1)))return 'CRC 不一致';
+  return '';
+}
+function fieldError(a){
+  if(a[2]===1){
+    if(a[6]>1)return '使能只能为 0 或 1';
+    if(!a[6]&&a.slice(7,13).some(Boolean))return '停车帧的三个速度都应为零';
+  }else{
+    const flags=a[6];
+    if(flags&192)return '保留位应为 0';
+    if(!(flags&1)&&fieldValue(a,'ack'))return '受理序号无效时应填 0';
+    if(!(flags&32)&&a.slice(11,17).some(Boolean))return '实速无效时三轴应填 0';
+    if((flags&4)&&!(flags&2))return '执行速度控制时应同时就绪';
+    if((flags&6)&&((flags&24)||fieldValue(a,'fault')))return '故障、急停或失联期间应撤销运动许可';
+  }
+  return '';
+}
+
+let kind=1, index=7;
+const packets={1:samples[0][1].slice(),2:samples[1][1].slice()};
+const original={1:0,2:1};
+const selected={1:7,2:7};
+const custom={};
+const current=()=>packets[kind];
+let sent=[],received=[],errorIndex=0,storyIndex=0;
+function showPage(name){
+  for(const section of ['explore','types','crc','story']) $(section).hidden=section!==name;
+  document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.page===name)));
+  window.scrollTo(0,0);
+}
+function paintFrame(container,a,k,chosen,select,baseline,layout=fields(k)){
+  const active=layout.find(f=>chosen>=f.start&&chosen<f.start+f.size);
+  container.replaceChildren();
+  for(const f of layout){
+    const group=document.createElement('div');
+    const covered=(active.key==='crc'&&f.start>=2&&f.key!=='crc') ||
+                  (active.key==='len'&&f.start>=6&&f.key!=='crc');
+    group.className='field'+(f.key===active.key?' related':'')+(covered?' covered':'');
+    group.style.setProperty('--n',f.size);
+    group.innerHTML='<div class="fieldname">'+f.name+'</div><div class="cells"></div>';
+    for(let i=f.start;i<f.start+f.size;i++){
+      const b=button('',()=>select(i));
+      b.className='byte'+(baseline&&baseline[i]!==a[i]?' damaged':'');
+      b.setAttribute('aria-pressed',String(i===chosen));
+      const part=f.size===2?(f.key==='head'?(i===0?'第一字节':'第二字节'):(i===f.start?'低字节':'高字节')):'';
+      b.setAttribute('aria-label','第 '+(i+1)+' 字节，'+f.name+part+'，十六进制 '+hex(a[i]));
+      b.innerHTML='<b>'+hex(a[i])+'</b><small>['+i+']</small>';
+      b.onkeydown=e=>{
+        if(!['ArrowLeft','ArrowRight'].includes(e.key))return;
+        e.preventDefault();
+        const j=Math.max(0,Math.min(a.length-1,i+(e.key==='ArrowRight'?1:-1)));
+        select(j,false);
+        container.querySelectorAll('.byte')[j].focus();
+      };
+      group.querySelector('.cells').append(b);
+    }
+    if(!baseline)appendText(group,'div',k<=2?brief(a,f):actionLabel(a,f),'value');
+    container.append(group);
+  }
+}
+function motion(a){
+  const m=['vx','vy','wz'].map(k=>speed(k,fieldValue(a,k))).filter(s=>s!=='0');
+  return m.join('、')||'三轴为零';
+}
+function summary(a){
+  if(fieldError(a))return '检查字段设置';
+  if(a[2]===1)return '第 '+fieldValue(a,'seq')+' 号　'+(a[6]?motion(a):'请求停车');
+  if(a[6]&8)return '本地急停已触发';
+  if(a[6]&16)return '命令中断，开始停车';
+  if(fieldValue(a,'fault'))return '下位机故障 '+fieldValue(a,'fault');
+  return (a[6]&1?'已受理第 '+fieldValue(a,'ack')+' 号':'暂无受理记录')+'　'+(a[6]&32?'实测'+motion(a):'实速未知');
+}
+function explainField(a,f,i){
+  const n=read(a,f),b=a[i],k=f.key,first=f.start,low=i===first;
+  const whole=bytesText(a.slice(first,first+f.size));
+  const pos=f.size===1?'单字节':k==='head'?(low?'起始标记的第 1 个字节':'起始标记的第 2 个字节'):(low?'低字节':'高字节');
+  $('position').textContent='第 '+(i+1)+' / '+a.length+' 字节　buf['+i+']　'+pos;
+  $('fieldTitle').textContent=f.name+'  '+k+'　·　'+whole;
+  $('digits').innerHTML='<span>十六进制 <b>'+hex(b)+'</b></span><span>十进制 <b>'+b+'</b></span><span>二进制 <b>'+binary(b)+'</b></span>';
+  let title='',note='',calculation='',code='';
+  if(f.size===2&&k!=='head'){
+    const v=a[first]+256*a[first+1];
+    calculation='低字节先到。'+a[first]+' + '+a[first+1]+' × 256 = '+v+'。';
+    if(f.signed&&v>=32768)calculation+='最高位为 1，按有符号数读作 '+v+' − 65536 = '+n+'。';
+    calculation+='选中的 '+hex(b)+(low?' 是低字节，直接取 '+b+'。':' 是高字节，先算 '+b+' × 256。');
+    code='uint16_t raw = (uint16_t)buf['+first+']\n             | ((uint16_t)buf['+(first+1)+'] << 8);';
+  }
+  switch(k){
+    case 'head':
+      title='从 A5 5A 开始找一条完整消息';
+      calculation=low?'先找到 A5，再检查紧跟着的字节是不是 5A。':'只有前一个字节是 A5，这个 5A 才能与它组成帧头。';
+      note='串口送来的是连续字节。接收端找到候选起点后，还要检查类型、长度和 CRC。载荷里也能出现 A5 5A。';
+      code='bool header_ok = buf[0] == 0xA5 && buf[1] == 0x5A;';break;
+    case 'type':
+      title=n===1?'01 表示上位机发来的速度命令':'02 表示下位机发来的状态回报';
+      calculation='下一个字节才是载荷长度。';
+      note='接收端根据类型选择读法。例如同一个 buf[6]，在命令里表示允许运动，在回报里装着 8 个状态位。';
+      code='uint8_t type = buf[2];\n// 0x01 按速度命令读，0x02 按状态回报读';break;
+    case 'len':
+      title=hex(n)+' 表示载荷占 '+n+' 字节';
+      calculation='帧头 2 + 类型 1 + 长度 1 + 序号 2 + 载荷 '+n+' + 校验 2 = '+a.length+' 字节。';
+      note='高亮区是载荷，从 buf[6] 到 buf['+(a.length-3)+']。接收端据此判断还要等多少字节。';
+      code='size_t total = 8u + buf[3];\n// 核对类型对应的固定长度，再等待完整帧';break;
+    case 'seq':
+      title=(kind===1?'这是上位机发出的第 ':'这是下位机发出的第 ')+n+' 号'+(kind===1?'命令':'回报');
+      note=kind===1?'每发一帧就换一个序号，即使速度相同也要递增。重复或落后的命令不能给失联计时续期。65535 后回到 0。':'两个方向独立编号。想知道下位机受理了哪条命令，要看后面的“受理序号”。';
+      code+='\nuint16_t seq = raw;';break;
+    case 'enable':
+      title=n===0?'00 请求停车':n===1?'01 请求按三轴速度行驶':'使能值非法';
+      calculation='停车时三轴都填 0。允许控制时，三轴也可以恰好为 0。';
+      note='下位机仍需检查急停、故障和本地许可。置 1 只是上位机发出的请求。';
+      code='bool request_drive = buf[6] == 1;\n// 其余检查通过后才交给底盘控制';break;
+    case 'flags':
+      title='一个字节里放了 8 个开关';
+      calculation=hex(b)+' 写成二进制是 '+binary(b)+'，从最右边的 bit 0 开始读。';
+      note='当前置 1 的位：'+(flagNames.filter((_,j)=>b&(1<<j)).join('、')||'无')+'。用旁边的开关观察这个字节怎么变化。';
+      code='uint8_t flags = buf[6];\nbool estop = (flags & (1u << 3)) != 0;\nbool speed_valid = (flags & (1u << 5)) != 0;';break;
+    case 'ack':
+      title=a[6]&1?'下位机最近受理了第 '+n+' 号命令':'受理序号当前无效';
+      note='看状态位 bit 0 判断这个编号是否有效。上位机每秒发 50 次，下位机每秒回报 20 次，所以编号可以跳过几条。车是否真的动了还要看实速。';
+      code+='\nbool ack_valid = (buf[6] & 1u) != 0;\nuint16_t ack_seq = raw;';break;
+    case 'fault':
+      title=n===0?'故障码为 0':n===1?'通用故障':'故障码 '+n+'，具体含义待电控定义';
+      note='任何非零故障码都禁止运动。急停和失联还有各自的状态位，即使故障码为 0 也要检查。';
+      code+='\nbool has_fault = raw != 0;';break;
+    case 'crc':
+      title='校验结果为 0x'+n.toString(16).padStart(4,'0').toUpperCase()+'，线上依次发 '+whole;
+      note='对高亮的 buf[2] 到 buf['+(a.length-3)+'] 计算 CRC-16/CCITT-FALSE。接收端用相同算法重算，结果不同就丢弃这帧。';
+      code+='\n// crc16_ccitt_false 由双方按协议实现\nbool crc_ok = raw == crc16_ccitt_false(&buf[2], '+(a.length-4)+');';break;
+    default:{
+      const valid=kind===1||Boolean(a[6]&32),unit=k==='wz'?'mrad/s':'mm/s';
+      const sign={vx:'正数向前，负数向后',vy:'正数向左，负数向右',wz:'俯视时正数逆时针，负数顺时针'}[k];
+      title=!valid?'实速未知，零值仅占位':(kind===1?'目标':'实测')+f.name+'速度为 '+n+' '+unit+(n?'，即'+speed(k,n):'');
+      note=sign+'。'+(kind===1?'下位机把三个目标分量合起来，计算各个舵轮的转向和轮速。':'只有状态位 bit 5 为 1 时，才可以使用这三个实测值。');
+      code+='\nint32_t '+k+' = raw >= 32768u ? (int32_t)raw - 65536 : raw;\n// 单位 '+unit;
+    }
+  }
+  $('math').innerHTML='<b>'+title+'</b>'+calculation;
+  $('meaning').textContent=note;
+  $('code').textContent=code;
+}
+function draw(){
+  const a=current(),f=fieldAt(kind,index);
+  $('explore').dataset.kind=kind;
+  $('driveLane').setAttribute('aria-pressed',kind===1);
+  $('stateLane').setAttribute('aria-pressed',kind===2);
+  $('driveSay').textContent=summary(packets[1]);
+  $('stateSay').textContent=summary(packets[2]);
+  $('packetTitle').textContent=(kind===1?'速度命令  DRIVE':'状态回报  STATE')+'　·　'+a.length+' 字节';
+  paintFrame($('bytes'),a,kind,index,selectByte);
+  const warning=fieldError(a);
+  $('rangeNote').className=warning?'bad':'';
+  $('rangeNote').textContent=warning?'字段矛盾，接收端应检查：'+warning:
+    f.key==='crc'?'浅色框标出 CRC 覆盖范围。':f.key==='len'?'浅色框标出长度字段统计的载荷。':
+    '深色是所选字节，浅色是同一字段的其他字节。';
+  $('prev').disabled=index===0;$('next').disabled=index===a.length-1;
+  explainField(a,f,index);
+  $('sample').value=String(original[kind]);
+}
+function selectByte(i,scroll=true){
+  index=Math.min(current().length-1,Math.max(0,i));selected[kind]=index;
+  draw();renderEditor();
+  if(scroll&&narrow())$('detail').scrollIntoView({block:'start'});
+}
+function loadSample(id,focus){
+  const a=id<0?custom[-id]:samples[id][1];
+  kind=a[2];original[kind]=id;packets[kind]=a.slice();
+  selectByte(focus??7,false);
+}
+function switchKind(k){kind=k;selectByte(selected[k],false)}
+function appendText(parent,tag,text,cls=''){
+  const el=document.createElement(tag);el.textContent=text;el.className=cls;parent.append(el);return el;
+}
+function renderEditor(){
+  const a=current(),f=fieldAt(kind,index),k=f.key,box=$('editor');
+  box.replaceChildren();
+  const chips=list=>{
+    const group=document.createElement('div');group.className='chips';
+    list.forEach(([label,fn])=>group.append(button(label,fn)));box.append(group);
+  };
+  const write=(n)=>{
+    a[f.start]=n&255;
+    if(f.size===2)a[f.start+1]=(n>>>8)&255;
+    seal(a);draw();
+  };
+  if(['head','len','type','crc'].includes(k)){
+    appendText(box,'h3',k==='crc'?'亲手改错一个字节':'这个字段由帧格式决定');
+    appendText(box,'p',({
+      head:'两种消息都用 A5 5A 开头。切换方向时，可以看到帧头相同，后面的类型和长度改变。',
+      len:'命令的载荷是 1 字节使能加 6 字节速度。回报还带受理序号和故障码，载荷共 11 字节。',
+      type:'点击上方两条箭头切换收发方向，观察第 3 个字节怎么变。',
+      crc:'在拆包页改数值，发送端会重新计算帧尾。在线路实验里改数值，收到的校验字节仍保留原值，除非你改的正是校验字节。'
+    })[k]);
+    if(k==='type'){
+      const more=button('查看全部类型与机构动作 →',()=>{pickType(kind);showPage('types')});
+      more.className='primary';box.append(more);
+    }
+    box.append(button(k==='crc'?'进入传错实验':'切换到'+(kind===1?'下位机回报':'上位机命令'),()=>k==='crc'?startCrc():selectOther()));
+    function selectOther(){kind=kind===1?2:1;selectByte(index,false)}
+    return;
+  }
+  if(k==='enable'){
+    appendText(box,'h3','试着请求停车');
+    appendText(box,'p','选择停车时一起清零三轴。重新选“允许”后，需要重新填写速度。');
+    chips([['00 停车',()=>{a.fill(0,7,13);write(0)}],['01 允许',()=>write(1)]]);
+    return;
+  }
+  if(k==='flags'){
+    appendText(box,'h3','点开关，观察状态字节');
+    const group=document.createElement('div');group.className='flags';
+    flagNames.forEach((name,i)=>{
+      const label=document.createElement('label'),input=document.createElement('input');
+      input.type='checkbox';input.checked=Boolean(a[6]&(1<<i));input.disabled=i>=6;
+      input.onchange=()=>{
+        if(!input.checked&&i===0)a.fill(0,7,9);
+        if(!input.checked&&i===5)a.fill(0,11,17);
+        write(a[6]^(1<<i));
+      };
+      label.append(input,document.createTextNode('bit '+i+'　'+name));group.append(label);
+    });
+    box.append(group);appendText(box,'p','关闭有效位会清空相应数据。保留位固定为 0。','small');return;
+  }
+  const unit=f.signed?(k==='wz'?'mrad/s':'mm/s'):'';
+  appendText(box,'h3','修改'+(f.signed?(kind===1?'目标':'实测'):'')+f.name+(f.signed?'速度':''));
+  if(f.signed&&kind===1&&a[6]===0){
+    appendText(box,'p','这条命令要求停车，三个速度都要填 0。');
+    box.append(button('改为允许运动，再编辑速度',()=>{a[6]=1;seal(a);draw();renderEditor()}));return;
+  }
+  if(kind===2&&((f.signed&&!(a[6]&32))||(k==='ack'&&!(a[6]&1)))){
+    appendText(box,'p','对应的有效位为 0，这个字段目前填 0。');
+    box.append(button('把这个字段设为有效',()=>{a[6]|=f.signed?32:1;seal(a);draw();renderEditor()}));return;
+  }
+  const min=f.signed?-32768:0,max=f.signed?32767:65535;
+  const row=document.createElement('div');row.className='row';
+  const input=document.createElement('input');
+  input.type='number';input.min=min;input.max=max;input.step=1;input.value=read(a,f);
+  input.setAttribute('aria-label',f.name+' 十进制值 '+unit);
+  row.append(input,document.createTextNode(unit||'十进制整数'));box.append(row);
+  const slider=document.createElement('input');
+  slider.type='range';slider.min=-1000;slider.max=1000;slider.step=1;
+  slider.setAttribute('aria-label',f.name+' 快速调整');
+  if(f.signed)box.append(slider);
+  const error=document.createElement('div');error.className='bad small';error.setAttribute('role','status');
+  function update(n){
+    if(!Number.isInteger(n)||n<min||n>max){error.textContent='请输入 '+min+' 到 '+max+' 的整数，当前帧保留上次有效值。';return}
+    error.textContent='';write(n);
+    slider.value=Math.max(-1000,Math.min(1000,n));
+    slider.hidden=n < -1000||n > 1000;
+  }
+  function choose(n){input.value=n;update(n)}
+  input.oninput=()=>update(input.valueAsNumber);
+  slider.oninput=()=>choose(Number(slider.value));
+  const choices=f.signed?[-200,-1,0,200,456]:k==='fault'?[0,1]:[0,1,2,42,255,256,65535];
+  chips(choices.map(n=>[String(n),()=>choose(n)]));
+  box.append(error);
+  appendText(box,'p',f.signed?'试试 200、456 和 −1。看低字节、高字节和帧尾怎么变。滑杆只演示 ±1000，输入框可试完整编码范围。':'试着修改十进制值，观察线上两个字节的排列。','small');
+  appendText(box,'p','修改后，帧尾的两个 CRC 字节会自动更新。','small');
+  slider.value=read(a,f);slider.hidden=Math.abs(read(a,f))>1000;
+}
+
+// 机构帧只用于讲解，和首轮两种帧的输入、校验入口隔开。
+const typeNames=['','速度命令','底盘状态','请求动作','动作反馈','请求取消'];
+const directions=['','上位机 → 下位机','下位机 → 上位机','上位机 → 下位机','下位机 → 上位机','上位机 → 下位机'];
+const ops=[
+  [1,'抓取','GRAB','夹爪执行约定的抓取过程。是否抓到石头还要独立确认。'],
+  [2,'释放','RELEASE','夹爪执行释放。任务层还需确认石头已脱离并放在预期位置。'],
+  [3,'固定抬升','LIFT','假设双方提前约好一个档位，帧内不用传高度。试试下面的指定高度。'],
+  [4,'翻转','FLIP','假设翻转到约定终点。到位检测、方向及允许翻转的条件待电控确认。'],
+  [0x11,'指定高度抬升','带参数示例','在动作码后多发两字节目标高度。与固定抬升相比，类型仍为 03，动作码示例改为十六进制 11，长度从 03 变成 05。']
+];
+const phases=['','已受理','执行中','完成','拒绝','失败','已取消'];
+const reasons=['无附加异常','机构忙','未在限定时间到位'];
+const scenarios=['正常完成','同一次请求又到了','机构正忙','执行中取消','未能到位','最后的反馈丢了'];
+let demoType=3,scenario=0,stepIndex=0,demoOffset=8;
+function op(){return ops[$('operation').selectedIndex]}
+function actionLabel(a,f){
+  const n=read(a,f);
+  return {head:'起点',type:typeNames[n],len:n+' 字节',seq:'第 '+n+' 帧',id:'第 '+n+' 次动作',
+    op:op()[1],height:n+' mm',phase:phases[n],reason:reasons[n],crc:'CRC16'}[f.key];
+}
+function actionSteps(){
+  const name=op()[1],value=$('height').valueAsNumber;
+  const target=op()[0]===0x11?'到 '+value+' mm':'';
+  // 每个步骤依次给出标签、类型、发送序号、说明、反馈阶段和原因。
+  const ask=['请求',3,100,'请执行第 7 次动作，'+name+target+'。','假设已确认底盘停稳。下位机先检查条件，再决定是否受理。切换上面的动作，看动作码和帧尾怎么变。'];
+  const accepted=['受理',4,31,'第 7 次'+name+'已受理。','下位机记下这次请求。上位机继续等结果，此时还不能进入下一项任务。',1,0];
+  const running=['执行中',4,34,'第 7 次'+name+'正在执行。','下位机按本地反馈控制机构。底盘仍锁 STOP，双方继续交换 01 停车命令和 02 状态。',2,0];
+  const done=['完成',4,40,'第 7 次动作已完成（'+name+target+'）。','下位机已满足约定的机构完成条件。'+(op()[0]===1?'还需核实夹爪里是否真的有石头。':'任务层核实结果后才能继续。'),3,0];
+  const cancel=['请求取消',5,114,'请取消正在进行的第 7 次动作。','只给出要取消的动作号。下位机核对是否匹配，并判断能否安全收尾。发出这帧后继续等最终反馈。'];
+  switch(scenario){
+    case 1:return [ask,accepted,running,['再次收到',3,114,'又收到了第 7 次'+name+'请求。','对比第一步，帧序号由 100 变成 114，动作号仍是 7。下位机发现编号、动作和参数都相同，沿用已有记录。若同号内容不同，应拒绝冲突并核查。'],['回原进度',4,37,'第 7 次仍在执行，只执行一次。','只回已有进度。若已完成且仍有记录，可回原结果。若重启导致记录丢失，先停下核实，不能据此认定从未执行。',2,0],done];
+    case 2:return [ask,['拒绝',4,31,'机构正忙，第 7 次请求未开始。','阶段 04 表示拒绝，原因 01 表示忙。上位机先查正在执行的任务，避免反复下发。',4,1]];
+    case 3:return [ask,accepted,running,cancel,['已取消',4,40,'第 7 次动作已经安全终止。','下位机确认收尾后回阶段 06。若取消到达前动作已完成，应回实际完成结果。底盘继续保持 STOP。',6,0]];
+    case 4:return [ask,accepted,running,['失败',4,40,'第 7 次动作未能按时到位。','阶段 05 表示已开始但失败，原因 02 表示未在限定时间到位。下位机执行本地保护，上位机保留 STOP 并检查机构。',5,2]];
+    case 5:return [ask,accepted,running,['等不到结果',0,0,'没有收到最终反馈。第 7 次的结果未知。','这里没有收到字节，所以不画回包。上位机保持 STOP，检查链路并核实板端记录或实物。尤其在板端重启后，不能盲目重发或换号再做一次。查询和恢复流程待双方确认。']];
+    default:return [ask,accepted,running,done];
+  }
+}
+function actionFrame(step){
+  const [,t,seq,,,phase,reason]=step;
+  const data=word(7),layout=[...common,['动作号','id',6,2]];
+  if(t===3){
+    data.push(op()[0]);layout.push(['动作码','op',8,1]);
+    if(op()[0]===0x11){data.push(...word($('height').valueAsNumber));layout.push(['目标高度','height',9,2])}
+  }else if(t===4){
+    data.push(phase,reason);layout.push(['阶段','phase',8,1],['原因','reason',9,1]);
+  }
+  layout.push(['校验','crc',6+data.length,2]);
+  return {a:seal([165,90,t,data.length,...word(seq),...data,0,0]),layout:layout.map(([name,key,start,size])=>({name,key,start,size}))};
+}
+function demoInspect(a,layout,i,scroll){
+  demoOffset=i;
+  const t=a[2],f=layout.find(v=>i>=v.start&&i<v.start+v.size),n=read(a,f);
+  paintFrame($('demoBytes'),a,t,i,(j,s=true)=>demoInspect(a,layout,j,s),null,layout);
+  const part=f.size===2&&f.key!=='head'?(i===f.start?'低字节':'高字节'):'';
+  $('demoPosition').textContent='第 '+(i+1)+' 字节 · buf['+i+'] · '+f.name+' '+part+'　十六进制 '+hex(a[i])+'　十进制 '+a[i]+'　二进制 '+binary(a[i]);
+  const whole=bytesText(a.slice(f.start,f.start+f.size));
+  const meanings={
+    head:'这两个字节标出可能的起点。两种方向和每一类消息都一样。',
+    type:hex(t)+' 选中“'+typeNames[t]+'”。'+['','接着按使能和三轴目标速度读取。','接着按状态位、受理序号、故障和实速读取。','接着读动作号，再读动作码。只看 03 还不知道要抓还是放。','接着读动作号、阶段和原因。','接着只读要取消的动作号。'][t],
+    len:'从 buf[6] 开始数到校验前，共 '+a[3]+' 字节。序号另算，整帧是 8 + '+a[3]+' = '+a.length+' 字节。',
+    seq:'发送方给这帧排的序号是 '+n+'。两个方向各自递增。重发同一次动作时，新的帧序号可以不同。',
+    id:'这次动作编号为 7。请求、每次反馈和取消都写 07 00。它只标记这一件事，普通速度帧和底盘状态都没有这个字段。',
+    op:hex(op()[0])+' 选“'+op()[1]+'”。同一个数放在 buf[2] 会被当成消息类型。换一个动作试试，观察哪些格子变化。',
+    height:'示例目标为 '+n+' mm。120 写作十六进制 0078，低位先发就是 78 00。两端需另行约定高度基准和允许范围。',
+    phase:'本步为“'+phases[n]+'”。01 已受理，02 执行中，03 完成，04 拒绝，05 失败，06 已取消。只有后四种是最终结果。',
+    reason:'本步为“'+reasons[n]+'”。00 无附加异常，01 忙，02 未按时到位。需要和阶段一起读。',
+    crc:'对 buf[2] 到 buf['+(a.length-3)+'] 算 CRC，结果为 0x'+hex(a.at(-1))+hex(a.at(-2))+'，低字节先发。校验通过后仍需检查内容和本地条件。'
+  };
+  const pair=part?a[f.start]+' + '+a[f.start+1]+' × 256 = '+(a[f.start]+256*a[f.start+1]):'';
+  $('demoMath').textContent=f.name+'　'+whole+(pair?'　'+pair+(f.signed&&n<0?'，按有符号数读作 '+n:''):'');
+  $('demoMeaning').textContent=meanings[f.key]||({
+    enable:'01 允许运动，00 请求停车。这个位置在底盘回报里是状态位。',
+    flags:'27 表示受理序号有效、就绪、执行速度控制、实速有效。到拆包页可以逐位切换。',
+    ack:'下位机最近受理了第 42 号速度命令。实际速度请看后面三个字段。',
+    fault:'00 00 表示无故障。非零时禁止运动。'
+  })[f.key]||((t===1?'目标':'实测')+f.name+'速度为 '+n+(f.key==='wz'?' mrad/s':' mm/s')+'。'+speed(f.key,n));
+  if(scroll&&narrow())$('typeDetail').scrollIntoView({block:'nearest'});
+}
+function renderDemo(){
+  const action=demoType>=3,steps=actionSteps(),step=steps[stepIndex],t=action?step[1]:demoType;
+  const up=t===2||t===4;
+  $('typeDemo').dataset.up=String(up);
+  $('actionPanel').hidden=!action;
+  $('heightRow').hidden=op()[0]!==0x11;
+  $('opHint').textContent=op()[3]+(op()[0]===0x11?'':' 前四项名称和示例数值取自 ROS 模拟接口，串口取值待定。');
+  document.querySelectorAll('.typeGroup button').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.kind===t)));
+  $('demoHeading').textContent=t?hex(t)+'　'+typeNames[t]:'没有收到回包';
+  $('demoScope').className=action?'pending':'strong';
+  $('demoScope').textContent=action?'讨论示例 · 仅在页面演示':'首轮评审样帧';
+  $('journey').replaceChildren();
+  steps.forEach(([name],i)=>{
+    const b=button((i+1)+' '+name,()=>goStep(i));
+    b.setAttribute('aria-pressed',String(i===stepIndex));
+    if(i)$('journey').append('→');
+    $('journey').append(b);
+  });
+  $('demoRoute').className=up?'back':'';
+  $('demoRoute').innerHTML=t?'<span>'+hex(t)+' '+typeNames[t]+'</span><div class="line"></div>':'<span class="bad">未收到</span><div class="lost"></div>';
+  $('demoSpeech').textContent=action?step[3]:t===1?'请以每秒 20 厘米向前走。':'第 42 号速度命令已受理，测到每秒前进 18 厘米。';
+  $('demoWhy').textContent=action?step[4]:t===1?'上位机周期发送最新目标，草案每 20 ms 一帧。第 7 个字节是使能，后面依次是前后、左右和旋转速度。':'下位机周期报告底盘情况，草案每 50 ms 一帧。第 7 个字节变成八个状态位。后面是受理序号、故障码和三轴实速。';
+  $('demoReturn').hidden=action;
+  $('demoNext').textContent=action?(stepIndex===steps.length-1?'从请求再看一遍':'下一步 →'):'看一次抓取 →';
+  const invalid=action&&op()[0]===0x11&&(!$('height').validity.valid||!Number.isInteger($('height').valueAsNumber));
+  $('demoWire').hidden=!t||invalid;
+  $('demoNext').disabled=invalid;
+  if(invalid){$('demoSpeech').textContent='请填 0 到 65535 之间的整数。';$('demoWhy').textContent='';return}
+  if(!t){$('demoBytes').replaceChildren();return}
+  const {a,layout}=action?actionFrame(step):{a:samples[t-1][1],layout:fields(t)};
+  $('demoSize').textContent='载荷 '+a[3]+' 字节　·　整帧 '+a.length+' 字节　·　低字节先发';
+  demoInspect(a,layout,demoOffset,false);
+}
+function goStep(i){
+  stepIndex=i;
+  const t=actionSteps()[i][1];
+  demoOffset=t===5?6:8;
+  renderDemo();
+}
+function pickType(t){
+  demoType=t;
+  if(t<=2){demoOffset=2;renderDemo();return}
+  if(t===5)scenario=3;
+  else if(t===4&&scenario===5)scenario=0;
+  $('scenario').selectedIndex=scenario;
+  goStep(t===5?3:t===4?1:0);
+}
+for(let t=1;t<=5;t++){
+  const b=button('',()=>pickType(t));b.dataset.kind=t;
+  b.innerHTML='<b>'+hex(t)+'</b>'+typeNames[t]+'<small>'+directions[t]+'</small>';
+  $(t<=2?'baseTypes':'extraTypes').append(b);
+}
+ops.forEach(([n,name])=>$('operation').add(new Option(hex(n)+'　'+name)));
+scenarios.forEach(name=>$('scenario').add(new Option(name)));
+$('operation').onchange=()=>goStep(0);
+$('openTypes').onclick=()=>{scenario=0;$('operation').selectedIndex=0;pickType(3);showPage('types')};
+$('scenario').onchange=()=>{scenario=$('scenario').selectedIndex;goStep(0)};
+$('height').oninput=()=>{stepIndex=0;demoOffset=9;renderDemo()};
+$('demoNext').onclick=()=>{
+  if(demoType<3){$('operation').selectedIndex=0;scenario=0;pickType(3)}
+  else goStep((stepIndex+1)%actionSteps().length);
+};
+$('demoReturn').onclick=()=>{loadSample(demoType-1,demoOffset);showPage('explore')};
+$('extend').onclick=()=>{
+  $('operation').selectedIndex=4;$('height').value=120;scenario=0;demoType=3;$('scenario').selectedIndex=0;
+  stepIndex=0;demoOffset=9;renderDemo();$('typeDemo').scrollIntoView();
+};
+function startCrc(frame=current()){
+  sent=frame.slice();received=sent.slice();
+  errorIndex=sent[2]===1?8:12;
+  received[errorIndex]^=1;
+  renderCrc();showPage('crc');
+}
+function renderCrc(){
+  const i=errorIndex,f=fieldAt(sent[2],i),before=read(sent,f),after=read(received,f);
+  paintFrame($('rxBytes'),received,sent[2],i,j=>{errorIndex=j;renderCrc() },sent);
+  $('bitTitle').textContent='第 '+(i+1)+' 字节 · '+f.name+'　'+hex(sent[i])+' → '+hex(received[i]);
+  const bits=$('bits');bits.replaceChildren();
+  for(let bit=7;bit>=0;bit--){
+    const on=(received[i]>>>bit)&1;
+    const b=button('',()=>{received[i]^=1<<bit;renderCrc();$('bits').children[7-bit].focus({preventScroll:true})});
+    b.innerHTML='<small>bit '+bit+'</small>'+on;
+    b.setAttribute('aria-label','翻转 bit '+bit+'，当前为 '+on);
+    b.setAttribute('aria-pressed',String(Boolean(on)));
+    if((sent[i]^received[i])&(1<<bit))b.className='changed';
+    bits.append(b);
+  }
+  $('change').textContent='发送时 '+binary(sent[i])+'　收到时 '+binary(received[i]);
+  const unit=f.signed?(f.key==='wz'?' mrad/s':' mm/s'):'';
+  const format=(a,n)=>f.key==='head'||f.key==='crc'?bytesText(a.slice(f.start,f.start+f.size)):n+unit;
+  $('effect').textContent=f.name+'字段按原位置解读：'+format(sent,before)+' → '+format(received,after)+'。';
+  $('given').textContent=bytesText(received.slice(-2));
+  $('calc').textContent=bytesText(word(checksum(received)));
+  const reason=frameError(received)||fieldError(received);
+  const changed=received.some((v,j)=>v!==sent[j]);
+  const verdict=$('verdict');verdict.classList.toggle('fail',Boolean(reason));
+  verdict.textContent=reason?'拒收这帧。'+reason+'。':changed?'这次改动通过了格式和 CRC 检查。CRC 仍有漏检可能。':'格式和 CRC 通过。接收端继续检查序号、时效和本地许可。';
+  $('crcNote').textContent='右侧两组数均按线上顺序显示。重新计算时，按当前示例布局取 buf[2] 到 buf['+(sent.length-3)+']，跳过帧头和末尾两个校验字节。实际接收先检查帧头、类型和长度。';
+}
+const stages=[
+  ['上电先停车',2,'上位机先发零速度','“请保持停车。”','上位机清空旧速度，发出第 41 号命令。使能为 0，前后、左右和旋转全部为 0。','下位机保持停车，检查本地急停和故障。',6],
+  ['确认收到了',3,'下位机回报','“第 41 号停车命令已受理。”','回报本身的序号是 14，受理序号是 41。两边各自计数。这里没有有效实速，实际停稳还要靠测量确认。','收到本次停车确认后，还需要显式选择控制模式并给出新速度。',7],
+  ['下发前进速度',0,'上位机发第 42 号命令','“向前走，每秒 20 厘米。”','假设已经选择导航模式。上位机把 200 mm/s 写成 C8 00，使能填 01。其他两个速度为 0。','本地条件允许时，下位机将目标换算成各轮的方向和转速。',7],
+  ['回报实际速度',1,'下位机回报','“第 42 号已受理，测到每秒向前 18 厘米。”','受理序号为 42。状态字节 27 是十六进制，表示受理序号有效、本地就绪、正在控制速度、实速有效。','此刻目标是 20 cm/s，示例实速是 18 cm/s。两者可以不同。',11],
+  ['突然拔线',null,'串口中断','下位机收不到新命令。','下位机用自己的时钟，从最后一次受理有效新命令开始计时。坏帧和重复序号不能续期。','达到草案中的 100 ms 门限后，下位机独立开始停车。'],
+  ['板端判超时',6,'下位机本地状态','“已触发命令超时，撤销运动许可。”','状态位 bit 4 置 1，状态字节为 10。断线期间这条状态无法送达，下方展示板端拟发送的内容。','停止输出运动命令，实际停稳时间取决于制动能力。',6],
+  ['重新接线',2,'重新从停车开始','“先保持停车，重新核对双方状态。”','清掉旧缓存，重复发送新的停车命令，等待对应回报。下方复用停车样帧演示格式，实际序号随发送更新。','确认停车命令、重新选择控制模式并收到新速度后，才允许重新运动。',6]
+];
+function showStage(i){
+  storyIndex=i;
+  const [,id,way,quote,explain,car]=stages[i];
+  const a=id===null?null:samples[id][1],lost=i===4||i===5;
+  $('steps').replaceChildren();
+  stages.forEach(([name],j)=>{
+    const b=button('',()=>showStage(j));b.innerHTML='<span>'+(j+1)+'</span>'+name;
+    b.setAttribute('aria-pressed',String(i===j));$('steps').append(b);
+  });
+  $('route').className=lost?'bad':a[2]===2?'back good':'strong';
+  $('route').innerHTML=way+'<div class="'+(lost?'lost':'line')+'"></div>';
+  $('quote').textContent=quote;$('explain').textContent=explain;$('car').textContent=car;
+  $('storyBytes').textContent=a?bytesText(a):'';
+  $('openFrame').hidden=!a;
+  $('storyPrev').disabled=i===0;
+  $('storyNext').textContent=i===stages.length-1?'回到开机':'下一步 →';
+}
+function showImport(){
+  const s=$('rawInput').value.trim().replace(/0x/gi,'').replace(/[\s,，]+/g,'');
+  const msg=$('importMsg');msg.className='bad';
+  if(!/^(?:[0-9a-fA-F]{2})+$/.test(s)){msg.textContent='每个字节需要两位十六进制数。';return}
+  const a=s.match(/../g).map(x=>parseInt(x,16));
+  const error=frameError(a);
+  if(error){msg.textContent=error+'。请按 15 / 19 字节格式核对。';return}
+  const k=a[2];custom[k]=a;
+  if(!$('sample').querySelector('option[value="-'+k+'"]'))$('sample').add(new Option('粘贴的'+(k===1?'命令':'回报'),String(-k)));
+  loadSample(-k,0);
+  msg.className='good';msg.textContent='已载入，长度和 CRC 校验通过。';
+}
+samples.forEach(([title],i)=>$('sample').add(new Option(title,String(i))));
+$('sample').onchange=e=>{
+  const id=Number(e.target.value);
+  // 切换整组示例时配对命令与回报。点方向箭头时保留两边各自的编辑。
+  if(id>=0 && id<6) loadSample(id^1,[7,11,6,7,9,13][id^1]);
+  loadSample(id,id<0?0:[7,11,6,7,9,13,6,6][id]);
+};
+$('reset').onclick=()=>loadSample(original[kind],index);
+$('driveLane').onclick=()=>switchKind(1);
+$('stateLane').onclick=()=>switchKind(2);
+$('prev').onclick=()=>selectByte(index-1,false);
+$('next').onclick=()=>selectByte(index+1,false);
+$('mobileBack').onclick=()=>$('mapHead').scrollIntoView();
+$('pasteBtn').onclick=()=>{
+  $('importBox').hidden=!$('importBox').hidden;
+  $('pasteBtn').setAttribute('aria-expanded',String(!$('importBox').hidden));
+  $('importMsg').textContent='';if(!$('importBox').hidden)$('rawInput').focus();
+};
+$('import').onclick=showImport;
+$('copy').onclick=async()=>{
+  const text=bytesText(current());
+  try{
+    await navigator.clipboard.writeText(text);
+    $('copy').textContent='已复制';setTimeout(()=>$('copy').textContent='复制整帧',1600);
+  }catch{
+    if($('importBox').hidden)$('pasteBtn').click();
+    $('rawInput').value=text;$('rawInput').focus();$('rawInput').select();
+    $('importMsg').textContent='已选中整帧，请使用系统复制。';
+  }
+};
+$('tryCrc').onclick=()=>startCrc();
+$('classic').onclick=()=>startCrc(samples[0][1]);
+$('clean').onclick=()=>{received=sent.slice();renderCrc()};
+$('storyPrev').onclick=()=>showStage(Math.max(0,storyIndex-1));
+$('storyNext').onclick=()=>showStage((storyIndex+1)%stages.length);
+$('openFrame').onclick=()=>{const step=stages[storyIndex];loadSample(step[1],step[6]);showPage('explore')};
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
+  if(b.dataset.page==='crc'){
+    if($('crc').hidden)startCrc();
+  }else showPage(b.dataset.page);
+});
+loadSample(0);
+showStage(0);
+pickType(3);
+if(location.hash==='#types')showPage('types');
+window.addEventListener('hashchange',()=>{if(location.hash==='#types')showPage('types')});
+</script>
+</body>
+</html>

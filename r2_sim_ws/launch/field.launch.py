@@ -393,7 +393,7 @@ def start_field(context):
             raw_prior_pcd = LaunchConfiguration('prior_pcd').perform(context).strip()
             prior_pcd_path = (
                 Path(raw_prior_pcd).expanduser()
-                if raw_prior_pcd else (workspace / 'maps/nvwa_v3_field.pcd')
+                if raw_prior_pcd else (workspace / 'maps/field.pcd')
             )
             if not prior_pcd_path.is_file():
                 raise FileNotFoundError(f'先验 PCD 地图不存在：{prior_pcd_path}')
@@ -443,7 +443,7 @@ def generate_launch_description():
         DeclareLaunchArgument('prior_pcd_reloc', default_value='false', choices=['true', 'false'],
                               description='与 lio:=true lio_odom_bridge:=true 配合启用：在线用先验 .pcd 地图匹配校正 map→odom 动态 TF，消除开环漂移'),
         DeclareLaunchArgument('prior_pcd', default_value='',
-                              description='先验重定位 .pcd 路径，留空默认 maps/nvwa_v3_field.pcd'),
+                              description='先验重定位 .pcd 路径，留空默认 maps/field.pcd'),
         DeclareLaunchArgument('mcu', default_value='false', choices=['true', 'false'],
                               description='启用 MCU 速度仲裁并驱动理想底盘，默认保留手动扫图'),
         DeclareLaunchArgument('ideal_odom', default_value='false', choices=['true', 'false'],

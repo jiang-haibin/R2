@@ -1,4 +1,4 @@
-image: l1_map.pgm
+image: L1_open.pgm
 mode: trinary
 resolution: 0.02
 origin:

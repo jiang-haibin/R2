@@ -1,6 +1,6 @@
 # MID-360 安装、配置与排查
 
-上位机3日常启停使用 [MID-360 使用说明](README.md)。本页用于从零装机、换雷达、排查数据，以及录包回放。2026-09-27 的接入和 2026-11-30 的驱动修复均有独立记录。[首次接入](progress_2026-09-27.md) · [正式部署与复验](算法部署指南.md#正式部署与复验)
+上位机3日常启停使用 [MID-360 使用说明](README.md)。本页用于从零装机、换雷达、排查数据，以及录包回放。2026-09-27 的接入和 2026-11-30 的驱动修复均有独立记录。[首次接入](env_setup.md) · [正式部署与复验](slam_deploy.md#正式部署与复验)
 
 ## 1. 当前前提与版本
 
@@ -82,7 +82,7 @@ git rev-parse HEAD
 git describe --tags --exact-match
 ```
 
-第 5 节的脚本会在 Livox 工作空间内构建组件专用 SDK。9 月安装到 `/usr/local` 的 SDK 历史配置见[接入记录](progress_2026-09-27.md)。[SDK2 v1.3.1](https://github.com/Livox-SDK/Livox-SDK2/tree/v1.3.1)
+第 5 节的脚本会在 Livox 工作空间内构建组件专用 SDK。9 月安装到 `/usr/local` 的 SDK 历史配置见[接入记录](env_setup.md)。[SDK2 v1.3.1](https://github.com/Livox-SDK/Livox-SDK2/tree/v1.3.1)
 
 ## 5. 构建 ROS 2 驱动
 
@@ -295,13 +295,13 @@ MID360_BAG="$HOME/robot_data/bags/mid360/$(date +%Y%m%d-%H%M%S)-custommsg"
 ros2 bag record -o "$MID360_BAG" /livox/lidar /livox/imu
 ```
 
-录好后按 Ctrl+C 等待写盘，再运行 `ros2 bag info "$MID360_BAG"`。检查两路话题的类型、消息数量和持续时间。回放前正常停止实时驱动和旧定位节点。给算法回放时启用 `use_sim_time`，让算法使用录包的 `/clock`。换终端时填写已存在的录包绝对路径。[FAST-LIO2 回放命令](算法部署指南.md#52-原始录包与回放) · [Point-LIO 回放命令](Point-LIO_ROS2部署指南.md#6-原始数据回放)
+录好后按 Ctrl+C 等待写盘，再运行 `ros2 bag info "$MID360_BAG"`。检查两路话题的类型、消息数量和持续时间。回放前正常停止实时驱动和旧定位节点。给算法回放时启用 `use_sim_time`，让算法使用录包的 `/clock`。换终端时填写已存在的录包绝对路径。[FAST-LIO2 回放命令](slam_deploy.md#52-原始录包与回放) · [Point-LIO 回放命令](point_lio_guide.md#6-原始数据回放)
 
 已有 `PointCloud2` 包可用于原始点云显示。在已加载 Livox 环境的两个终端分别运行 `ros2 bag play <录包目录> --clock` 和 `rviz2 --ros-args -p use_sim_time:=true`，后者在上位机3图形桌面运行。RViz 使用 `livox_frame` 和 `/livox/lidar`。包的实际类型以 `ros2 bag info` 为准。回放期间只保留 rosbag 作为这两个话题的数据来源。
 
 ## 11. 安装外参与定位
 
-室内短测的里程计输出为 `camera_init → body`，`body` 对应算法的 IMU 参考点。雷达固定支架的俯角属于传感器到车体的安装外参。定位算法 YAML 中的雷达到 IMU 内部外参，应按设备内部定义核对。场地对齐和旧图重定位的状态见定位指南。[车体坐标约定](算法部署指南.md#7-统一车体坐标与有效性的待实现约定)
+室内短测的里程计输出为 `camera_init → body`，`body` 对应算法的 IMU 参考点。雷达固定支架的俯角属于传感器到车体的安装外参。定位算法 YAML 中的雷达到 IMU 内部外参，应按设备内部定义核对。场地对齐和旧图重定位的状态见定位指南。[车体坐标约定](slam_deploy.md#7-统一车体坐标与有效性的待实现约定)
 
 ## 12. 留存配置与验收记录
 
@@ -350,4 +350,4 @@ nmcli -f connection.id,connection.interface-name,ipv4.addresses,ipv4.never-defau
 
 驱动使用 Ctrl+C 正常停止。网络需要恢复时，在本地桌面或不经过雷达网口的 SSH 会话中先执行 `sudo nmcli connection down mid360`，再激活第 2 节记录的原连接；如需避免下次自动激活，可执行 `sudo nmcli connection modify mid360 connection.autoconnect no`。本流程没有删除原连接。
 
-配置可从第 7 节备份恢复，恢复后按同节同步安装区。2026-11-30 修复的回退资产包括旧驱动库、旧源码和校验清单，位于 `~/robot_data/deployment/mid360-shutdown-20261130/`。9 月的系统级 SDK 仍需按原有工程依赖管理。[部署备份说明](算法部署指南.md#正式部署与复验)
+配置可从第 7 节备份恢复，恢复后按同节同步安装区。2026-11-30 修复的回退资产包括旧驱动库、旧源码和校验清单，位于 `~/robot_data/deployment/mid360-shutdown-20261130/`。9 月的系统级 SDK 仍需按原有工程依赖管理。[部署备份说明](slam_deploy.md#正式部署与复验)

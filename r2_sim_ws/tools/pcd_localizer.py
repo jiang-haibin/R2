@@ -666,7 +666,7 @@ def main() -> None:
     class PriorPcdLocalizerNode(Node):
         def __init__(self) -> None:
             super().__init__('pcd_localizer')
-            default_pcd = str(Path(__file__).resolve().parents[1] / 'maps/nvwa_v3_field.pcd')
+            default_pcd = str(Path(__file__).resolve().parents[1] / 'maps/field.pcd')
             self.declare_parameter('prior_pcd', default_pcd)
             self.declare_parameter('cloud_topic', '/cloud_registered_body')
             self.declare_parameter('odom_topic', '/odom')

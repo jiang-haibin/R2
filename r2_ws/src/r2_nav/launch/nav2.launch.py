@@ -18,10 +18,10 @@ from launch_ros.parameter_descriptions import ParameterValue
 
 
 def _resolve_speed_profile(raw_profile: str, map_path: Path) -> str:
-    """解析最终速度档位：auto 时按地图区分台下 entry_map (0.8 m/s) 与台上 L1/L2 (0.5 m/s)。"""
+    """解析最终速度档位：auto 时按地图区分台下 ground (0.8 m/s) 与台上 L1/L2 (0.5 m/s)。"""
     if raw_profile != 'auto':
         return raw_profile
-    return 'ground' if map_path.stem.startswith('entry') else 'platform'
+    return 'ground' if map_path.stem.lower().startswith(('ground', 'entry')) else 'platform'
 
 
 def _build_nav_nodes(context):
@@ -29,7 +29,7 @@ def _build_nav_nodes(context):
     map_raw = LaunchConfiguration('map').perform(context).strip()
     if not map_raw:
         raise ValueError(
-            '必须通过 map:=/path/to/l1_map.yaml 显式指定二维地图 YAML 路径'
+            '必须通过 map:=/path/to/L1.yaml 显式指定二维地图 YAML 路径'
         )
     map_path = Path(map_raw).expanduser().resolve()
     if not map_path.is_file():
@@ -174,7 +174,7 @@ def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument(
             'map',
-            default_value=str(Path.home() / 'r2_sim_ws/maps/l1_map.yaml'),
+            default_value=str(Path.home() / 'r2_sim_ws/maps/L1.yaml'),
             description='二维占据地图 YAML 路径（默认指向仿真 L1 封口图）',
         ),
         DeclareLaunchArgument(
@@ -189,7 +189,7 @@ def generate_launch_description():
         ),
         DeclareLaunchArgument(
             'speed_profile', default_value='auto', choices=['auto', 'platform', 'ground', 'fast'],
-            description='速度档位：auto 按地图自动选（台下 entry_map=0.8 m/s，L1/L2=0.5 m/s）；也可显式传 platform/ground/fast',
+            description='速度档位：auto 按地图自动选（台下 ground=0.8 m/s，L1/L2=0.5 m/s）；也可显式传 platform/ground/fast',
         ),
         DeclareLaunchArgument(
             'lidar_points_topic', default_value='/livox/lidar/points',

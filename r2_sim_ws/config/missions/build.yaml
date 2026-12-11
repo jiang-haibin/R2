@@ -1,12 +1,28 @@
+# ==============================================================================
+# 任务名称：build.yaml — 上坡 -> 交接区外抓石对位 -> L1 南侧公共建造区搭建对位
+#
+# 功能说明：
+#   模拟单次核心比赛作业路线：
+#   1. 地面启动区离框并绕行西坡底，锁 yaw=0° 侧爬 9.73° 西坡，直过 1.00 m 窄口入 L1；
+#   2. 切封口地图 L1.yaml、降速 0.50 m/s；
+#   3. 旋转至 yaw=-90° 使右侧夹爪(-Y)朝西正对交接区，停稳模拟抓取 2 秒；
+#   4. 经西南角防切角过渡（转向 +45° 让车头 +X 雷达直视 L2 中央柱拉回定位），
+#      驶至 L1 南侧公共建造区 (-0.55, -2.25, +45°) 停稳模拟搭建 2 秒。
+#
+# 默认配置：
+#   - 车型：r2_real_3d | 定位：prior_pcd_reloc | 初始地图：maps/ground.yaml
+#   - 运行：bash ~/r2_sim_ws/scripts/run_mission.sh --mission ~/r2_sim_ws/config/missions/build.yaml
+# ==============================================================================
+
 name: "红方上坡 -> 交接区外抓石对位 -> L1公共建造区搭建对位"
-description: "先验 .pcd 闭环重定位标准作业流：锁 yaw=0° 侧爬上坡与过窄口 -> 切图降速 -> 交接区外右爪(-Y)朝西抓石 -> 经西南角至 L1 南侧公共建造区，右爪(-Y)朝东南对准建塔点同时雷达(+X)直视 L2 中央柱"
+description: "先验 field.pcd 闭环重定位标准作业流：锁 yaw=0° 侧爬上坡与过窄口 -> 切图降速 -> 交接区外右爪(-Y)朝西抓石 -> 经西南角至 L1 南侧公共建造区对位"
 version: 1
 
 sim:
   robot_model: r2_real_3d
   localization: prior_pcd_reloc
-  prior_pcd: maps/nvwa_v3_field.pcd
-  initial_map: maps/entry_map.yaml
+  prior_pcd: maps/field.pcd
+  initial_map: maps/ground.yaml
   use_stvl: false
   spawn:
     x: -4.35
@@ -57,8 +73,8 @@ steps:
     speed: 0.25
 
   - type: switch_map
-    name: "5_切换封口l1_map并清代价地图"
-    map: maps/l1_map.yaml
+    name: "5_切换封口L1地图并清代价地图"
+    map: maps/L1.yaml
 
   - type: set_speed
     name: "6_降回台上安全速度0.50m/s"

@@ -25,7 +25,7 @@ bash ~/r2_ws/scripts/build_ros.sh
 ```bash
 source ~/r2_sim_ws/scripts/activate_ros.sh
 ros2 launch r2_nav nav2.launch.py \
-  map:="$HOME/r2_sim_ws/maps/l1_map.yaml" \
+  map:="$HOME/r2_sim_ws/maps/L1.yaml" \
   use_sim_time:=true \
   use_stvl:=true
 ```
@@ -34,7 +34,7 @@ ros2 launch r2_nav nav2.launch.py \
 
 | 参数 | 默认值 | 说明 |
 | --- | --- | --- |
-| `map` | `~/r2_sim_ws/maps/l1_map.yaml` | 二维占据图 YAML 路径（找不到会直接报错退出） |
+| `map` | `~/r2_sim_ws/maps/L1.yaml` | 二维占据图 YAML 路径（找不到会直接报错退出） |
 | `params_file` | `<r2_nav>/config/nav2_l1.yaml` | 裁剪版主参数文件 |
 | `use_sim_time` | `true` | 仿真用 `true`，上实车改为 `false` |
 | `use_stvl` | `false` | 设为 `true` 叠加 `nav2_stvl_override.yaml` 并拉起 `cloud_filter` |
@@ -52,7 +52,7 @@ ros2 service call /set_mode r2_msgs/srv/SetMode '{mode: 1}'
 ros2 service call /set_mode r2_msgs/srv/SetMode '{mode: 0}'
 
 # 3. 换层或进入 L1 落稳后：动态切图并清空代价地图残影
-ros2 service call /map_server/load_map nav2_msgs/srv/LoadMap "{map_url: '$HOME/r2_sim_ws/maps/l2_map.yaml'}"
+ros2 service call /map_server/load_map nav2_msgs/srv/LoadMap "{map_url: '$HOME/r2_sim_ws/maps/L2.yaml'}"
 ros2 service call /global_costmap/clear_entirely_global_costmap nav2_msgs/srv/ClearEntireCostmap '{}'
 ros2 service call /local_costmap/clear_entirely_local_costmap nav2_msgs/srv/ClearEntireCostmap '{}'
 
@@ -70,10 +70,10 @@ ros2 param set /cloud_filter carrying_block false
 - **发了目标点（或 RViz 点了 `2D Goal Pose`），全局路径出来了但车不动**：
   1. 先查 `ros2 topic echo /mcu_state --once`，确认 `control_mode` 是否为 `1 (NAV)`（默认 `0 = STOP` 会丢弃 `/cmd_vel_nav`）；
   2. 查 `ros2 topic hz /cmd_vel_nav` 与 `ros2 topic echo /odom --once`，确认 `/odom` 有持续更新且 `twist` 非全零。
-- **规划报失败或贴边不走**：确认目标点落在地图白色安全区内（台沿内缩黑带与 L2 台面在 `l1_map` 中均为禁行区，且 `allow_unknown: false` 禁止穿越未知区）。
+- **规划报失败或贴边不走**：确认目标点落在地图白色安全区内（台沿内缩黑带与 L2 台面在 `L1.yaml` 中均为禁行区，且 `allow_unknown: false` 禁止穿越未知区）。
 - **切入 LIO 传感器定位前**：必须关闭 `ideal_odom:=true`（`field.launch.py` 已强制拦截同开），并在 `lio_bringup` 补齐 `odom → base_link` 与非零 `/odom.twist`。
 
 ## 5. 交互式原理图解（离线浏览器直接打开）
 
-- [`docs/r2_dependency_dag.html`](docs/r2_dependency_dag.html)：R2 扫图 → 定位 → Nav2 → `r2_mcu` 节点与话题/TF 依赖拓扑图（点击节点高亮上下游前驱与后继）。
-- [`docs/r2_nav_unified_sandbox.html`](docs/r2_nav_unified_sandbox.html)：全流程多坐标系交互沙盒（四幕演示赛前扫图对齐 `map`、启动与 TF 建立、Nav2 导航发速、动态漂移与重定位拉回；支持切换 `map`/`odom`/`base_link`/`mid360` 网格与实时观察车体坐标、速度指令）。
+- [`docs/interactive/dependency_dag.html`](../../../../docs/interactive/dependency_dag.html)：R2 扫图 → 定位 → Nav2 → `r2_mcu` 节点与话题/TF 依赖拓扑图（点击节点高亮上下游前驱与后继）。
+- [`docs/interactive/nav_sandbox.html`](../../../../docs/interactive/nav_sandbox.html)：全流程多坐标系交互沙盒（四幕演示赛前扫图对齐 `map`、启动与 TF 建立、Nav2 导航发速、动态漂移与重定位拉回；支持切换 `map`/`odom`/`base_link`/`mid360` 网格与实时观察车体坐标、速度指令）。

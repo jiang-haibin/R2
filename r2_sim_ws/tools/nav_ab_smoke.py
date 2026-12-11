@@ -4,7 +4,7 @@
   终端 1: source ~/r2_sim_ws/scripts/activate_ros.sh
           ros2 launch ~/r2_sim_ws/launch/field.launch.py mcu:=true lio:=false ideal_odom:=true
   终端 2: source ~/r2_sim_ws/scripts/activate_ros.sh
-          ros2 launch r2_nav nav2.launch.py map:=$HOME/r2_sim_ws/maps/l1_map.yaml
+          ros2 launch r2_nav nav2.launch.py map:=$HOME/r2_sim_ws/maps/L1.yaml
   终端 3: source ~/r2_sim_ws/scripts/activate_ros.sh
           python3 ~/r2_sim_ws/tools/nav_ab_smoke.py
 """

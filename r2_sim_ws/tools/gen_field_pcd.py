@@ -495,7 +495,7 @@ def build_parser() -> argparse.ArgumentParser:
     ws_dir = Path(__file__).resolve().parents[1]
     parser = argparse.ArgumentParser(description='从 nvwa_v3.sdf 生成标准场地 .pcd 点云图')
     parser.add_argument('--sdf', type=Path, default=ws_dir / 'worlds/nvwa_v3.sdf', help='输入 SDF 场地模型路径')
-    parser.add_argument('-o', '--output', type=Path, default=ws_dir / 'maps/nvwa_v3_field.pcd', help='输出 .pcd 路径')
+    parser.add_argument('-o', '--output', type=Path, default=ws_dir / 'maps/field.pcd', help='输出 .pcd 路径')
     parser.add_argument('--resolution', type=float, default=0.02, help='表面采点间距（m，默认 0.02）')
     parser.add_argument('--yaw-deg', type=float, default=0.0, help='绕场地中心 Z 轴旋转角度（度，默认 0.0）')
     parser.add_argument(

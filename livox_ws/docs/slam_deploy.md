@@ -54,7 +54,7 @@
 
 无输入验收在具有相同主机地址的独立网络命名空间内完成。真雷达物理拔线后的停机和恢复另待现场验证。测试所启的节点已退出，接收端口已释放。
 
-维护入口为 `bash ~/livox_ws/scripts/build_ros.sh`，负责加载干净的 Humble 环境、构建组件专用 SDK 和 Livox 驱动。原源码、原组件库、补丁、校验清单及实测日志保存在上位机 `~/robot_data/deployment/mid360-shutdown-20261130/`。正式驱动组件的 SHA-256 为 `dbf133b0f939881b25e652304f389bad7b1ddce98dfb96afc18ec9124f82538b`。[重建说明](使用与环境结构.md#5-构建-ros-2-驱动)
+维护入口为 `bash ~/livox_ws/scripts/build_ros.sh`，负责加载干净的 Humble 环境、构建组件专用 SDK 和 Livox 驱动。原源码、原组件库、补丁、校验清单及实测日志保存在上位机 `~/robot_data/deployment/mid360-shutdown-20261130/`。正式驱动组件的 SHA-256 为 `dbf133b0f939881b25e652304f389bad7b1ddce98dfb96afc18ec9124f82538b`。[重建说明](env_setup.md#5-构建-ros-2-驱动)
 
 #### 单终端扫描入口与退出自动存图
 
@@ -64,7 +64,7 @@
 
 ## 2026-10-22 工程方案与历史操作
 
-本文负责 FAST-LIO2 的里程计、建图和重定位步骤，并说明两算法共用工程的安排；Point-LIO 的算法细节见 [Point-LIO 部署指南](Point-LIO_ROS2部署指南.md)。
+本文负责 FAST-LIO2 的里程计、建图和重定位步骤，并说明两算法共用工程的安排；Point-LIO 的算法细节见 [Point-LIO 部署指南](point_lio_guide.md)。
 
 下文保留 10 月 22 日的源码可行性核查、建图和重定位设计。已有上位机3的操作入口见 [MID-360 使用说明](README.md)。统一启动包和车体接口适配器仍属后续设计。
 
@@ -129,7 +129,7 @@
 
 ### 3.1 先核查旧环境
 
-依据 [软件现状](../../software_status.md) 和 [2026-09-27 记录](progress_2026-09-27.md)，上位机3已有 Humble 和 livox_ws 的构建及短时取流证据。当日雷达口为 enp3s0、主机 192.168.1.50、雷达 192.168.1.102；这些不是今日实时状态。
+依据 [软件现状](../../software_status.md) 和 [2026-09-27 记录](env_setup.md)，上位机3已有 Humble 和 livox_ws 的构建及短时取流证据。当日雷达口为 enp3s0、主机 192.168.1.50、雷达 192.168.1.102；这些不是今日实时状态。
 
 CUP 与 RC 共机，先核查后台与手动实例。参见 [CUP 归档](D:/cup/README.md) 和 [使用指南](D:/cup/cup_ws/USAGE.md)。不因 CUP 结束而删除共享依赖、停服务或覆盖配置。
 
@@ -146,7 +146,7 @@ systemctl status cup.target 'cup@*.service' --no-pager
 pgrep -af 'livox|LivoxViewer|livox_viewer|fastlio|pointlio|lidar_localization|odin'
 ~~~
 
-实际地址改变时使用现场值。已有 SDK 和驱动优先复用。从零安装见 [MID-360 安装与排查](使用与环境结构.md)。官方驱动 `build.sh` 会清理构建和安装目录，项目重建入口为 `~/livox_ws/scripts/build_ros.sh`。
+实际地址改变时使用现场值。已有 SDK 和驱动优先复用。从零安装见 [MID-360 安装与排查](env_setup.md)。官方驱动 `build.sh` 会清理构建和安装目录，项目重建入口为 `~/livox_ws/scripts/build_ros.sh`。
 
 核对 Livox 包时，在新 Bash 终端加载驱动工作空间。
 
@@ -227,7 +227,7 @@ cp -i ~/lio_ws/src/Point-LIO/config/mid360.yaml ~/lio_ws/config/pointlio/mid360.
 
 ## 4. MID-360 数据入口与 FAST-LIO2 里程计
 
-按 [实机日常启动](README.md) 启动一份 `CustomMsg` 驱动和 FAST-LIO2，数据类型和频率见 [启动与验证](使用与环境结构.md#9-启动与验证)。保留点级 `offset_time` 和 IMU 原始时间戳，核查同一时域、单调性与单位。[官方驱动入口](https://github.com/Livox-SDK/livox_ros_driver2/blob/1.2.6/launch_ROS2/msg_MID360_launch.py)
+按 [实机日常启动](README.md) 启动一份 `CustomMsg` 驱动和 FAST-LIO2，数据类型和频率见 [启动与验证](env_setup.md#9-启动与验证)。保留点级 `offset_time` 和 IMU 原始时间戳，核查同一时域、单调性与单位。[官方驱动入口](https://github.com/Livox-SDK/livox_ros_driver2/blob/1.2.6/launch_ROS2/msg_MID360_launch.py)
 
 FAST 完整参数中重点核查：
 
@@ -287,7 +287,7 @@ stat ~/robot_data/maps/fastlio/site_20261022/map.pcd
 
 ### 5.2 原始录包与回放
 
-录制命令和格式核对见 [录包与回放](使用与环境结构.md#10-录包与回放)。
+录制命令和格式核对见 [录包与回放](env_setup.md#10-录包与回放)。
 
 回放时停止真实驱动和旧前端。先启动 FAST：
 
@@ -448,4 +448,4 @@ map → odom                     仅旧地图定位模式，由定位器发布
 
 当前可确认的是源码结构与接口设计可行；仍待确认的是共同环境编译、传感器时间、地图质量、车体标定、重定位成功率及整车稳定性。没有现场旧地图时只能另做已知起点初始化与漂移校正方案，不能认为换成 MID-360 或共用工程就自动免预建图。
 
-本轮仅维护这份 FAST-LIO2 指南和 [Point-LIO 指南](Point-LIO_ROS2部署指南.md)，保留驱动历史记录；未创建或保留运行脚本与配置工程。
+本轮仅维护这份 FAST-LIO2 指南和 [Point-LIO 指南](point_lio_guide.md)，保留驱动历史记录；未创建或保留运行脚本与配置工程。

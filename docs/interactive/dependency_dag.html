@@ -132,11 +132,11 @@
         id: 'map2d', x: 10, y: 230, w: 192, h: 82,
         title: '3. 2D 分层导航图',
         lines: {
-          real: ['l1_map / l2_map (.pgm)', '台沿内缩涂黑 + 封坡口', '与赛场 map 同原点'],
-          sim2: ['gen_2d_maps.py 解析 SDF', 'l1_map / l2_map (.pgm)', '台沿涂黑防悬崖'],
-          sim1: ['gen_2d_maps.py 解析 SDF', 'l1_map.yaml (600×600)', '封坡口 + 台沿内缩黑边']
+          real: ['L1 / L2 (.pgm)', '台沿内缩涂黑 + 封坡口', '与赛场 map 同原点'],
+          sim2: ['gen_2d_maps.py 解析 SDF', 'L1 / L2 (.pgm)', '台沿涂黑防悬崖'],
+          sim1: ['gen_2d_maps.py 解析 SDF', 'L1.yaml (600×600)', '封坡口 + 台沿内缩黑边']
         },
-        output: 'l1_map / l2_map (.pgm/.yaml)',
+        output: 'L1 / L2 (.pgm/.yaml)',
         detail: '给 Nav2 规划路径用的 2D 禁行图（不是 3D 定位 PCD！）；台沿悬崖靠这里提前涂黑防跌落。'
       },
 
@@ -206,7 +206,7 @@
         lines: {
           real: ['发布 /map 静态占据栅格', '进L1/跨L2调 load_map 切图'],
           sim2: ['单启 map_server 砍掉 AMCL', '避免与旧图匹配抢 map→odom'],
-          sim1: ['加载 l1_map.yaml 封坡口', '无 AMCL，完全吃外部 TF']
+          sim1: ['加载 L1.yaml 封坡口', '无 AMCL，完全吃外部 TF']
         },
         output: '/map (2D 静态代价层)',
         detail: '只负责把 2D 占据图发成 /map 给 Nav2，绝不启动官方 AMCL，所以不会跟第 6 步抢发 map→odom。'

@@ -21,6 +21,7 @@ venv/
 *.onnx
 *.ncnn.bin
 *.pcd
+!r2_sim_ws/maps/field.pcd
 *.bag
 *.db3
 *.mcap

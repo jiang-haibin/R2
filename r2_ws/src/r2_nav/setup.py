@@ -10,7 +10,6 @@ setup(
         ('share/r2_nav', ['package.xml']),
         ('share/r2_nav/launch', glob('launch/*.launch.py')),
         ('share/r2_nav/config', glob('config/*.yaml') + glob('config/*.xml') + glob('config/*.rviz')),
-        ('share/r2_nav/docs', glob('docs/*.html')),
     ],
     install_requires=['setuptools'],
     zip_safe=False,

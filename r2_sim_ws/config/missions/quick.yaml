@@ -1,12 +1,25 @@
+# ==============================================================================
+# 任务名称：quick.yaml — 红方 L1 台上快速 4 点验证（约 30 秒）
+#
+# 功能说明：
+#   跳过地面进场与爬坡，直接出生在红方 L1 观察位 (-2.25, -1.30, z=0.60)，
+#   加载封口地图 L1.yaml 走完“西廊 -> 西北角 -> 北廊东端驻停 -> 原路返回观察位”，
+#   用于快速调试 Nav2 参数、点云滤波与先验 field.pcd 重定位精度。
+#
+# 默认配置：
+#   - 车型：r2_real_3d | 定位：prior_pcd_reloc | 地图：maps/L1.yaml
+#   - 运行：bash ~/r2_sim_ws/scripts/run_mission.sh --mission ~/r2_sim_ws/config/missions/quick.yaml
+# ==============================================================================
+
 name: "红方L1台上快速4点巡航验证"
-description: "直接出生在 L1 观察位，跳过地面与爬坡，约 30 秒快速验证先验 .pcd 重定位与 Nav2 参数"
+description: "直接出生在 L1 观察位，跳过地面与爬坡，约 30 秒快速验证先验 field.pcd 重定位与 Nav2 参数"
 version: 1
 
 sim:
   robot_model: r2_real_3d
   localization: prior_pcd_reloc
-  prior_pcd: maps/nvwa_v3_field.pcd
-  initial_map: maps/l1_map.yaml
+  prior_pcd: maps/field.pcd
+  initial_map: maps/L1.yaml
   use_stvl: false
   spawn:
     x: -2.25

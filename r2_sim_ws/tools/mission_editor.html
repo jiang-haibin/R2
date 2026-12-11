@@ -86,6 +86,52 @@
     .top-actions .btn-teal { background: #0f8b76; border-color: #0f8b76; color: #fff; }
     .top-actions .btn-primary { background: #1d6ad6; border-color: #1d6ad6; color: #fff; }
 
+    /* 顶栏常驻工作台连接与导出目录状态条 */
+    .conn-strip {
+      border-bottom: 1px solid var(--line);
+      font-size: 13px;
+    }
+    .conn-strip-inner {
+      max-width: 1620px;
+      margin: 0 auto;
+      padding: 7px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .conn-online { background: #e6f7f2; color: #0a5247; border-bottom-color: #a9e5d7; }
+    .conn-offline { background: #fff5e3; color: #7a4204; border-bottom-color: #f3ce91; }
+    .conn-text { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+    .conn-path {
+      font-family: var(--mono);
+      background: rgba(255, 255, 255, .75);
+      border: 1px solid rgba(16, 37, 59, .14);
+      padding: 1px 7px;
+      border-radius: 6px;
+      max-width: 560px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .conn-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .conn-link {
+      display: inline-flex;
+      align-items: center;
+      padding: 4px 10px;
+      min-height: 30px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      text-decoration: none;
+      background: var(--blue);
+      color: #fff;
+      border: 1px solid var(--blue);
+    }
+    .conn-link:hover { filter: brightness(1.06); }
+    .conn-link:focus-visible { outline: 3px solid #e09114; outline-offset: 2px; }
+
     main {
       max-width: 1620px;
       margin: 0 auto;
@@ -418,10 +464,10 @@
       <div class="top-actions">
         <label for="preset-select" class="visually-hidden">选择预设任务模板</label>
         <select id="preset-select" aria-label="选择预设任务模板">
-          <option value="l1_pickup_to_shared_build">预设：红方上坡→交接区外抓石→L1公共建造区搭建</option>
-          <option value="l1_full_demo">预设：红方全流程（启动区→侧爬西坡→L1 9点）</option>
-          <option value="l1_quick_patrol">预设：红方 L1 台上快速 4 点验证（30s）</option>
-          <option value="l1_2laps_stress">预设：红方 L1 两圈连续巡航（重定位压测）</option>
+          <option value="build">预设：build.yaml（上坡→交接区抓石→L1公共建造区）</option>
+          <option value="demo">预设：demo.yaml（启动区→侧爬西坡→L1 9点环巡）</option>
+          <option value="quick">预设：quick.yaml（L1 台上快速 4 点验证，约 30s）</option>
+          <option value="stress">预设：stress.yaml（L1 两圈连续巡航重定位压测）</option>
           <option value="ramp_hold_only">预设：仅西坡侧爬 + 坡中驻停 2 秒测溜坡</option>
         </select>
         <button type="button" id="btn-open-file">打开本地 YAML</button>
@@ -432,6 +478,12 @@
       </div>
     </div>
   </header>
+
+  <div id="conn-strip" class="conn-strip conn-offline" role="status" aria-live="polite">
+    <div class="conn-strip-inner">
+      <div class="conn-text">正在检测本机直写服务…</div>
+    </div>
+  </div>
 
   <main>
     <!-- 左侧：交互式 2D 场地画布 -->
@@ -450,9 +502,9 @@
         <div class="bar-group">
           <label for="layer-select">底图层：
             <select id="layer-select">
-              <option value="entry">entry_map（地面+坡+L1）</option>
-              <option value="l1" selected>l1_map（封口 L1 走廊）</option>
-              <option value="l2">l2_map（L2 台面）</option>
+              <option value="entry">ground（地面+坡+L1）</option>
+              <option value="l1" selected>L1（封口 L1 走廊）</option>
+              <option value="l2">L2（L2 台面）</option>
             </select>
           </label>
           <label><input type="checkbox" id="snap-check" checked> 5 cm 吸附</label>
@@ -543,10 +595,10 @@
             <div class="field">
               <label for="sim-init-map">初始地图</label>
               <select id="sim-init-map">
-                <option value="maps/entry_map.yaml">entry_map.yaml（地面进场）</option>
-                <option value="maps/l1_map.yaml">l1_map.yaml（红方 L1）</option>
-                <option value="maps/l2_map.yaml">l2_map.yaml（L2 台面）</option>
-                <option value="maps/l1_transfer_test_map.yaml">l1_transfer_test_map.yaml（窄口）</option>
+                <option value="maps/ground.yaml">ground.yaml（地面进场）</option>
+                <option value="maps/L1.yaml">L1.yaml（L1 封口）</option>
+                <option value="maps/L2.yaml">L2.yaml（L2 台面）</option>
+                <option value="maps/L1_open.yaml">L1_open.yaml（L1 开放传递口）</option>
               </select>
             </div>
           </div>
@@ -627,8 +679,9 @@
           <legend>一键导出到指定目录</legend>
           <div class="field" style="margin-bottom:8px">
             <label for="export-dir-input">目标导出目录（工作台模式下直接写入该目录，不存在会自动创建）</label>
-            <div style="display:flex;gap:6px">
-              <input type="text" id="export-dir-input" style="flex:1" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="~/r2_sim_ws/config/missions">
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              <input type="text" id="export-dir-input" style="flex:1;min-width:190px" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="done" placeholder="~/r2_sim_ws/config/missions">
+              <button type="button" id="btn-pick-dir" class="btn-sm">浏览目录…</button>
               <button type="button" id="btn-refresh-dir" class="btn-sm">刷新目录</button>
             </div>
             <div id="recent-dir-chips" class="chips" aria-label="最近使用的目录"></div>
@@ -704,16 +757,16 @@
 
     // ==================== 1. 预设任务模板 ====================
     const PRESETS = {
-      l1_pickup_to_shared_build: {
-        fileName: 'l1_pickup_to_shared_build.yaml',
+      build: {
+        fileName: 'build.yaml',
         name: '红方上坡 -> 交接区外抓石对位 -> L1公共建造区搭建对位',
         description: '先验 .pcd 闭环重定位标准作业流：锁 yaw=0° 侧爬上坡与过窄口 -> 切图降速 -> 交接区外右爪(-Y)朝西抓石 -> 经西南角至 L1 南侧公共建造区，右爪(-Y)朝东南对准建塔点同时雷达(+X)直视 L2 中央柱',
         loopLaps: 1,
         sim: {
           robot_model: 'r2_real_3d',
           localization: 'prior_pcd_reloc',
-          prior_pcd: 'maps/nvwa_v3_field.pcd',
-          initial_map: 'maps/entry_map.yaml',
+          prior_pcd: 'maps/field.pcd',
+          initial_map: 'maps/ground.yaml',
           use_stvl: false,
           spawn: { x: -4.35, y: -5.15, surface_z: 0.0, yaw_deg: 90.0 },
           lidar: { x: 0.275, y: 0.0, height: 0.40, pitch_deg: 15.0 },
@@ -725,7 +778,7 @@
           { type: 'nav_to', name: '2_地面绕行至西坡底并提前转正yaw=0°', x: -3.50, y: 3.30, yaw_deg: 0.0 },
           { type: 'climb_ramp', name: '3_锁yaw=0°侧爬9.73°西坡至传递区', target_x: -3.50, target_y: -1.30, yaw_deg: 0.0, speed: 0.32, mid_hold_sec: 0.0 },
           { type: 'shift_to', name: '4_锁yaw=0°笔直过1.00m窄口进入L1', target_x: -2.25, target_y: -1.30, yaw_deg: 0.0, speed: 0.25 },
-          { type: 'switch_map', name: '5_切换封口l1_map并清代价地图', map: 'maps/l1_map.yaml' },
+          { type: 'switch_map', name: '5_切换封口L1地图并清代价地图', map: 'maps/L1.yaml' },
           { type: 'set_speed', name: '6_降回台上安全速度0.50m/s', max_vel_xy: 0.50, max_vel_theta: 1.10 },
           { type: 'nav_to', name: '7_交接区外抓取准备位(右爪-Y朝西正对交接区)', x: -2.35, y: -1.30, yaw_deg: -90.0 },
           { type: 'wait', name: '8_交接区外停稳模拟抓取2秒', sec: 2.0 },
@@ -734,16 +787,16 @@
           { type: 'wait', name: '11_公共建造区停稳模拟搭建2秒', sec: 2.0 },
         ],
       },
-      l1_full_demo: {
-        fileName: 'l1_full_demo.yaml',
+      demo: {
+        fileName: 'demo.yaml',
         name: '红方启动区 -> 侧爬西坡 -> 红方L1全域9点环巡',
-        description: '默认全流程闭环演示：FAST-LIO2 + 先验 nvwa_v3_field.pcd 闭环重定位（动态 map->odom 纠偏）',
+        description: '默认全流程闭环演示：FAST-LIO2 + 先验 field.pcd 闭环重定位（动态 map->odom 纠偏）',
         loopLaps: 1,
         sim: {
           robot_model: 'r2_real_3d',
           localization: 'prior_pcd_reloc',
-          prior_pcd: 'maps/nvwa_v3_field.pcd',
-          initial_map: 'maps/entry_map.yaml',
+          prior_pcd: 'maps/field.pcd',
+          initial_map: 'maps/ground.yaml',
           use_stvl: false,
           spawn: { x: -4.35, y: -5.15, surface_z: 0.0, yaw_deg: 90.0 },
           lidar: { x: 0.275, y: 0.0, height: 0.40, pitch_deg: 15.0 },
@@ -755,7 +808,7 @@
           { type: 'nav_to', name: '地面绕行至西坡底对正', x: -3.50, y: 3.30, yaw_deg: 0.0 },
           { type: 'climb_ramp', name: '锁 yaw=0° 侧爬 9.73° 西坡至传递区', target_x: -3.50, target_y: -1.30, yaw_deg: 0.0, speed: 0.32, mid_hold_sec: 0.0 },
           { type: 'shift_to', name: '传递区锁 yaw=0° 过 1.00 m 开口入 L1', target_x: -2.20, target_y: -1.30, yaw_deg: 0.0, speed: 0.25 },
-          { type: 'switch_map', name: '切换封口 l1_map 并清空代价地图', map: 'maps/l1_map.yaml' },
+          { type: 'switch_map', name: '切换封口 L1 地图并清空代价地图', map: 'maps/L1.yaml' },
           { type: 'set_speed', name: '台上降速至 0.50 m/s', max_vel_xy: 0.50, max_vel_theta: 1.10 },
           { type: 'nav_to', name: '1_西廊南端朝北', x: -2.25, y: -1.10, yaw_deg: 70.0 },
           { type: 'nav_to', name: '2_西廊中段对正', x: -2.25, y: 0.20, yaw_deg: 70.0 },
@@ -768,16 +821,16 @@
           { type: 'nav_to', name: '9_回到 L1 观察位', x: -2.25, y: -1.30, yaw_deg: 0.0 },
         ],
       },
-      l1_quick_patrol: {
-        fileName: 'l1_quick_patrol.yaml',
+      quick: {
+        fileName: 'quick.yaml',
         name: '红方L1台上快速4点巡航验证',
         description: '直接出生在 L1 观察位，跳过地面与爬坡，约 30 秒快速验证先验 .pcd 重定位与 Nav2 参数',
         loopLaps: 1,
         sim: {
           robot_model: 'r2_real_3d',
           localization: 'prior_pcd_reloc',
-          prior_pcd: 'maps/nvwa_v3_field.pcd',
-          initial_map: 'maps/l1_map.yaml',
+          prior_pcd: 'maps/field.pcd',
+          initial_map: 'maps/L1.yaml',
           use_stvl: false,
           spawn: { x: -2.25, y: -1.30, surface_z: 0.60, yaw_deg: 0.0 },
           lidar: { x: 0.275, y: 0.0, height: 0.40, pitch_deg: 15.0 },
@@ -793,16 +846,16 @@
           { type: 'nav_to', name: '5_沿西廊返回观察位', x: -2.25, y: -1.30, yaw_deg: 0.0 },
         ],
       },
-      l1_2laps_stress: {
-        fileName: 'l1_2laps_stress.yaml',
+      stress: {
+        fileName: 'stress.yaml',
         name: '红方L1两圈连续巡航（先验PCD重定位压测）',
         description: '从启动区侧爬上 L1 后连续环巡 2 圈，验证先验 .pcd 闭环重定位长期无累积漂移',
         loopLaps: 2,
         sim: {
           robot_model: 'r2_real_3d',
           localization: 'prior_pcd_reloc',
-          prior_pcd: 'maps/nvwa_v3_field.pcd',
-          initial_map: 'maps/entry_map.yaml',
+          prior_pcd: 'maps/field.pcd',
+          initial_map: 'maps/ground.yaml',
           use_stvl: false,
           spawn: { x: -4.35, y: -5.15, surface_z: 0.0, yaw_deg: 90.0 },
           lidar: { x: 0.275, y: 0.0, height: 0.40, pitch_deg: 15.0 },
@@ -814,7 +867,7 @@
           { type: 'nav_to', name: '地面绕行至西坡底', x: -3.50, y: 3.30, yaw_deg: 0.0 },
           { type: 'climb_ramp', name: '侧爬 9.73° 西坡至传递区', target_x: -3.50, target_y: -1.30, yaw_deg: 0.0, speed: 0.32, mid_hold_sec: 0.0 },
           { type: 'shift_to', name: '传递区直入 L1 观察位', target_x: -2.20, target_y: -1.30, yaw_deg: 0.0, speed: 0.25 },
-          { type: 'switch_map', name: '切换封口 l1_map', map: 'maps/l1_map.yaml' },
+          { type: 'switch_map', name: '切换封口 L1 地图', map: 'maps/L1.yaml' },
           { type: 'set_speed', name: '台上降速至 0.50 m/s', max_vel_xy: 0.50, max_vel_theta: 1.10 },
           { type: 'nav_to', name: '西廊南端', x: -2.25, y: -1.10, yaw_deg: 70.0 },
           { type: 'nav_to', name: '西廊中段', x: -2.25, y: 0.20, yaw_deg: 70.0 },
@@ -835,8 +888,8 @@
         sim: {
           robot_model: 'r2_real_3d',
           localization: 'prior_pcd_reloc',
-          prior_pcd: 'maps/nvwa_v3_field.pcd',
-          initial_map: 'maps/entry_map.yaml',
+          prior_pcd: 'maps/field.pcd',
+          initial_map: 'maps/ground.yaml',
           use_stvl: false,
           spawn: { x: -3.50, y: 3.30, surface_z: 0.0, yaw_deg: 0.0 },
           lidar: { x: 0.275, y: 0.0, height: 0.40, pitch_deg: 15.0 },
@@ -872,7 +925,7 @@
     };
 
     // ==================== 2. 应用状态 ====================
-    let mission = structuredClone(PRESETS.l1_pickup_to_shared_build);
+    let mission = structuredClone(PRESETS.build);
     let selectedIndex = 9; // 默认高亮公共建造区搭建位；-1 表示起点 Spawn
     let canvasMode = 'drag'; // 'drag' | 'add'
     let zoomMode = 'red';    // 'red' | 'all'
@@ -881,6 +934,8 @@
     let dragTarget = null;   // { kind: 'pos' | 'yaw', index: number }
     let fileHandle = null;
     let serverMode = false;
+    let serverCapabilities = { native_picker: false };
+    let pickerBusy = false;
     let exportDir = '~/r2_sim_ws/config/missions';
     let recentDirs = ['~/r2_sim_ws/config/missions'];
     let serverRecentFiles = [];
@@ -945,7 +1000,7 @@
       ].map(([lx, ly]) => [x + c * lx - s * ly, y + s * lx + c * ly]);
     }
 
-    // 评估当前位姿在 L1 走廊的安全净余量（对应 l1_map.pgm 自由区边界 [-2.94, +2.94] 扣除 L2 [-1.56, +1.56]）
+    // 评估当前位姿在 L1 走廊的安全净余量（对应 L1.pgm 自由区边界 [-2.94, +2.94] 扣除 L2 [-1.56, +1.56]）
     function evaluateSafety(pose) {
       if (!pose) return { level: 'ok', text: '当前步骤无平面位姿' };
       const corners = footprintCorners(pose.x, pose.y, pose.yaw_deg);
@@ -1410,7 +1465,7 @@
         fs.appendChild(g);
       } else if (s.type === 'switch_map') {
         const sel = document.createElement('select');
-        ['maps/l1_map.yaml', 'maps/entry_map.yaml', 'maps/l2_map.yaml', 'maps/l1_transfer_test_map.yaml'].forEach((m) => {
+        ['maps/L1.yaml', 'maps/ground.yaml', 'maps/L2.yaml', 'maps/L1_open.yaml'].forEach((m) => {
           const opt = document.createElement('option');
           opt.value = m;
           opt.textContent = m;
@@ -1541,7 +1596,7 @@
         return v;
       };
 
-      const res = structuredClone(PRESETS.l1_full_demo);
+      const res = structuredClone(PRESETS.demo);
       res.steps = [];
       res.loopLaps = 1;
       const lines = text.replace(/\r/g, '').split('\n');
@@ -1642,7 +1697,7 @@
           targetPath = `${cleanDir}/${fn}`;
         }
       }
-      const parts = ['bash ~/r2_sim_ws/scripts/run_l1_full_demo.sh', `--mission ${targetPath}`];
+      const parts = ['bash ~/r2_sim_ws/scripts/run_mission.sh', `--mission ${targetPath}`];
       if (document.getElementById('opt-headless').checked) {
         parts.push('--headless');
       } else {
@@ -1681,7 +1736,7 @@
       // 2. 用 nav_to 从地面跨坡道直接上台
       const hasClimb = steps.some((s) => s.type === 'climb_ramp');
       if (sp.surface_z < 0.1 && !hasClimb && steps.some((s) => s.type === 'nav_to' && Math.abs(s.x) <= 3.0 && Math.abs(s.y) <= 3.0)) {
-        warns.push('上坡方式提醒：从地面上 L1 建议用 climb_ramp 锁 yaw=0° 侧爬西坡 + shift_to 过窄口 + switch_map(l1_map) + set_speed(0.50)，避免 nav_to 在斜坡/窄口打滑擦边。');
+        warns.push('上坡方式提醒：从地面上 L1 建议用 climb_ramp 锁 yaw=0° 侧爬西坡 + shift_to 过窄口 + switch_map(L1.yaml) + set_speed(0.50)，避免 nav_to 在斜坡/窄口打滑擦边。');
       }
       // 3. 连续重复 nav_to 航点
       for (let i = 1; i < steps.length; i++) {
@@ -1798,24 +1853,97 @@
       }
     }
 
+    function renderConnStrip() {
+      const strip = document.getElementById('conn-strip');
+      if (!strip) return;
+      strip.replaceChildren();
+      const inner = document.createElement('div');
+      inner.className = 'conn-strip-inner';
+      const txt = document.createElement('div');
+      txt.className = 'conn-text';
+      const acts = document.createElement('div');
+      acts.className = 'conn-actions';
+
+      const fn = sanitizeFileName(mission.fileName);
+      const topExpBtn = document.getElementById('btn-export-yaml');
+
+      if (serverMode) {
+        strip.className = 'conn-strip conn-online';
+        const label = document.createElement('strong');
+        label.textContent = '● 直写服务已连接';
+        const desc = document.createElement('span');
+        desc.textContent = '当前目标目录：';
+        const pathEl = document.createElement('span');
+        pathEl.className = 'conn-path';
+        pathEl.textContent = exportDir;
+        pathEl.title = exportDir;
+        txt.append(label, desc, pathEl);
+
+        const btnPickDirTop = document.createElement('button');
+        btnPickDirTop.type = 'button';
+        btnPickDirTop.className = 'btn-sm';
+        btnPickDirTop.textContent = '切换导出目录…';
+        btnPickDirTop.disabled = pickerBusy;
+        btnPickDirTop.addEventListener('click', pickNativeDir);
+
+        const btnShowPanel = document.createElement('button');
+        btnShowPanel.type = 'button';
+        btnShowPanel.className = 'btn-sm';
+        btnShowPanel.textContent = `最近与目录文件 (${(serverDirListing.files || []).length})`;
+        btnShowPanel.addEventListener('click', () => switchToTab('tab-yaml'));
+
+        acts.append(btnPickDirTop, btnShowPanel);
+        if (topExpBtn) topExpBtn.title = `直接写入 ${exportDir}/${fn}`;
+      } else {
+        strip.className = 'conn-strip conn-offline';
+        const label = document.createElement('strong');
+        label.textContent = '▲ 离线文件模式（file://）';
+        const desc = document.createElement('span');
+        desc.textContent = '受浏览器沙箱限制，点“一键导出”只会落入默认下载目录；请双击桌面「R2任务工作台」或打开本地服务以启用指定目录直写与最近打开联动。';
+        txt.append(label, desc);
+
+        const openLink = document.createElement('a');
+        openLink.className = 'conn-link';
+        openLink.href = 'http://127.0.0.1:8788/';
+        openLink.textContent = '打开本机工作台 (8788)';
+        openLink.title = '若已启动工作台服务，可直接切换至 http://127.0.0.1:8788/';
+
+        const btnCopyCmd = document.createElement('button');
+        btnCopyCmd.type = 'button';
+        btnCopyCmd.className = 'btn-sm';
+        btnCopyCmd.textContent = '复制启动命令';
+        btnCopyCmd.addEventListener('click', () => copyText('bash ~/r2_sim_ws/scripts/edit_mission.sh', '启动工作台服务命令'));
+
+        acts.append(openLink, btnCopyCmd);
+        if (topExpBtn) topExpBtn.title = '当前为 file:// 离线模式，仅会下载到浏览器默认下载目录';
+      }
+
+      inner.append(txt, acts);
+      strip.appendChild(inner);
+    }
+
     function renderDirAndRecentLists() {
+      renderConnStrip();
+
       // 1. 工作台模式提示栏
       const banner = document.getElementById('server-mode-banner');
       banner.replaceChildren();
       if (serverMode) {
         banner.className = 'mode-banner mode-online';
         const span = document.createElement('span');
-        span.textContent = '● 本机直写服务已连接（127.0.0.1）：点击“一键导出到指定目录”直接写盘，无需弹窗搬运';
+        span.textContent = serverCapabilities.native_picker
+          ? '● 本机直写服务已连接（127.0.0.1）：支持原生选文件/选目录联动，点“一键导出到指定目录”直接写盘'
+          : '● 本机直写服务已连接（127.0.0.1）：点击“一键导出到指定目录”直接写盘，无需弹窗搬运';
         banner.appendChild(span);
       } else {
         banner.className = 'mode-banner mode-offline';
         const span = document.createElement('span');
-        span.textContent = '离线文件模式（受浏览器沙箱限制无法静默写任意目录）：在上位机运行 open_mission_editor.sh 即可一键直写指定目录';
+        span.textContent = '离线文件模式（受浏览器沙箱限制无法静默写任意目录）：请双击桌面「R2任务工作台」或运行 edit_mission.sh';
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'btn-sm';
         btn.textContent = '复制启动工作台命令';
-        btn.addEventListener('click', () => copyText('bash ~/r2_sim_ws/scripts/open_mission_editor.sh', '启动工作台服务命令'));
+        btn.addEventListener('click', () => copyText('bash ~/r2_sim_ws/scripts/edit_mission.sh', '启动工作台服务命令'));
         banner.append(span, btn);
       }
 
@@ -1832,7 +1960,8 @@
           exportDir = d;
           document.getElementById('export-dir-input').value = d;
           renderYamlAndCmd();
-          if (serverMode) refreshDirListing(d);
+          renderConnStrip();
+          if (serverMode) selectServerDir(d, false);
         });
         chipBox.appendChild(b);
       });
@@ -1902,7 +2031,7 @@
         const li = document.createElement('li');
         li.className = 'file-row';
         li.style.color = 'var(--sub)';
-        li.textContent = '启动工作台服务（bash ~/r2_sim_ws/scripts/open_mission_editor.sh）后，这里会实时列出指定目录下的全部 .yaml 文件，点一下即可导入编辑。';
+        li.textContent = '启动工作台服务（bash ~/r2_sim_ws/scripts/edit_mission.sh）后，这里会实时列出指定目录下的全部 .yaml 文件，点一下即可导入编辑。';
         dirUl.appendChild(li);
         return;
       }
@@ -1955,10 +2084,17 @@
       }
     }
 
-    function applyServerState(info, listing) {
+    function applyServerState(info, listing, forceSyncDir = false) {
       if (info) {
-        if (info.last_dir && !document.getElementById('export-dir-input').value) {
+        if (info.capabilities && typeof info.capabilities === 'object') {
+          serverCapabilities = { ...serverCapabilities, ...info.capabilities };
+        }
+        const dirInp = document.getElementById('export-dir-input');
+        if (info.last_dir && (forceSyncDir || !dirInp.value)) {
           exportDir = info.last_dir;
+          if (dirInp && document.activeElement !== dirInp) {
+            dirInp.value = exportDir;
+          }
         }
         recentDirs = info.recent_dirs || [info.default_dir];
         serverRecentFiles = info.recent_files || [];
@@ -1984,6 +2120,115 @@
       }
     }
 
+    async function selectServerDir(dirPath, showNotice = false) {
+      if (!serverMode) return;
+      const target = (dirPath || exportDir || '').trim();
+      try {
+        const resp = await fetch('/api/select-dir', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ dir: target }),
+        });
+        const data = await resp.json();
+        if (!resp.ok || !data.ok) throw new Error(data.error || `HTTP ${resp.status}`);
+        exportDir = data.dir || target;
+        document.getElementById('export-dir-input').value = exportDir;
+        applyServerState(data.info, data.listing, true);
+        if (showNotice) showToast(`已切换目标目录：${exportDir}`);
+      } catch (err) {
+        // 兼容旧版服务时回退只读列表刷新
+        await refreshDirListing(target);
+        if (showNotice) showToast(`目录列表已刷新：${target}`);
+      }
+    }
+
+    function setPickerBusy(busy) {
+      pickerBusy = busy;
+      const btnOpen = document.getElementById('btn-open-file');
+      const btnPick = document.getElementById('btn-pick-dir');
+      if (btnOpen) btnOpen.disabled = busy;
+      if (btnPick) btnPick.disabled = busy;
+      renderConnStrip();
+    }
+
+    async function pickNativeDir() {
+      if (!serverMode) {
+        switchToTab('tab-yaml');
+        showToast('当前为 file:// 离线模式：请双击桌面「R2任务工作台」或运行 edit_mission.sh 后浏览本机目录');
+        return;
+      }
+      if (pickerBusy) {
+        showToast('系统选择窗口已打开，请先完成选择或取消');
+        return;
+      }
+      setPickerBusy(true);
+      showToast('正在打开系统目录选择框，请在桌面窗口中选取导出目录…');
+      try {
+        const resp = await fetch('/api/pick-dir', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ dir: exportDir }),
+        });
+        const data = await resp.json();
+        if (!resp.ok || !data.ok) {
+          showToast(data.error || `打开目录选择框失败（HTTP ${resp.status}）`);
+          return;
+        }
+        if (data.cancelled) return;
+        exportDir = data.dir || exportDir;
+        document.getElementById('export-dir-input').value = exportDir;
+        applyServerState(data.info, data.listing, true);
+        showToast(`已设为导出目录：${exportDir}`);
+      } catch (err) {
+        showToast(`打开目录选择框失败：${err.message}`);
+      } finally {
+        setPickerBusy(false);
+      }
+    }
+
+    async function openLocalYaml() {
+      if (serverMode && serverCapabilities.native_picker) {
+        if (pickerBusy) {
+          showToast('系统选择窗口已打开，请先完成选择或取消');
+          return;
+        }
+        setPickerBusy(true);
+        showToast('正在打开系统文件选择框（可从左侧“最近”或任意目录选 YAML）…');
+        try {
+          const resp = await fetch('/api/pick-file', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ dir: exportDir }),
+          });
+          const data = await resp.json();
+          if (data && data.unsupported) {
+            setPickerBusy(false);
+            document.getElementById('file-input').click();
+            return;
+          }
+          if (!resp.ok || !data.ok) {
+            showToast(data.error || `打开文件失败（HTTP ${resp.status}）`);
+            return;
+          }
+          if (data.cancelled) return;
+          exportDir = data.dir || exportDir;
+          document.getElementById('export-dir-input').value = exportDir;
+          importYamlText(data.content, data.name, '目录', data.path);
+          applyServerState(data.info, data.listing, true);
+          showToast(`已导入 ${data.name}，目标导出目录已同步至 ${exportDir}`);
+          return;
+        } catch (err) {
+          showToast(`原生打开失败，已切换浏览器选择框：${err.message}`);
+          setPickerBusy(false);
+          document.getElementById('file-input').click();
+          return;
+        } finally {
+          setPickerBusy(false);
+        }
+      }
+      document.getElementById('file-input').click();
+    }
+
     async function detectLocalServer() {
       if (!location.protocol.startsWith('http')) {
         renderDirAndRecentLists();
@@ -1995,9 +2240,10 @@
         const info = await resp.json();
         if (info && info.ok && info.mode === 'local_server') {
           serverMode = true;
+          serverCapabilities = info.capabilities || { native_picker: false };
           exportDir = info.last_dir || info.default_dir || exportDir;
           document.getElementById('export-dir-input').value = exportDir;
-          applyServerState(info, null);
+          applyServerState(info, null, true);
           await refreshDirListing(exportDir);
           return;
         }
@@ -2007,13 +2253,13 @@
       renderDirAndRecentLists();
     }
 
-    function importYamlText(txt, fileName, sourceLabel = '') {
+    function importYamlText(txt, fileName, sourceLabel = '', pathHint = '') {
       const parsed = parseMissionYaml(txt);
       parsed.fileName = sanitizeFileName(fileName || mission.fileName);
       mission = parsed;
       fileHandle = null;
       selectedIndex = 0;
-      saveLocalRecent('import', mission.fileName, txt);
+      saveLocalRecent('import', mission.fileName, txt, pathHint);
       syncSimInputs();
       renderAll();
       renderDirAndRecentLists();
@@ -2031,8 +2277,9 @@
         if (!resp.ok || !data.ok) throw new Error(data.error || `HTTP ${resp.status}`);
         exportDir = data.dir || exportDir;
         document.getElementById('export-dir-input').value = exportDir;
-        importYamlText(data.content, data.name, '目录');
-        applyServerState(data.info, data.listing);
+        importYamlText(data.content, data.name, '目录', data.path);
+        applyServerState(data.info, data.listing, true);
+        showToast(`已导入 ${data.name}，目标导出目录已同步至 ${exportDir}`);
       } catch (err) {
         showToast(`导入失败：${err.message}`);
       }
@@ -2081,8 +2328,8 @@
       setTimeout(() => URL.revokeObjectURL(url), 1000);
       const warns = auditMissionWarnings();
       showToast(warns.length
-        ? `已下载 ${suggested}（注意面板 3 有 ${warns.length} 条配置提醒）`
-        : `已下载 ${suggested}（如需直接写入指定目录，请用 open_mission_editor.sh 打开工作台）`);
+        ? `已下载 ${suggested} 到默认下载目录（面板 3 有 ${warns.length} 条提醒）`
+        : `当前为 file:// 离线模式，${suggested} 已下载到默认下载目录；双击桌面「R2任务工作台」可直写指定目录`);
     }
 
     async function exportToTargetDir(andCopyRunCmd = false) {
@@ -2105,7 +2352,7 @@
           exportDir = data.dir;
           mission.fileName = data.name;
           saveLocalRecent('export', data.name, content, data.path);
-          applyServerState(data.info, data.listing);
+          applyServerState(data.info, data.listing, true);
           const warns = auditMissionWarnings();
           if (andCopyRunCmd) {
             await copyText(buildRunCommand(data.path), `已直接写入 ${data.path} 并复制运行命令`);
@@ -2246,14 +2493,15 @@
       ['tab-sim', 'panel-sim'],
       ['tab-yaml', 'panel-yaml'],
     ];
-    tabPairs.forEach(([tid, pid]) => {
-      document.getElementById(tid).addEventListener('click', () => {
-        tabPairs.forEach(([t2, p2]) => {
-          const active = t2 === tid;
-          document.getElementById(t2).setAttribute('aria-selected', String(active));
-          document.getElementById(p2).hidden = !active;
-        });
+    function switchToTab(tid) {
+      tabPairs.forEach(([t2, p2]) => {
+        const active = t2 === tid;
+        document.getElementById(t2).setAttribute('aria-selected', String(active));
+        document.getElementById(p2).hidden = !active;
       });
+    }
+    tabPairs.forEach(([tid]) => {
+      document.getElementById(tid).addEventListener('click', () => switchToTab(tid));
     });
 
     // 快速新增步骤按钮
@@ -2264,7 +2512,7 @@
           nav_to: { type: 'nav_to', name: '新增L1航点', x: -2.25, y: 0.0, yaw_deg: 0.0 },
           climb_ramp: { type: 'climb_ramp', name: '侧爬西坡至传递区', target_x: -3.50, target_y: -1.30, yaw_deg: 0.0, speed: mission.control.climb_speed, mid_hold_sec: 0.0 },
           shift_to: { type: 'shift_to', name: '直线平移过窄口', target_x: -2.20, target_y: -1.30, yaw_deg: 0.0, speed: mission.control.shift_speed },
-          switch_map: { type: 'switch_map', name: '切换封口 l1_map', map: 'maps/l1_map.yaml' },
+          switch_map: { type: 'switch_map', name: '切换封口 L1 地图', map: 'maps/L1.yaml' },
           set_speed: { type: 'set_speed', name: '台上限速 0.50 m/s', max_vel_xy: 0.50, max_vel_theta: 1.10 },
           wait: { type: 'wait', name: '原地驻停', sec: 2.0 },
           leave_box: { type: 'leave_box', name: '启动区离框', target_y: -4.75, timeout_sec: 12.0 },
@@ -2362,7 +2610,7 @@
     });
 
     // 导入 / 导出 / 复制按钮
-    document.getElementById('btn-open-file').addEventListener('click', () => document.getElementById('file-input').click());
+    document.getElementById('btn-open-file').addEventListener('click', openLocalYaml);
     document.getElementById('file-input').addEventListener('change', async (e) => {
       const f = e.target.files && e.target.files[0];
       if (!f) return;
@@ -2404,24 +2652,27 @@
     document.getElementById('export-dir-input').addEventListener('input', (e) => {
       exportDir = e.target.value.trim();
       renderYamlAndCmd();
+      renderConnStrip();
     });
     document.getElementById('export-dir-input').addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && !e.isComposing && serverMode) {
-        refreshDirListing(exportDir);
+        e.preventDefault();
+        selectServerDir(exportDir, true);
       }
     });
+    document.getElementById('btn-pick-dir').addEventListener('click', pickNativeDir);
     document.getElementById('btn-refresh-dir').addEventListener('click', () => {
       if (serverMode) {
-        refreshDirListing(exportDir);
-        showToast(`已刷新目录：${exportDir}`);
+        selectServerDir(exportDir, true);
       } else {
-        showToast('请先运行 open_mission_editor.sh 打开工作台服务以浏览本地目录');
+        showToast('请先双击桌面「R2任务工作台」或运行 edit_mission.sh 打开工作台服务');
       }
     });
     document.getElementById('export-file-name').addEventListener('input', (e) => {
       mission.fileName = e.target.value;
       document.getElementById('m-file').value = e.target.value;
       renderYamlAndCmd();
+      renderConnStrip();
     });
     document.getElementById('btn-export-yaml').addEventListener('click', () => exportToTargetDir(false));
     document.getElementById('btn-export-yaml-2').addEventListener('click', () => exportToTargetDir(false));

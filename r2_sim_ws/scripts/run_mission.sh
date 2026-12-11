@@ -1,25 +1,26 @@
 #!/usr/bin/env bash
-# 一键运行 R2 3D 仿真统一 YAML 任务（默认：FAST-LIO2 + 先验 nvwa_v3_field.pcd 闭环重定位全流程）：
+# 一键运行 R2 3D 仿真统一 YAML 任务（默认：FAST-LIO2 + 先验 field.pcd 闭环重定位全流程）：
 # 支持从 --mission <yaml> 自动加载车型、出生点、雷达外参、定位模式、地图与任意步骤序列。
 #
 # 用法（上位机3 任意新终端直接运行，无需先手动 source）：
-#   bash ~/r2_sim_ws/scripts/run_l1_full_demo.sh                                                    # 默认全流程（l1_full_demo.yaml）
-#   bash ~/r2_sim_ws/scripts/run_l1_full_demo.sh --keep-open                                        # 跑完保留 Gazebo/RViz2 窗口
-#   bash ~/r2_sim_ws/scripts/run_l1_full_demo.sh --mission ~/r2_sim_ws/config/missions/l1_quick_patrol.yaml --keep-open
-#   bash ~/r2_sim_ws/scripts/run_l1_full_demo.sh --mission ~/r2_sim_ws/config/missions/l1_2laps_stress.yaml --headless
-#   bash ~/r2_sim_ws/scripts/run_l1_full_demo.sh --no-rviz                                          # 仅开 Gazebo 窗口，不开 RViz2
-#   bash ~/r2_sim_ws/scripts/run_l1_full_demo.sh --headless                                         # SSH 无窗口自动验收并输出 JSON
-#   bash ~/r2_sim_ws/scripts/run_l1_full_demo.sh --mid-hold 2.0                                     # 临时覆写爬坡中段驻停 2 秒测溜坡
-#   bash ~/r2_sim_ws/scripts/run_l1_full_demo.sh --open-loop-lio                                    # 临时覆写为开环纯 FAST-LIO2 对照
-#   bash ~/r2_sim_ws/scripts/run_l1_full_demo.sh --ideal-odom                                       # 临时覆写为理想定位对照
-#   bash ~/r2_sim_ws/scripts/run_l1_full_demo.sh --front-climb                                      # 临时覆写为干净边正爬 (yaw=-90°) 对照
+#   bash ~/r2_sim_ws/scripts/run_mission.sh                                                # 默认全流程（demo.yaml）
+#   bash ~/r2_sim_ws/scripts/run_mission.sh --keep-open                                    # 跑完保留 Gazebo/RViz2 窗口
+#   bash ~/r2_sim_ws/scripts/run_mission.sh --mission ~/r2_sim_ws/config/missions/quick.yaml --keep-open
+#   bash ~/r2_sim_ws/scripts/run_mission.sh --mission ~/r2_sim_ws/config/missions/build.yaml --keep-open
+#   bash ~/r2_sim_ws/scripts/run_mission.sh --mission ~/r2_sim_ws/config/missions/stress.yaml --headless
+#   bash ~/r2_sim_ws/scripts/run_mission.sh --no-rviz                                      # 仅开 Gazebo 窗口，不开 RViz2
+#   bash ~/r2_sim_ws/scripts/run_mission.sh --headless                                     # SSH 无窗口自动验收并输出 JSON
+#   bash ~/r2_sim_ws/scripts/run_mission.sh --mid-hold 2.0                                 # 临时覆写爬坡中段驻停 2 秒测溜坡
+#   bash ~/r2_sim_ws/scripts/run_mission.sh --open-loop-lio                                # 临时覆写为开环纯 FAST-LIO2 对照
+#   bash ~/r2_sim_ws/scripts/run_mission.sh --ideal-odom                                   # 临时覆写为理想定位对照
+#   bash ~/r2_sim_ws/scripts/run_mission.sh --front-climb                                  # 临时覆写为干净边正爬 (yaw=-90°) 对照
 
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SIM_WS="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
-MISSION_FILE="${SIM_WS}/config/missions/l1_full_demo.yaml"
+MISSION_FILE="${SIM_WS}/config/missions/demo.yaml"
 HEADLESS="false"
 WITH_RVIZ="true"
 KEEP_OPEN="false"
@@ -90,7 +91,7 @@ RUNNER_ARGS=(--mission "${MISSION_FILE}" --sim-ws "${SIM_WS}")
 MISSION_ENV_OUT="$(python3 "${SIM_WS}/tools/mission_runner.py" "${RUNNER_ARGS[@]}" --dump-launch-env)"
 eval "${MISSION_ENV_OUT}"
 
-LOG_DIR="/tmp/r2_l1_full_demo"
+LOG_DIR="/tmp/r2_sim_mission"
 mkdir -p "${LOG_DIR}"
 FIELD_LOG="${LOG_DIR}/field.log"
 NAV2_LOG="${LOG_DIR}/nav2.log"

@@ -70,7 +70,7 @@ controller_server:
       sim_period: 0.10
       debug_trajectory_details: false
       # 台上默认基线（L1 / L2：0.50 m/s、1.10 rad/s，严格 <= mcu.yaml）；
-      # 台下 entry_map 由 nav2.launch.py 自动叠加 nav2_ground_override.yaml（0.80 m/s、1.50 rad/s）；
+      # 台下 ground.yaml 由 nav2.launch.py 自动叠加 nav2_ground_override.yaml（0.80 m/s、1.50 rad/s）；
       # 也可手动传 speed_profile:=platform|ground|fast 切换。
       min_vel_x: -0.50
       max_vel_x: 0.50

@@ -155,7 +155,7 @@ bash ~/lio_ws/scripts/build_ros.sh --packages-select point_lio
 
 ## 4. 进阶参考文档
 
-- [从零安装、网络配置与详细排障](使用与环境结构.md)
-- [FAST-LIO2 部署、退出修复记录与统一坐标设计](算法部署指南.md)
-- [Point-LIO 参数说明与部署细节](Point-LIO_ROS2部署指南.md)
-- [场外脏数据过滤计划](排除脏数据干扰.md)
+- [从零安装、网络配置与详细排障](env_setup.md)
+- [FAST-LIO2 部署、退出修复记录与统一坐标设计](slam_deploy.md)
+- [Point-LIO 参数说明与部署细节](point_lio_guide.md)
+- [场外脏数据过滤计划](noise_filter.md)

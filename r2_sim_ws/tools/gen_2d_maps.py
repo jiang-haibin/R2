@@ -432,10 +432,10 @@ def verify_alignment(l1: GridCanvas, l1_tf: GridCanvas, l2: GridCanvas, entry: G
     must_free_l1 = [(-2.20, 0.50), (-2.20, -1.30), (-2.20, 2.20), (-1.10, 2.20), (2.20, -2.20)]
     for x, y in must_free_l1:
         if l1.value_at_world(x, y) != FREE_PIXEL:
-            errors.append(f'l1_map 期望空闲点 ({x}, {y}) 被涂黑')
+            errors.append(f'L1 期望空闲点 ({x}, {y}) 被涂黑')
 
     must_occ_l1 = [
-        (-3.50, -1.30),  # 红方传递区：正式 l1_map 必须封死，防违规回坡道
+        (-3.50, -1.30),  # 红方传递区：正式 L1 图必须封死，防违规回坡道
         (-3.01, -1.30),  # 传递区开口边界外侧
         (-2.98, 1.00),   # 西挡边
         (-2.96, 0.50),   # 内缩台沿安全带
@@ -445,40 +445,40 @@ def verify_alignment(l1: GridCanvas, l1_tf: GridCanvas, l2: GridCanvas, entry: G
     ]
     for x, y in must_occ_l1:
         if l1.value_at_world(x, y) != OCCUPIED_PIXEL:
-            errors.append(f'l1_map 期望禁行点 ({x}, {y}) 未涂黑')
+            errors.append(f'L1 期望禁行点 ({x}, {y}) 未涂黑')
 
-    # 3. L1 窄口专项图：传递区中心与 1.00 m 开口中线必须连通空闲
+    # 3. L1 开放传递口图：传递区中心与 1.00 m 开口中线必须连通空闲
     for x, y in [(-3.50, -1.30), (-3.00, -1.30), (-2.20, -1.30)]:
         if l1_tf.value_at_world(x, y) != FREE_PIXEL:
-            errors.append(f'l1_transfer_test_map 窄口连通点 ({x}, {y}) 被阻断')
+            errors.append(f'L1_open 窄口连通点 ({x}, {y}) 被阻断')
 
     # 4. L2 图：台面空闲，中央圆柱与台沿外必须涂黑
     for x, y in [(-0.80, -0.80), (0.80, 0.80), (-0.80, 0.80)]:
         if l2.value_at_world(x, y) != FREE_PIXEL:
-            errors.append(f'l2_map 期望空闲点 ({x}, {y}) 被涂黑')
+            errors.append(f'L2 期望空闲点 ({x}, {y}) 被涂黑')
     for x, y in [(0.00, 0.00), (0.12, 0.00), (-1.48, 0.00), (-1.60, 0.00)]:
         if l2.value_at_world(x, y) != OCCUPIED_PIXEL:
-            errors.append(f'l2_map 期望禁行点 ({x}, {y}) 未涂黑')
+            errors.append(f'L2 期望禁行点 ({x}, {y}) 未涂黑')
 
-    # 5. 进场图：地面起点 → 坡底 → 坡道中线 → 传递区 → L1 观察位逐 1 cm 连续扫描，杜绝单像素接缝黑线
+    # 5. 地面进场图：地面起点 → 坡底 → 坡道中线 → 传递区 → L1 观察位逐 1 cm 连续扫描，杜绝单像素接缝黑线
     for y in np.linspace(-1.30, 3.30, 461):
         if entry.value_at_world(-3.50, float(y)) != FREE_PIXEL:
-            errors.append(f'entry_map 西坡道中线 (-3.50, {y:.2f}) 出现断流黑像素')
+            errors.append(f'ground 西坡道中线 (-3.50, {y:.2f}) 出现断流黑像素')
             break
     for x in np.linspace(-3.50, -2.20, 131):
         if entry.value_at_world(float(x), -1.30) != FREE_PIXEL:
-            errors.append(f'entry_map 传递区入 L1 通道 ({x:.2f}, -1.30) 出现断流黑像素')
+            errors.append(f'ground 传递区入 L1 通道 ({x:.2f}, -1.30) 出现断流黑像素')
             break
     for x in np.linspace(2.20, 3.50, 131):
         if entry.value_at_world(float(x), -1.30) != FREE_PIXEL:
-            errors.append(f'entry_map 蓝方传递区入 L1 通道 ({x:.2f}, -1.30) 出现断流黑像素')
+            errors.append(f'ground 蓝方传递区入 L1 通道 ({x:.2f}, -1.30) 出现断流黑像素')
             break
     for x, y in [(-4.35, -5.15), (-3.50, 3.30), (-3.50, 1.00), (-3.50, -1.30), (-2.20, -1.30)]:
         if entry.value_at_world(x, y) != FREE_PIXEL:
-            errors.append(f'entry_map 进场通道点 ({x}, {y}) 被阻断')
+            errors.append(f'ground 进场通道点 ({x}, {y}) 被阻断')
     for x, y in [(-4.04, 1.00), (-2.96, 1.00), (-3.50, -2.25)]:  # 坡道左右悬崖 + 南侧楼梯
         if entry.value_at_world(x, y) != OCCUPIED_PIXEL:
-            errors.append(f'entry_map 禁行边界 ({x}, {y}) 未涂黑')
+            errors.append(f'ground 禁行边界 ({x}, {y}) 未涂黑')
 
     return errors
 
@@ -496,10 +496,10 @@ def generate_all(sdf_path: Path, output_dir: Path, resolution: float = 0.02, edg
         raise RuntimeError('二维地图对齐自检失败：\n' + '\n'.join(errors))
 
     written = {
-        'l1_map': write_pgm_and_yaml(l1, output_dir, 'l1_map'),
-        'l1_transfer_test_map': write_pgm_and_yaml(l1_tf, output_dir, 'l1_transfer_test_map'),
-        'l2_map': write_pgm_and_yaml(l2, output_dir, 'l2_map'),
-        'entry_map': write_pgm_and_yaml(entry, output_dir, 'entry_map'),
+        'L1': write_pgm_and_yaml(l1, output_dir, 'L1'),
+        'L1_open': write_pgm_and_yaml(l1_tf, output_dir, 'L1_open'),
+        'L2': write_pgm_and_yaml(l2, output_dir, 'L2'),
+        'ground': write_pgm_and_yaml(entry, output_dir, 'ground'),
     }
     waypoints = build_waypoints(boxes)
     wp_path = output_dir / 'waypoints.yaml'

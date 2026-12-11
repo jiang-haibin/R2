@@ -1,6 +1,6 @@
 # 台下地面进场覆写配置（ground）：0.80 m/s 线速度、1.50 rad/s 角速度
 #
-# 当 nav2.launch.py 以默认 speed_profile:=auto 加载 entry_map.yaml 时自动叠加，
+# 当 nav2.launch.py 以默认 speed_profile:=auto 加载 ground.yaml 时自动叠加，
 # 也可显式传 speed_profile:=ground 启用。
 
 controller_server:

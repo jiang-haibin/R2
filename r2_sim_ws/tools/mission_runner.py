@@ -2,10 +2,10 @@
 
 职责：
 1. 纯数据解析与校验（零 ROS 依赖，可离线单测）：
-   - 读取统一任务 YAML（如 config/missions/l1_full_demo.yaml），校验车型、定位模式、
+   - 读取统一任务 YAML（如 config/missions/demo.yaml），校验车型、定位模式、
      雷达外参、出生位姿及任务步骤列表（支持 leave_box / nav_to / climb_ramp / shift_to /
      switch_map / set_speed / wait / loop 8 种动作，角度统一使用度数 yaw_deg）；
-   - 支持命令行 --dump-launch-env 输出安全的 shell 变量赋值，供 run_l1_full_demo.sh
+   - 支持命令行 --dump-launch-env 输出安全的 shell 变量赋值，供 run_mission.sh
      按 YAML 自动拉起 Gazebo、FAST-LIO2、先验 .pcd 重定位与 Nav2，消除硬编码。
 2. ROS 2 任务顺序执行：
    - 按需连接 /set_mode、/navigate_to_pose、/map_server/load_map 与动态调速服务；
@@ -207,8 +207,8 @@ def load_mission_yaml(
     sim = {
         'robot_model': robot_model,
         'localization': loc_mode,
-        'prior_pcd': str(sim_raw.get('prior_pcd', 'maps/nvwa_v3_field.pcd')).strip(),
-        'initial_map': str(sim_raw.get('initial_map', 'maps/entry_map.yaml')).strip(),
+        'prior_pcd': str(sim_raw.get('prior_pcd', 'maps/field.pcd')).strip(),
+        'initial_map': str(sim_raw.get('initial_map', 'maps/ground.yaml')).strip(),
         'use_stvl': bool(sim_raw.get('use_stvl', False)),
         'spawn': {
             'x': _finite_float(spawn_raw.get('x', -4.35), 'sim.spawn.x', -6.0, 6.0),
@@ -267,7 +267,7 @@ def load_mission_yaml(
 
 
 def emit_shell_vars(mission: dict[str, Any], sim_ws: Path) -> str:
-    """导出经 shlex.quote 转义的 shell 变量赋值，供 run_l1_full_demo.sh 直接 eval 加载。"""
+    """导出经 shlex.quote 转义的 shell 变量赋值，供 run_mission.sh 直接 eval 加载。"""
     sim = mission['sim']
     sp = sim['spawn']
     ld = sim['lidar']
@@ -824,7 +824,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description='R2 仿真统一 YAML 任务解析与执行器')
     parser.add_argument(
         '--mission',
-        default=str(sim_ws_default / 'config/missions/l1_full_demo.yaml'),
+        default=str(sim_ws_default / 'config/missions/demo.yaml'),
         help='任务 YAML 文件路径',
     )
     parser.add_argument('--sim-ws', default=str(sim_ws_default), help='r2_sim_ws 根目录')

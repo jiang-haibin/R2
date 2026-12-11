@@ -1,0 +1,2711 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RC26 视觉组进度</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --canvas: #f1f5f8;
+      --paper: #fff;
+      --ink: #172b3d;
+      --muted: #526678;
+      --line: #dbe4ec;
+      --navy: #0c2234;
+      --navy-light: #15344b;
+      --accent: #087e81;
+      --done: #127054;
+      --done-bg: #e7f6ee;
+      --todo: #225dac;
+      --todo-bg: #eaf2fe;
+      --verify: #815100;
+      --verify-bg: #fff1d8;
+      --issue: #b42318;
+      --issue-bg: #fdeeee;
+      --warn: #8c3605;
+      --warn-bg: #fff5ea;
+      --warn-line: #e9c49d;
+      font: 14px/1.55 "Segoe UI", "Microsoft YaHei UI", "PingFang SC", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; color: var(--ink); background: var(--canvas); }
+    [hidden] { display: none !important; }
+    button, input { font: inherit; }
+    button { cursor: pointer; }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    :focus-visible { outline: 2px solid #007c8a; outline-offset: 3px; }
+    h1, h2, h3, p { margin: 0; }
+    h1 { font-size: clamp(24px, 3vw, 34px); line-height: 1.25; letter-spacing: -.025em; }
+    h2 { font-size: 18px; }
+    h3 { font-size: 15px; }
+    .shell { display: grid; grid-template-columns: 228px minmax(0, 1fr); min-height: 100vh; }
+    .rail {
+      position: sticky; top: 0; align-self: start; min-height: 100vh;
+      display: flex; flex-direction: column; padding: 26px 16px 20px;
+      color: #eff7fc; background: var(--navy);
+    }
+    .brand { display: flex; align-items: center; gap: 12px; color: inherit; padding: 0 8px; }
+    .brand:hover { text-decoration: none; }
+    .mark {
+      display: grid; place-items: center; width: 39px; height: 39px; border-radius: 8px;
+      background: #9ce8d9; color: #0c3a3b; font: 800 17px/1 "Segoe UI", sans-serif;
+    }
+    .brand strong { display: block; font-size: 18px; letter-spacing: .06em; }
+    .brand small, .rail-label, .rail-footer { color: #b2c4d3; }
+    .rail-label { padding: 34px 10px 9px; font-size: 12px; }
+    .rail nav { display: grid; gap: 4px; }
+    .rail-link {
+      display: flex; align-items: center; gap: 9px; min-height: 41px; padding: 8px 10px;
+      border-radius: 8px; color: #e0ebf3; font-weight: 600;
+    }
+    .rail-link:hover, .rail-link[aria-current="page"] { background: var(--navy-light); text-decoration: none; }
+    .rail-link[aria-current="page"] { color: #a9f2e4; box-shadow: inset 3px 0 #7de0d0; }
+    .rail-link:focus-visible, .brand:focus-visible { outline-color: #9ce8d9; }
+    .rail-sep { display: block; height: 1px; margin: 8px 6px; background: #224159; }
+    .rail-badge {
+      margin-left: auto; min-width: 20px; padding: 1px 6px; border-radius: 999px; text-align: center;
+      background: #d9463c; color: #fff; font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums;
+    }
+    .rail-footer { margin-top: auto; padding: 25px 10px 2px; font-size: 12px; }
+    .rail-footer time { display: block; color: #e0ebf3; font-size: 15px; font-variant-numeric: tabular-nums; }
+    main { min-width: 0; width: min(100%, 1510px); margin-inline: auto; padding: 27px clamp(18px, 3.25vw, 52px) 42px; }
+    .topbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 21px; }
+    .top-actions, .save-actions, .editor-actions {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 7px;
+    }
+    .top-link, .filter {
+      display: inline-flex; align-items: center; gap: 7px; justify-content: center; min-height: 36px;
+      padding: 6px 12px; border: 1px solid var(--line); border-radius: 8px;
+      background: var(--paper); color: var(--ink); white-space: nowrap;
+    }
+    .top-link:hover, .filter:hover { border-color: #8fabbc; text-decoration: none; }
+    .primary { background: #087378; color: #fff; border-color: #087378; font-weight: 650; }
+    .primary:hover { background: #065f64; border-color: #065f64; }
+    .issue-trigger { background: var(--warn-bg); color: var(--warn); border-color: var(--warn-line); font-weight: 650; }
+    .issue-trigger:hover { background: #ffebd5; border-color: #d69656; color: #712903; }
+    .top-link.compact { min-height: 30px; padding: 3px 9px; font-size: 12px; }
+    .danger-link { color: #a42b2b; border-color: #ebc9c9; }
+    .danger-link:hover { border-color: #d48989; background: #fff5f5; }
+    .danger-link[data-confirm="1"] { background: #b42318; color: #fff; border-color: #b42318; font-weight: 650; }
+    button:disabled { opacity: .62; cursor: wait; }
+    .save-panel {
+      position: sticky; top: 6px; z-index: 2; display: flex; flex-wrap: wrap; align-items: center;
+      justify-content: space-between; gap: 8px 14px; margin-bottom: 15px; padding: 8px 11px;
+      border: 1px solid #b9d5d6; border-radius: 9px; background: #ecf8f7; color: #24575a;
+    }
+    .save-panel p { font-size: 13px; }
+    .hero {
+      display: grid; grid-template-columns: minmax(0, 1fr) minmax(245px, .68fr); align-items: center;
+      gap: 24px; padding: 24px clamp(20px, 3vw, 34px); border-radius: 13px;
+      background: linear-gradient(112deg, #0e2d43, #134654); color: #f4fafc;
+    }
+    .hero .priority { color: #a8eee0; font-size: 12px; font-weight: 650; }
+    .hero h2 { margin-block: 4px 8px; font-size: clamp(21px, 2.5vw, 29px); line-height: 1.3; overflow-wrap: anywhere; }
+    .hero p { color: #d8e8f0; max-width: 53ch; }
+    .hero .open-task {
+      display: inline-flex; align-items: center; gap: 10px; margin-top: 14px; min-height: 36px; padding: 7px 12px;
+      border-radius: 7px; background: #a1ebdb; color: #0f3438; font-weight: 700;
+    }
+    .hero a:focus-visible { outline-color: #c0fff1; }
+    .hero-chain { margin: 0; list-style: none; padding: 0 0 0 16px; border-left: 1px solid #589098; }
+    .hero-chain li { position: relative; }
+    .hero-chain li::before {
+      content: ""; position: absolute; top: 50%; left: -21px; width: 9px; height: 9px;
+      border-radius: 50%; background: #9ce8d9; transform: translateY(-50%);
+    }
+    .hero-chain a { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 5px 0; color: #f3f9fd; }
+    .hero-chain .chip { flex-shrink: 0; }
+    .metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 16px 0 23px; }
+    .metric {
+      display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 10px; min-width: 0;
+      padding: 12px 15px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); color: var(--ink);
+    }
+    .metric:hover { border-color: #90aebb; text-decoration: none; }
+    .metric .metric-label { display: flex; align-items: center; gap: 8px; min-width: 0; font-weight: 650; }
+    .metric strong { grid-row: span 2; align-self: center; font-size: 27px; font-variant-numeric: tabular-nums; line-height: 1.1; }
+    .metric small { color: var(--muted); }
+    .dot { display: inline-block; width: 8px; height: 8px; flex: 0 0 8px; border-radius: 50%; background: var(--status-color); }
+    [data-state="done"], [data-issue-state="resolved"] { --status-color: var(--done); --status-background: var(--done-bg); }
+    [data-state="todo"] { --status-color: var(--todo); --status-background: var(--todo-bg); }
+    [data-state="verify"], [data-issue-state="investigating"] { --status-color: var(--verify); --status-background: var(--verify-bg); }
+    [data-issue-state="open"] { --status-color: var(--issue); --status-background: var(--issue-bg); }
+    .chip {
+      display: inline-flex; align-items: center; gap: 5px; padding: 3px 7px; border-radius: 6px;
+      color: var(--status-color); background: var(--status-background); font-size: 12px; font-weight: 650; white-space: nowrap;
+    }
+    .chip .dot { width: 6px; height: 6px; flex-basis: 6px; }
+    .overview-grid { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(260px, .85fr); gap: 18px; align-items: start; }
+    .panel { min-width: 0; border: 1px solid var(--line); border-radius: 11px; background: var(--paper); }
+    .panel-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 15px 17px 11px; }
+    .panel-head span { color: var(--muted); font-size: 12px; }
+    .group-link {
+      display: grid; grid-template-columns: minmax(0, 1fr) 83px 12px; align-items: center; gap: 6px 13px;
+      padding: 12px 17px; border-top: 1px solid var(--line); color: var(--ink);
+    }
+    .group-link:last-child { border-radius: 0 0 11px 11px; }
+    .group-link:hover { background: #f3f9fb; text-decoration: none; }
+    .group-name { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; font-weight: 700; }
+    .group-next { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; }
+    .current-priority { display: inline-block; padding: 1px 6px; border-radius: 4px; color: #11615e; background: #e2f5f1; font-size: 11px; }
+    .distribution { display: grid; gap: 3px; text-align: right; }
+    .distribution small, .chevron { color: var(--muted); }
+    .chevron { font-size: 20px; line-height: 1; }
+    .bar { display: flex; height: 5px; overflow: hidden; border-radius: 8px; background: #e9eff4; }
+    .bar span { background: var(--status-color); }
+    .history { padding-bottom: 4px; scroll-margin-top: 16px; }
+    .day { display: grid; gap: 6px; padding: 10px 17px 13px; border-top: 1px solid var(--line); }
+    .day time { color: var(--ink); font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .day ul { display: grid; gap: 5px; margin: 0; padding-left: 16px; color: var(--muted); font-size: 13px; }
+    .day a { color: #14686c; }
+    .older summary { border-top: 1px solid var(--line); padding: 10px 17px; cursor: pointer; color: var(--accent); }
+    .provenance { margin-top: 14px; color: var(--muted); font-size: 12px; }
+    .scope { color: var(--muted); max-width: 74ch; }
+    .phase-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; list-style: none; padding: 0; margin: 12px 0 18px; }
+    .phase-nav li { display: inline-flex; align-items: center; gap: 7px; }
+    .phase-nav li:not(:last-child)::after { content: "→"; color: #567589; }
+    .phase-nav span { border-radius: 6px; padding: 3px 8px; background: #e4edf4; color: #304e63; font-size: 12px; }
+    .controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 14px; }
+    .filters { display: flex; flex-wrap: wrap; gap: 6px; }
+    .filter { min-height: 35px; }
+    .filter[aria-pressed="true"] { color: #fff; border-color: var(--navy-light); background: var(--navy-light); }
+    .filter[aria-pressed="true"] .dot { background: #b2e9e2; }
+    .search {
+      min-height: 36px; width: min(100%, 238px); padding: 6px 10px; border: 1px solid var(--line);
+      border-radius: 8px; background: var(--paper); color: var(--ink);
+    }
+    .search::placeholder { color: var(--muted); }
+    .result-count { margin-bottom: 13px; color: var(--muted); font-size: 12px; }
+    .result-group + .result-group { margin-top: 24px; }
+    .result-heading { margin-bottom: 10px; }
+    .phase { position: relative; display: grid; gap: 7px; padding: 0 0 18px 17px; border-left: 1px solid #b9cbd8; }
+    .phase::before { content: ""; position: absolute; top: 9px; left: -5px; width: 9px; height: 9px; border-radius: 50%; background: #2b8090; }
+    .phase-heading { color: #38556a; }
+    .task { background: var(--paper); border: 1px solid var(--line); border-radius: 9px; scroll-margin: 14px; }
+    .task[open] { border-color: #a8c0d0; }
+    .task summary {
+      display: grid; grid-template-columns: 115px minmax(0, 1fr) 16px; align-items: start;
+      gap: 4px 9px; padding: 10px 13px; cursor: pointer; list-style: none;
+    }
+    .task summary::-webkit-details-marker { display: none; }
+    .task summary::after { content: "+"; grid-column: 3; grid-row: 1; color: var(--muted); font-size: 17px; line-height: 1.4; }
+    .task[open] summary::after { content: "−"; }
+    .task summary:hover { background: #f6fafc; border-radius: 8px; }
+    .task summary .chip { justify-self: start; }
+    .task-title { font-weight: 700; line-height: 1.8; overflow-wrap: anywhere; }
+    .task-note { grid-column: 2 / 4; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+    .task-body { display: grid; gap: 9px; border-top: 1px solid #e6edf3; padding: 11px 13px; overflow-wrap: anywhere; }
+    .task-body dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 7px 11px; margin: 0; align-items: baseline; }
+    .task-body dt { color: #40586b; font-size: 12px; font-weight: 650; }
+    .task-body dd { margin: 0; white-space: pre-wrap; }
+    .task-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 7px; justify-self: end; }
+    .task-actions .top-link { min-height: 31px; padding: 4px 10px; }
+    .task-issue-flag {
+      display: inline-flex; align-items: center; gap: 4px; margin-inline-start: 7px; padding: 1px 6px;
+      border-radius: 5px; background: var(--issue-bg); color: var(--issue); font-size: 11px; font-weight: 650;
+      vertical-align: 1px;
+    }
+    .overview-issues { margin-top: 18px; }
+    .panel-head-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .issue-mini-row {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px;
+      padding: 11px 17px; border-top: 1px solid var(--line); color: var(--ink);
+    }
+    .issue-mini-row:last-child { border-radius: 0 0 11px 11px; }
+    .issue-mini-row:hover { background: #f8fbfd; text-decoration: none; }
+    .issue-mini-title { flex: 1 1 240px; min-width: 0; font-weight: 650; overflow-wrap: anywhere; }
+    .issue-mini-meta { color: var(--muted); font-size: 12px; white-space: nowrap; }
+    .issue-empty-bar {
+      padding: 12px 17px 14px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px;
+    }
+    #issues-view .controls { margin: 14px 0; }
+    .issue-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+    .issue-toolbar .search { width: 205px; max-width: 100%; }
+    .issue-select {
+      min-height: 36px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 8px;
+      background: var(--paper); color: var(--ink); font: inherit;
+    }
+    .issue-list { display: grid; gap: 10px; }
+    .issue-section + .issue-section { margin-top: 22px; }
+    .issue-section-heading { margin-bottom: 10px; color: #38556a; font-size: 14px; }
+    .issue-card summary {
+      grid-template-columns: auto minmax(0, 1fr) 16px;
+    }
+    .issue-badges { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .sev-badge {
+      display: inline-flex; align-items: center; padding: 2px 6px; border: 1px solid transparent;
+      border-radius: 5px; font-size: 11px; font-weight: 700; white-space: nowrap;
+    }
+    .sev-badge[data-severity="blocker"] { color: #a42118; background: #fdeeee; border-color: #f3c2be; }
+    .sev-badge[data-severity="normal"] { color: #7c4a03; background: #fff5e4; border-color: #ebd0a2; }
+    .sev-badge[data-severity="minor"] { color: #43596b; background: #edf2f6; border-color: #d3dfe8; }
+    .issue-meta {
+      grid-column: 2 / 4; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px;
+      color: var(--muted); font-size: 12px; overflow-wrap: anywhere;
+    }
+    .issue-evidence {
+      display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px;
+    }
+    .issue-evidence code {
+      padding: 2px 7px; border-radius: 5px; background: #edf3f7; color: #19374c;
+      font: 12.5px/1.5 ui-monospace, "Cascadia Code", Consolas, monospace; word-break: break-all;
+    }
+    .prereqs, .sources { display: flex; flex-wrap: wrap; gap: 5px 8px; white-space: normal; }
+    .prereqs a { display: inline-flex; align-items: center; gap: 5px; padding: 3px 6px; border-radius: 5px; background: #edf4f8; color: #1e546c; font-size: 12px; }
+    .sources a { text-decoration: underline; text-underline-offset: 2px; }
+    .empty { padding: 24px; border: 1px solid var(--line); border-radius: 9px; background: var(--paper); color: var(--muted); }
+    .editor {
+      position: fixed; inset: 0; width: min(730px, calc(100% - 26px)); max-height: calc(100% - 26px);
+      margin: auto; padding: 0; overflow: auto; overscroll-behavior: contain;
+      border: 1px solid var(--line); border-radius: 13px; color: var(--ink); background: var(--paper);
+      box-shadow: 0 18px 60px #0a23374d;
+    }
+    dialog:modal { overscroll-behavior: contain; }
+    .editor::backdrop { background: #102b4166; overflow: hidden; overscroll-behavior: contain; }
+    .editor-head, .editor-footer {
+      position: sticky; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 8px 14px; padding: 12px 19px; background: var(--paper);
+    }
+    .editor-head { top: 0; border-bottom: 1px solid var(--line); }
+    .editor-hint { color: var(--muted); font-size: 12px; }
+    .editor-footer { bottom: 0; border-top: 1px solid var(--line); }
+    .editor-actions { margin-left: auto; }
+    .editor-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 11px 14px; padding: 14px 19px 19px; }
+    .editor-grid > label, .editor-grid .field { display: grid; align-content: start; gap: 4px; min-width: 0; font-size: 13px; font-weight: 650; }
+    .editor-grid .wide { grid-column: 1 / -1; }
+    .editor-grid input:not([type="checkbox"]):not([type="radio"]), .editor-grid select, .editor-grid textarea {
+      width: 100%; min-height: 36px; padding: 6px 9px; border: 1px solid #c9d6e0; border-radius: 7px;
+      color: var(--ink); background: #fcfdfe; font: inherit; font-weight: 400;
+    }
+    .editor-grid textarea { resize: vertical; }
+    .editor-grid input[type="radio"], .editor-grid input[type="checkbox"] { accent-color: var(--accent); }
+    .choice-fieldset {
+      margin: 0; padding: 0; border: 0; display: grid; align-content: start; gap: 5px; min-width: 0;
+    }
+    .choice-fieldset legend { padding: 0; font-size: 13px; font-weight: 650; margin-bottom: 1px; }
+    .choice-group { display: flex; flex-wrap: wrap; gap: 6px; }
+    .choice-pill {
+      display: inline-flex; align-items: center; gap: 5px; min-height: 34px; padding: 4px 10px;
+      border: 1px solid #c9d6e0; border-radius: 7px; background: #fcfdfe; font-size: 13px; font-weight: 500;
+      cursor: pointer;
+    }
+    .choice-pill:has(input:checked) { border-color: var(--accent); background: #eaf7f6; color: #0b4d50; font-weight: 650; }
+    .field-error { display: none; color: #b42318; font-size: 12px; font-weight: 500; }
+    .editor-grid :is(:user-invalid, .user-invalid-fallback) { border-color: #b42318; background: #fff7f7; }
+    .editor-grid :is(:user-invalid, .user-invalid-fallback) + .field-error { display: block; }
+    .visually-hidden:where(:not(:focus-within, :active)) {
+      position: absolute !important; clip-path: inset(50%) !important; overflow: hidden !important;
+      width: 1px !important; height: 1px !important; margin: -1px !important; padding: 0 !important;
+      border: 0 !important; white-space: nowrap !important;
+    }
+    .priority-check { display: flex; align-items: center; gap: 7px; font-size: 13px; }
+    .edit-options { min-width: 0; border: 1px solid var(--line); border-radius: 8px; background: #f7fafc; }
+    .edit-options summary { padding: 7px 9px; cursor: pointer; font-weight: 650; }
+    .edit-list { display: grid; gap: 2px; max-height: 190px; overflow: auto; padding: 0 8px 8px; }
+    .edit-list label { display: flex; align-items: start; gap: 6px; padding: 3px; font-size: 13px; overflow-wrap: anywhere; }
+    .edit-list input { flex-shrink: 0; }
+    .edit-list h3 { margin-top: 6px; font-size: 12px; color: var(--muted); }
+    .edit-options .source-fields { display: grid; gap: 5px; padding: 0 8px 8px; }
+    .editor-error { color: #a42b2b; font-size: 13px; }
+    @media (max-width: 1100px) {
+      .shell { grid-template-columns: 200px minmax(0, 1fr); }
+      .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .overview-grid { grid-template-columns: minmax(0, 1.3fr) minmax(225px, .9fr); }
+      .group-link { grid-template-columns: minmax(0, 1fr) 63px 8px; gap: 6px 7px; padding-inline: 12px; }
+    }
+    @media (max-width: 875px) {
+      .shell { display: block; }
+      .rail { position: static; min-height: 0; padding: 12px 16px; }
+      .rail-label, .rail-footer { display: none; }
+      .brand { padding: 0; }
+      .brand strong { font-size: 16px; }
+      .rail nav { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 9px; }
+      .rail-link { min-height: 33px; padding: 5px 8px; font-size: 12px; }
+      .rail-sep { display: none; }
+      main { padding-top: 18px; }
+    }
+    @media (max-width: 605px) {
+      .overview-grid, .hero { grid-template-columns: 1fr; }
+      .hero { gap: 18px; }
+      .topbar { margin-bottom: 14px; }
+      .metrics { gap: 7px; margin-block: 12px 18px; }
+      .metric { grid-template-columns: 1fr; padding: 9px; gap: 2px; }
+      .metric strong { grid-row: auto; font-size: 22px; }
+      .metric .metric-label { gap: 4px; font-size: 12px; }
+      .metric small { display: none; }
+      .task summary, .issue-card summary { grid-template-columns: minmax(0, 1fr) 16px; }
+      .task summary::after, .issue-card summary::after { grid-column: 2; grid-row: 1; }
+      .task-note, .issue-meta { grid-column: 1 / 3; }
+      .task-title { grid-column: 1 / 3; }
+      .search, .issue-select { width: 100%; }
+      .editor-grid { grid-template-columns: 1fr; }
+      .editor-head, .editor-footer, .editor-grid { padding-inline: 12px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <aside class="rail">
+      <a class="brand" href="#overview">
+        <span class="mark" aria-hidden="true">R2</span>
+        <span><strong>RC26</strong><small>视觉组</small></span>
+      </a>
+      <p class="rail-label">工作板块</p>
+      <nav id="navigation" aria-label="工作板块"></nav>
+      <p class="rail-footer">最近更新 <time id="updated"></time></p>
+    </aside>
+    <main>
+      <header class="topbar">
+        <h1 id="page-title" tabindex="-1">视觉组进度</h1>
+        <div class="top-actions">
+          <a class="top-link" href="#history">最近变更 <span aria-hidden="true">↘</span></a>
+          <button class="top-link issue-trigger" id="new-issue" type="button">记录问题 <span aria-hidden="true">＋</span></button>
+          <button class="top-link primary" id="new-task" type="button">新建任务 <span aria-hidden="true">＋</span></button>
+        </div>
+      </header>
+      <section class="save-panel" id="save-panel" aria-label="保存进度" hidden>
+        <p id="save-status" role="status"></p>
+        <div class="save-actions">
+          <button class="top-link primary" id="save-file" type="button">保存到文件</button>
+          <button class="top-link" id="download-file" type="button">下载 HTML 副本</button>
+          <button class="top-link" id="download-recovery" type="button" hidden>下载旧草稿</button>
+        </div>
+      </section>
+      <section id="overview" aria-label="项目总览">
+        <div id="focus"></div>
+        <nav id="metrics" class="metrics" aria-label="按状态查看任务"></nav>
+        <div class="overview-grid">
+          <section class="panel" aria-labelledby="group-title">
+            <div class="panel-head"><h2 id="group-title">五大工作板块</h2><span id="task-total"></span></div>
+            <div id="group-summary"></div>
+          </section>
+          <section id="history" class="panel history" aria-labelledby="history-title">
+            <div class="panel-head"><h2 id="history-title" tabindex="-1">最近变更</h2></div>
+            <div id="history-days"></div>
+          </section>
+        </div>
+        <section class="panel overview-issues" aria-labelledby="overview-issues-title">
+          <div class="panel-head">
+            <div><h2 id="overview-issues-title">调车问题反馈</h2><span id="overview-issues-meta"></span></div>
+            <div class="panel-head-actions">
+              <a class="top-link compact" href="#issues">查看全部 <span aria-hidden="true">→</span></a>
+              <button class="top-link compact issue-trigger" type="button" data-new-issue>记录问题 <span aria-hidden="true">＋</span></button>
+            </div>
+          </div>
+          <div id="overview-issues-list"></div>
+        </section>
+        <p class="provenance">状态依据各任务的留存记录。验证日期、环境与证据见任务详情。</p>
+      </section>
+      <section id="work" aria-label="任务明细" hidden>
+        <p id="scope" class="scope"></p>
+        <ol id="phase-nav" class="phase-nav" aria-label="推进阶段"></ol>
+        <div class="controls">
+          <div id="filters" class="filters" role="group" aria-label="任务状态"></div>
+          <input id="search" class="search" type="search" placeholder="搜索任务、关键词" aria-label="搜索任务、关键词">
+        </div>
+        <p id="result-count" class="result-count" role="status"></p>
+        <div id="results"></div>
+      </section>
+      <section id="issues-view" aria-label="调车问题反馈" hidden>
+        <p class="scope">组员实车调试、台架联调或仿真遇到异常时第一时间登记现象、环境与日志路径。记录修改后记得点上方「保存到文件」写回 <code>progress.html</code>，也可一键复制 Markdown 发群同步。</p>
+        <search class="controls" aria-label="筛选与操作调车问题">
+          <div id="issue-filters" class="filters" role="group" aria-label="问题状态"></div>
+          <div class="issue-toolbar">
+            <select id="issue-group-filter" class="issue-select" aria-label="按所属板块筛选"></select>
+            <input id="issue-search" class="search" type="search" placeholder="搜索现象、环境、记录人、日志" aria-label="搜索问题记录">
+            <button class="top-link" id="copy-open-issues" type="button">复制未解决汇总</button>
+          </div>
+        </search>
+        <p id="issue-result-count" class="result-count" role="status"></p>
+        <div id="issue-results"></div>
+      </section>
+      <noscript><p class="empty">请启用浏览器的 JavaScript 以查看任务和证据。</p></noscript>
+    </main>
+  </div>
+  <div id="live-announcer" class="visually-hidden" aria-live="polite"></div>
+
+  <dialog class="editor" id="task-editor" closedby="closerequest" aria-labelledby="editor-title">
+    <form id="task-form">
+      <header class="editor-head">
+        <h2 id="editor-title">编辑任务</h2>
+        <label class="priority-check"><input type="checkbox" name="priority"> 设为当前优先</label>
+      </header>
+      <div class="editor-grid">
+        <label>板块<select name="group"></select></label>
+        <label>阶段<select name="phase"></select></label>
+        <label>任务名称<input name="title" required maxlength="100"></label>
+        <label>状态<select name="state"></select></label>
+        <label class="wide">列表摘要<input name="note" maxlength="240"></label>
+        <label class="wide">验证或进展记录<textarea name="record" rows="2" placeholder="可写入日期、验证环境和结果"></textarea></label>
+        <label>前置条件或卡点<textarea name="wait" rows="2"></textarea></label>
+        <label>下一步<textarea name="next" rows="2"></textarea></label>
+        <details class="edit-options" id="dependency-editor">
+          <summary id="dependency-label">前置任务</summary>
+          <div class="edit-list" id="dependency-options"></div>
+        </details>
+        <details class="edit-options" id="source-editor">
+          <summary id="source-label">依据</summary>
+          <div class="edit-list" id="source-options"></div>
+          <div class="source-fields">
+            <input name="sourceLabel" maxlength="100" aria-label="新依据名称" placeholder="新依据名称">
+            <input name="sourcePath" maxlength="600" aria-label="新依据路径或网址" placeholder="项目相对路径或网址">
+          </div>
+        </details>
+        <label class="wide">本次变更说明<input name="change" maxlength="200" placeholder="选填，留空时根据修改生成"></label>
+      </div>
+      <footer class="editor-footer">
+        <p class="editor-error" id="editor-error" role="alert"></p>
+        <div class="editor-actions">
+          <button class="top-link" id="cancel-task" type="button">取消</button>
+          <button class="top-link primary" type="submit">保存任务</button>
+        </div>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog class="editor" id="issue-editor" closedby="closerequest" aria-labelledby="issue-editor-title">
+    <form id="issue-form" aria-labelledby="issue-editor-title" novalidate>
+      <header class="editor-head">
+        <h2 id="issue-editor-title">记录调车问题</h2>
+        <span class="editor-hint">必填仅「问题现象」，其余可随时补充</span>
+      </header>
+      <div class="editor-grid">
+        <div class="field wide">
+          <label for="issue-title">问题现象 <span aria-hidden="true">*</span></label>
+          <input id="issue-title" name="title" type="text" required maxlength="120" autofocus
+            placeholder="一句话说明异常，如：L1 切 STVL 后局部代价地图延迟飙升"
+            data-error="issue-title-error" aria-invalid="false">
+          <span id="issue-title-error" class="field-error">请填写一句问题现象。</span>
+        </div>
+        <fieldset class="choice-fieldset">
+          <legend>紧急程度</legend>
+          <div class="choice-group">
+            <label class="choice-pill"><input type="radio" name="severity" value="blocker">阻断调车</label>
+            <label class="choice-pill"><input type="radio" name="severity" value="normal" checked>一般异常</label>
+            <label class="choice-pill"><input type="radio" name="severity" value="minor">轻微／建议</label>
+          </div>
+        </fieldset>
+        <fieldset class="choice-fieldset">
+          <legend>当前状态</legend>
+          <div class="choice-group">
+            <label class="choice-pill"><input type="radio" name="status" value="open" checked>待排查</label>
+            <label class="choice-pill"><input type="radio" name="status" value="investigating">排查中</label>
+            <label class="choice-pill"><input type="radio" name="status" value="resolved">已解决</label>
+          </div>
+        </fieldset>
+        <div class="field">
+          <label for="issue-group">所属板块</label>
+          <select id="issue-group" name="group"></select>
+        </div>
+        <div class="field">
+          <label for="issue-task">关联任务（选填）</label>
+          <select id="issue-task" name="task"></select>
+        </div>
+        <div class="field">
+          <label for="issue-env">发生环境</label>
+          <select id="issue-env" name="env">
+            <option value="实机 · 上位机3">实机 · 上位机3</option>
+            <option value="仿真 · 域87">仿真 · 域87</option>
+            <option value="台架 / 联调">台架 / 联调</option>
+            <option value="赛场 / 场地">赛场 / 场地</option>
+            <option value="本机开发">本机开发</option>
+            <option value="其他">其他</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="issue-reporter">记录人</label>
+          <input id="issue-reporter" name="reporter" type="text" maxlength="40" autocomplete="name"
+            placeholder="姓名或昵称（自动记住）">
+        </div>
+        <div class="field wide">
+          <label for="issue-detail">现象详情与复现步骤（选填）</label>
+          <textarea id="issue-detail" name="detail" rows="3" maxlength="1200"
+            placeholder="建议写清：执行的命令或模式、具体异常表现、报错关键字、偶发还是必现"></textarea>
+        </div>
+        <div class="field wide">
+          <label for="issue-evidence">日志 / 录包 / 截图路径（选填）</label>
+          <input id="issue-evidence" name="evidence" type="text" maxlength="400"
+            autocorrect="off" autocapitalize="none" spellcheck="false"
+            placeholder="如：/home/rc/robot_data/bags/20261206_l1/ 或关键报错行">
+        </div>
+        <div class="field wide">
+          <label for="issue-resolution">排查进展 / 解决方案（选填）</label>
+          <textarea id="issue-resolution" name="resolution" rows="2" maxlength="1200"
+            placeholder="原因定位、临时绕过方式或最终修复方案（标记已解决时建议填写）"></textarea>
+        </div>
+      </div>
+      <footer class="editor-footer">
+        <p class="editor-error" id="issue-editor-error" role="alert"></p>
+        <div class="editor-actions">
+          <button class="top-link" id="cancel-issue" type="button">取消</button>
+          <button class="top-link primary" type="submit">保存问题</button>
+        </div>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- 看板数据由网页编辑器写回。手工维护时，依赖项使用同一份数据中的任务 id。 -->
+  <script id="progress-data" type="application/json">
+{
+  "focus": {
+    "task": "sim-lio",
+    "summary": "L1 理想定位全向裁剪版 Nav2（含 STVL）A 到 B 与取消停车已在上位机3 跑通；下一步推进动态绕障/台沿余量，并补齐 MID-360 lio_bringup（odom → base_link + /odom.twist）做同路线对照。",
+    "chain": [
+      [
+        "sim-route",
+        "同台面 A 到 B"
+      ],
+      [
+        "sim-obstacles",
+        "绕障、STVL消鬼影与台沿余量"
+      ],
+      [
+        "sim-lio",
+        "接 MID-360 LIO 同路线对照"
+      ]
+    ]
+  },
+  "sources": {
+    "goals": [
+      "全组工作目标",
+      "goal.md"
+    ],
+    "software": [
+      "历次上位机部署记录",
+      "software_status.md"
+    ],
+    "architecture": [
+      "R2 软件架构",
+      "architecture.md"
+    ],
+    "hardware": [
+      "定位传感器现状",
+      "hardware.md"
+    ],
+    "mount": [
+      "MID-360 两套仿真口径",
+      "hardware.md#mid360-two-views"
+    ],
+    "mcu": [
+      "一期三包构建与模拟联调",
+      "tasks/r2_workspace/README.md"
+    ],
+    "mcu-protocol": [
+      "R2 串口电控评审稿与样帧",
+      "tasks/r2_workspace/serial_protocol_v1.md"
+    ],
+    "mcu-explorer": [
+      "串口实验室 · 逐字节拆包与机构演示",
+      "tasks/r2_workspace/serial_explorer.html"
+    ],
+    "mcu-sim": [
+      "12-02 闭环实测数据",
+      "tasks/r2_workspace/qa/2026-12-02-mcu-sim.json"
+    ],
+    "nav2-sim": [
+      "12-05 L1 Nav2+STVL 实测数据",
+      "tasks/r2_workspace/qa/2026-12-05-nav2-sim-l1.json"
+    ],
+    "nav2-review": [
+      "12-06 Nav2 复测与切图限速",
+      "tasks/r2_workspace/qa/2026-12-06-nav2-sim-review.md"
+    ],
+    "monitor": [
+      "运行监控部署说明",
+      "tasks/r2_workspace/r2_ws/README.md"
+    ],
+    "monitor-test": [
+      "运行监控测试源码",
+      "tasks/r2_workspace/r2_ws/src/r2_start/test/test_monitor_core.py"
+    ],
+    "mid360": [
+      "真雷达与一键扫图记录",
+      "tasks/mid360_environment_setup/算法部署指南.md"
+    ],
+    "localization": [
+      "连续里程计与旧图匹配方案",
+      "architecture.md#r2-定位初步方案"
+    ],
+    "platform": [
+      "台上分层导航方案",
+      "tasks/simulation_environment_setup/README.md#platform-nav-plan"
+    ],
+    "l1-entry": [
+      "R2 上 L1 路线与验证口径",
+      "tasks/robocon2027_review/README.md#r2-l1-entry"
+    ],
+    "yolo": [
+      "YOLO GPU 与 ROS 2 验证记录",
+      "tasks/yolo_environment_setup/README.md"
+    ],
+    "vision-goals": [
+      "视觉任务 001–008",
+      "tasks/vision_detect/goal.md"
+    ],
+    "vision-now": [
+      "识别与精对位讨论汇总",
+      "tasks/vision_detect/now.md"
+    ],
+    "placement-cv": [
+      "首块放置区 CV 原型，可用 --demo 复跑",
+      "tasks/vision_detect/placement_cv.py"
+    ],
+    "align": [
+      "末段双测距与里程计候选",
+      "tasks/vision_detect/局部精对位候选方案.md"
+    ],
+    "task": [
+      "R2 任务框架",
+      "tasks/r2_workspace/r2_task.md"
+    ],
+    "sim": [
+      "仿真验收与导航接入顺序",
+      "tasks/simulation_environment_setup/README.md"
+    ],
+    "sim-sensor": [
+      "11-23 仿真联调记录",
+      "tasks/simulation_environment_setup/README.md#2026-11-23-上位机3接入记录"
+    ],
+    "sim-scan": [
+      "11-24 与 12-06 虚拟 MID-360 扫图/前倾对比记录",
+      "tasks/simulation_environment_setup/r2_sim_ws/README.md#上位机3-验证记录"
+    ],
+    "sim-pitch-qa": [
+      "12-06 前倾角动态建图对比数据",
+      "tasks/simulation_environment_setup/qa/2026-12-06-lio-pitch-compare.json"
+    ],
+    "sim-fastlio-tune": [
+      "12-08 两分钟 FAST-LIO2 五组调参对比数据",
+      "tasks/simulation_environment_setup/qa/2026-12-08-fastlio-param-tune.json"
+    ],
+    "sim-ramp-qa": [
+      "12-09 3D 重力爬坡与三段进场验收数据",
+      "tasks/simulation_environment_setup/qa/2026-12-09-r2-real-3d-ramp.json"
+    ],
+    "sim-lio-side-qa": [
+      "12-10 纯 FAST-LIO2 点云定位与四舵轮侧爬全流程数据",
+      "tasks/simulation_environment_setup/qa/2026-12-10-fastlio-swerve-side-climb.json"
+    ],
+    "sim-drive": [
+      "仿真速度与反馈操作",
+      "tasks/simulation_environment_setup/r2_sim_ws/README.md#mcu-通信与理想底盘"
+    ],
+    "sim-prior-reloc-qa": [
+      "先验PCD闭环重定位全流程验收 (12-11)",
+      "tasks/simulation_environment_setup/qa/2026-12-11-prior-pcd-reloc-l1-demo.json"
+    ],
+    "sim-pickup-build-qa": [
+      "上坡抓石到公共建造区实测与漂移记录 (12-11)",
+      "tasks/simulation_environment_setup/qa/2026-12-11-pickup-to-shared-build.json"
+    ]
+  },
+  "history": [
+    {
+      "date": "2026-12-11",
+      "changes": [
+        {
+          "task": "nav-layers",
+          "text": "修复上位机3 仿真任务可视化工作台导入/导出目录联动并落地桌面按需启动器：升级 mission_editor_server.py（server_version=2，新增 /api/pick-file、/api/pick-dir、/api/select-dir，调用 zenity 原生文件/目录弹窗并自动补齐 X11 会话、加同源 Origin 校验与防重入锁）、sim_mission_editor.html（顶栏常驻直写/离线状态条、浏览目录按钮与原生导入自动联动目标导出目录与最近记录）及 open_mission_editor.sh（版本自动升级与无终端按需拉起），在上位机3 备份同步并创建受信任桌面启动器 ~/桌面/R2任务工作台.desktop（未改系统自启）。本机 18/18 单测与 JS 语法全绿，上位机3 实测 127.0.0.1:8788 /api/info、zenity 3.42.1 连通、select-dir→export→load 闭环及远端单测全通过。"
+        },
+        {
+          "task": "nav-layers",
+          "text": "上线统一 YAML 任务引擎 mission_runner.py、4 份预设任务（含 l1_pickup_to_shared_build.yaml）与离线单页可视化场地编辑器 sim_mission_editor.html（含公共建造区/绿框建塔点/右爪边指示与安全余量预警），加固 run_l1_full_demo.sh 启动前自动清理残留 Nav2 僵尸与 HUP 防重入退出。上位机3 实测“上坡→交接区外抓石→L1南侧公共建造区搭建”11 步 65.68 s 零告警通过（爬坡 0.65 cm、过窄口 1.80 cm、公共区停稳 2.02 cm / 0.32°）；同时记录待优化漂移项：无外墙裸场地中交接区外朝南 yaw=-90° 缺乏 Y 向大立墙导致退化保护冻结 Y 轴校正，出现短暂 12.25 cm 偏移（X 仅 3.0 cm，下一步转向 +45° 看见 L2 立刻拉回 1.01 cm）。"
+        },
+        {
+          "task": "sim-lio",
+          "text": "上线基于标准场地先验 maps/nvwa_v3_field.pcd 的退化感知 4-DoF 重定位节点 pcd_localizer.py（唯一发布动态 map→odom TF、/localization/odom 与 /prior_pcd_map），关闭开环漂移；并修正南廊航点归中 y=±2.25、东端斜望 ∓30°、nav2_l1 failure_tolerance=1.5 与退出 RCLError。上位机3 域 87 全流程闭环验收：DEMO_EXIT_CODE=0，总耗时 111.51 s，297 次配准 100% 通过（均值 4.86 ms、点到面 RMSE 1.83 cm），爬坡后 4.56 cm、进 L1 2.19 cm，红方 L1 9/9 航点逐点真值误差 1.54–6.74 cm（终点 6.23 cm / 0.65°，对比开环 0.77 m / 0.39 m 降幅显著，L1 全程零 Nav2 告警，零残留）；本机 test_nav_core.py 扩充至 16/16 全绿。"
+        }
+      ]
+    },
+    {
+      "date": "2026-12-10",
+      "changes": [
+        {
+          "task": "nav-layers",
+          "text": "查明 12-09 FAST-LIO2 爬坡 4.23 m 漂移根因（虚空裸场地西坡仅 10/552 点约束沿坡方向 + 折角刚体冲击致 ba_x 漂移；加临时室内外墙降至 0.7 mm）；改用侧爬 yaw=0°（雷达朝东盯赛场中心）并将 r2_real_3d 升级为简化四舵轮（sim_swerve_drive.py），新增纯 FAST-LIO2 闭环桥接 lio_odom_bridge.py 与 3D 点云导航视图 sim_lio_nav.rviz，在上位机3 无外墙裸场地彻底关闭理想定位跑通“启动区→西坡侧爬(2.32 cm 真值误差)→正向入 L1(5.35 cm)→切 l1_map 降速→红方 L1 全域 9/9 航点环巡”（138.73 s、前 120 s 均值误差 8.5 cm、零残留）"
+        },
+        {
+          "task": "comm-protocol",
+          "text": "按用户要求去掉版本字节和会话号。速度命令 15 字节，底盘状态 19 字节。新增逐字节交互页，另演示机构请求、反馈、取消和扩展。机构编号待讨论。"
+        }
+      ]
+    },
+    {
+      "date": "2026-12-09",
+      "changes": [
+        {
+          "task": "comm-protocol",
+          "text": "按确认范围起草速度、状态、失联停车协议。Windows 离线复核 8 个样帧，双端各通过 10 项模拟测试。帧格式和时限待电控确认。"
+        },
+        {
+          "task": "comm-bench",
+          "text": "按要求关闭上位机3的 CUP 自启，停止串口桥和 RGB 识别，移除两项独立开机依赖。复核串口重试结束，未见 CUP 残留进程。"
+        },
+        {
+          "task": "nav-layers",
+          "text": "新增带重力与简化四轮全向关节的真车 3D 模型 r2_real_3d（含轮地柔度防坡顶凸折角对角失载侧滑）、3D 里程计与一键全流程脚本 run_l1_full_demo.sh，修复 Nav2 local_costmap 旋转远距 -1 未知区截断缺陷，在上位机3 跑通“启动区离框→地面 Nav2→9.73° 西坡直爬→传递区纯横移入 L1→切 l1_map 降速 0.50 m/s→红方 L1 全域 7 点环巡回观察位（不上 L2）”全流程（83.91 s、7 点最大误差 4.01 cm / 1.46°、零残留）；同日试测 FAST-LIO2 3D 爬坡暴露坡段 4.23 m 漂移，列为后续定位专项排查"
+        },
+        {
+          "task": "sim-model",
+          "text": "导入机械组 1,263 零件真实 SW 装配体（542×598.7 mm 主框、四柱顶高 693.4 mm、折臂态 678.7×690.0×693.4 mm < 700 mm）为 Gazebo 分色轻量化真车模型 r2_real（7 组 STL / 3.03 MB，干净边=+X，支持 40/45 cm 与 15° 参数化切换）并同步上位机3；域 87 完成 ign sdf -k、L1/L2 双高度 FAST-LIO2 建图（3D RMSE 0.052–0.086 m / PCD RMSE 1.99–4.10 cm）与 MCU/TF 验收，退出零残留"
+        }
+      ]
+    },
+    {
+      "date": "2026-12-08",
+      "changes": [
+        {
+          "task": "sim-scan",
+          "text": "修复 nvwa_v3.sdf 东西斜坡下方空心问题（加厚沉底倾斜碰撞盒 + 精确直角三棱柱 polyline 视觉体），同步适配 gen_2d_maps.py 与 gen_field_pcd.py 并重生成 nvwa_v3_field.pcd（379,796 点）及四张 2D 图，完成本机射线/表面校验与上位机3 同步（ign sdf -k Valid.）"
+        },
+        {
+          "task": "sim-scan",
+          "text": "上位机3 完成 140 s 来回折返 FAST-LIO2 五组参数对比并将 G2_fine_balanced (pfn=1, surf=0.06, map=0.10, range=20m) 设为默认参数（3D RMSE 0.147 m / PCD RMSE 2.89 cm），并上线一键看图工具 view_pcd.py"
+        }
+      ]
+    },
+    {
+      "date": "2026-12-07",
+      "changes": [
+        {
+          "task": "sim-scan",
+          "text": "新增 nvwa_v3.sdf → nvwa_v3_field.pcd 三维场地先验点云生成器（原点场地中心、2 cm、415,298 点、剔除内表面）并同步上位机3 与桌面 sim.md，完成 Open3D/PCL 格式与远端加载校验"
+        }
+      ]
+    },
+    {
+      "date": "2026-12-06",
+      "changes": [
+        {
+          "task": "sim-scan",
+          "text": "上位机3 完成 MID-360 仿真前倾角 (10°/15°/20°) 与平摆 (0°) FAST-LIO2 动态建图对比：L1/L2 3D RMSE 从 1.045/0.463 m 分别降至最低 0.169/0.050 m"
+        },
+        {
+          "task": "sim-route",
+          "text": "上位机3隔离仿真域 88 复测当前平台档，红方 L1 两组到点和取消停车通过，记录首次模式服务超时及取消日志"
+        },
+        {
+          "task": "nav-layers",
+          "text": "实测 entry_map 切到 l1_map 成功，DWB 和速度平滑器仍使用台下 0.80 m/s 配置"
+        },
+        {
+          "task": "sim-obstacles",
+          "text": "本机复核 DWB 中心栅格打分与 L1 台沿几何，补充 45° 转向的整车外廓验证用例"
+        }
+      ]
+    },
+    {
+      "date": "2026-12-05",
+      "changes": [
+        {
+          "task": "sim-nav-prep",
+          "text": "上位机3 零升级安装 Nav2 1.1.20 与 STVL 2.3.4，部署构建 r2_nav 与四张分层地图并验证 TF/点云/互斥拦截"
+        },
+        {
+          "task": "sim-route",
+          "text": "上位机3 仿真域 87 跑通红方 L1 全向裁剪版 Nav2（静态图及 STVL）A 到 B 到点与中途取消实速归零，零告警零残留"
+        }
+      ]
+    },
+    {
+      "date": "2026-12-04",
+      "changes": [
+        {
+          "task": "sim-nav-prep",
+          "text": "本机写齐 r2_nav 首版包、SDF→2D 地图生成器（已导出 4 张分层图与 waypoints）、sim_ideal_odom 与 nav_ab_smoke，9 项离线单测与 10 项 MCU 回归通过（待上位机开机安装 Nav2 部署）"
+        },
+        {
+          "task": "nav-layers",
+          "text": "明确启动区→坡道→传递区→L1 三段接力方案（坡道锁中线直爬、传递区锁 yaw 纯横移入 L1 后切 l1_map 封口）"
+        },
+        {
+          "task": "sim-model",
+          "text": "确认 R2 采用舵轮全向底盘，具体尺寸与转舵延迟参数待机械及电控定型"
+        }
+      ]
+    },
+    {
+      "date": "2026-12-03",
+      "changes": [
+        {
+          "task": "nav-layers",
+          "text": "更正规则并确认地面上 L1 仅走坡道（移除楼梯备选），跨台阶仅用于 L1 ↔ L2"
+        },
+        {
+          "task": "vision-cv",
+          "text": "首块放置区 CV 原型复跑 5 个合成场景"
+        },
+        {
+          "task": "comm-monitor-local",
+          "text": "运行监控核心 6 项离线检查通过"
+        }
+      ]
+    },
+    {
+      "date": "2026-12-02",
+      "changes": [
+        {
+          "task": "sim-drive",
+          "text": "上位机3接通理想底盘速度、反馈与停车"
+        },
+        {
+          "task": "loc-mount",
+          "text": "两套 MID-360 安装评估并列保留"
+        },
+        {
+          "task": "nav-layers",
+          "text": "梳理台上分层导航方案，待验证"
+        }
+      ]
+    },
+    {
+      "date": "2026-12-01",
+      "changes": [
+        {
+          "task": "vision-model",
+          "text": "比赛模型方向确认 YOLO11"
+        },
+        {
+          "task": "vision-007",
+          "text": "整理末段精对位候选，等待实车对照"
+        }
+      ]
+    }
+  ],
+  "groups": [
+    {
+      "id": "communication",
+      "name": "上位机基础与通信",
+      "summary": "先验证环境、ROS 接口和模拟仲裁，再与电控确定双向协议并逐项验收台架通信。",
+      "phases": [
+        {
+          "name": "基础环境与模拟通信",
+          "tasks": [
+            {
+              "id": "comm-environment",
+              "state": "done",
+              "title": "上位机3系统与 ROS 2 基础环境",
+              "note": "Ubuntu、ROS 2 Humble 与 colcon 已可用。",
+              "record": "2026-09-22，上位机3完成 Humble 安装及 ROS 2、colcon 工具核查。",
+              "sources": [
+                "software"
+              ]
+            },
+            {
+              "id": "comm-shell",
+              "state": "done",
+              "title": "统一环境入口与实机／仿真隔离",
+              "note": "工作空间由 activate_ros.sh 加载，实机链路域 81、仿真域 87。",
+              "record": "2026-11-25 上位机3实测新终端与各工作空间入口。11-30 公共加载器与域保护加固，留存部署记录。",
+              "depends": [
+                "comm-environment"
+              ],
+              "sources": [
+                "software"
+              ]
+            },
+            {
+              "id": "comm-mock",
+              "state": "done",
+              "title": "一期三包与模拟通信",
+              "note": "已构建 r2_msgs、r2_start、r2_mcu。模拟验证覆盖模式、超时和动作停车。",
+              "record": "2026-11-01 至 11-02，上位机3 /home/rc/r2_ws。纯 Python 检查及正常时钟、无时钟下的 mock 集成通过。根命名空间调整后复验通过。",
+              "depends": [
+                "comm-environment"
+              ],
+              "sources": [
+                "mcu"
+              ]
+            }
+          ]
+        },
+        {
+          "name": "双向串口与台架验收",
+          "tasks": [
+            {
+              "id": "comm-protocol",
+              "state": "verify",
+              "title": "与电控确认 RC 双向协议",
+              "note": "首轮只评审速度命令（15 字节）、底盘状态（19 字节）和失联停车。交互页的机构消息仅为讨论示例。",
+              "record": "2026-12-10 本机 Windows 核对 8 个样帧，CRC 覆盖区的 864 个单比特错误均检出。Chrome 核对逐字节交互及机构流程。上位机3同步静态资料。",
+              "wait": "双方确认类型、接线、限速、实速来源、故障与驻停、周期和超时。重启后序号可能重复，旧帧和恢复条件待台架验证。",
+              "next": "按 15 / 19 字节样帧分别编解码并与电控对拍，再接入真实串口。机构动作另行确认。",
+              "depends": [
+                "comm-mock"
+              ],
+              "sources": [
+                "mcu-explorer",
+                "mcu-protocol",
+                "mcu",
+                "architecture"
+              ]
+            },
+            {
+              "id": "comm-serial",
+              "state": "todo",
+              "title": "实现真实串口通道",
+              "note": "在 r2_mcu 接入收发、校验、半包处理及断线重连。",
+              "record": "2026-12-09 本机与上位机3各通过 10 项模拟回归。现有入口仅支持 mock 和 Gazebo sim。",
+              "next": "协议确认后接入收发，先用虚拟串口核对分包、错误恢复、双向时效与重新接管。",
+              "depends": [
+                "comm-protocol"
+              ],
+              "sources": [
+                "mcu-protocol",
+                "mcu",
+                "architecture"
+              ]
+            },
+            {
+              "id": "comm-bench",
+              "state": "todo",
+              "title": "下位机台架联调与失联停车",
+              "note": "首轮验证方向、实速、独立失联停车、急停和重连。后续补机构动作和夹持反馈。",
+              "record": "2026-12-09 上位机3已关闭 CUP 自启，独立串口桥和 RGB 服务均已停止，开机依赖复核通过。当时未枚举到 ttyUSB/ttyACM。",
+              "wait": "等待下位机、接线、台架及实机联调授权。",
+              "next": "复查端口归属，先隔离动力核对状态，再测双向断线、急停和恢复，记录判停至实测停稳的时间和距离。",
+              "depends": [
+                "comm-serial"
+              ],
+              "sources": [
+                "mcu",
+                "mcu-protocol",
+                "goals",
+                "architecture"
+              ]
+            }
+          ]
+        },
+        {
+          "name": "运行监控与运维入口",
+          "tasks": [
+            {
+              "id": "comm-monitor-local",
+              "state": "done",
+              "title": "运行监控看板本机原型",
+              "note": "本机已有只读 UI，模式、告警和轨迹等 6 项逻辑通过离线检查。",
+              "record": "2026-12-02 本机源码与离线版本留存。12-03 Windows 复核 6 项核心逻辑通过。HTTP/SSE 回环连接受本机执行权限阻断，收尾时限断言也未通过。",
+              "depends": [
+                "comm-mock"
+              ],
+              "sources": [
+                "monitor",
+                "monitor-test"
+              ]
+            },
+            {
+              "id": "comm-monitor-deploy",
+              "state": "todo",
+              "title": "运行监控上位机3集成",
+              "note": "待同步 r2_start，再接仿真域的真实 ROS 话题。",
+              "record": "12-02 部署说明将上位机同步列为待办。",
+              "wait": "上位机部署授权。",
+              "next": "在域 87 验订阅、浏览器更新和退出，必要时复查 HTTP/SSE 本机问题。",
+              "depends": [
+                "comm-monitor-local",
+                "sim-drive"
+              ],
+              "sources": [
+                "monitor"
+              ]
+            },
+            {
+              "id": "comm-operations",
+              "state": "todo",
+              "title": "比赛一键启动、参数与日志留档",
+              "note": "固化地图、标定、权重、运行参数和日志回放入口。",
+              "record": "现有各工作空间已有独立启动及环境脚本。比赛组合需随整车联调固化。",
+              "next": "将通过联调的一组版本绑定成可复现启动配置，核对回放及回退。",
+              "depends": [
+                "comm-bench",
+                "task-real-cycle"
+              ],
+              "sources": [
+                "goals",
+                "architecture"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "localization",
+      "name": "定位与导航",
+      "summary": "从真雷达取流、可靠的车体里程计与旧图匹配，递进到分层台面通行和失效停车。",
+      "phases": [
+        {
+          "name": "雷达与前端",
+          "tasks": [
+            {
+              "id": "loc-livox",
+              "state": "done",
+              "title": "MID-360 真雷达取流与驱动退出",
+              "note": "上位机3三轮真雷达复验，收到点云、IMU，退出正常。",
+              "record": "2026-11-30，/home/rc/livox_ws，实机域 81。点云约 10 Hz、IMU 约 200 Hz。",
+              "depends": [
+                "comm-shell"
+              ],
+              "sources": [
+                "software",
+                "mid360"
+              ]
+            },
+            {
+              "id": "loc-scan",
+              "state": "done",
+              "title": "两套 LIO 里程计与一键扫图",
+              "note": "FAST-LIO2、Point-LIO 有真雷达短时里程计记录，两种入口的退出存图通过。",
+              "record": "2026-11-30，上位机3 /home/rc/lio_ws。域 81 复验里程计，隔离域 83 检查退出生成非空 PCD。",
+              "depends": [
+                "loc-livox"
+              ],
+              "sources": [
+                "software",
+                "mid360"
+              ]
+            },
+            {
+              "id": "loc-mount",
+              "state": "verify",
+              "title": "MID-360 安装选型与外参实测",
+              "note": "前上方 20°／60 cm 与居中 10°／44 cm 两套仿真候选并列保留。",
+              "record": "2026-12-02 用户确认按两套各自的模型假设保留。正式安装参数待实车评估。",
+              "wait": "机械组整车结构图、实际抱石和升降包络。",
+              "next": "用相同车体几何和路线复算两套候选，再做遮挡、配准和动态定位对照。",
+              "depends": [
+                "loc-scan"
+              ],
+              "sources": [
+                "mount",
+                "hardware"
+              ]
+            },
+            {
+              "id": "loc-odin",
+              "state": "verify",
+              "title": "Odin1 定位备选复验",
+              "note": "保留备选。按相同路线对照启动、定位与恢复表现。",
+              "record": "硬件现状中 MID-360 优先、Odin1 备选。已有 Odin 取流历史，RC 的赛场定位需按实际版本复验。",
+              "next": "需要启用备选时核对共享驱动、设备占用与数据口径，再用同一验收方法比较。",
+              "sources": [
+                "hardware",
+                "software"
+              ]
+            }
+          ]
+        },
+        {
+          "name": "场地坐标与定位",
+          "tasks": [
+            {
+              "id": "loc-map",
+              "state": "verify",
+              "title": "赛前扫图、场地对齐与作业点",
+              "note": "保存原始 PCD，利用基准面和地标对齐场地 map，并对照二维图。",
+              "record": "2026-11-27 确认赛前扫图。场地坐标和作业点的联验待做。",
+              "wait": "可扫描的场地及可量测地标。",
+              "next": "留存地图资产版本、固定变换和作业点实测对照。",
+              "depends": [
+                "loc-scan"
+              ],
+              "sources": [
+                "localization",
+                "goals"
+              ]
+            },
+            {
+              "id": "loc-odom",
+              "state": "todo",
+              "title": "车体 TF、时钟与速度里程计",
+              "note": "为业务统一 odom → base_link，并在 lio_bringup 必补可信的 /odom.twist 供全向 DWB 使用。",
+              "record": "已有前端原生里程计。2026-12-04 确定舵轮底盘主选全向 DWB，/odom.twist 补齐列为切 LIO 前的必做项。",
+              "next": "先在仿真检查坐标和速度，再按实测外参与反馈复验真机。",
+              "depends": [
+                "loc-scan"
+              ],
+              "sources": [
+                "localization",
+                "platform"
+              ]
+            },
+            {
+              "id": "loc-match",
+              "state": "verify",
+              "title": "连续里程计＋赛前旧图匹配",
+              "note": "用旧图校正 map → odom，首轮对照 NDT 与只用里程计。",
+              "record": "2026-11-28 初步定位方案。匹配质量、正确初始化和场地动态误差待验证。 2026-12-11 已在仿真验证基于 nvwa_v3_field.pcd 的退化感知 4-DoF Point-to-Plane ICP 在线重定位（pcd_localizer.py，3 Hz、均值 4.86 ms、点到面 RMSE 1.83 cm，平滑发布 map→odom 动态 TF，将无外墙全流程终末漂移压至 6.23 cm）；实车真实扫图 .pcd 与 NDT/ICP 对照及任意初值粗搜索仍待实机验证。",
+              "next": "在同一路线上记录冷启动、位姿跳变、遮挡和失定位后的恢复结果。",
+              "depends": [
+                "loc-odom",
+                "loc-map"
+              ],
+              "sources": [
+                "localization",
+                "sim",
+                "sim-prior-reloc-qa"
+              ]
+            },
+            {
+              "id": "loc-failure",
+              "state": "todo",
+              "title": "定位有效性、失效暂停与恢复",
+              "note": "下游要能区分局部里程计有效和全局场地定位有效。",
+              "record": "接口约束已有。需要注入过期、重启、跳变和误匹配，检查任务反馈及停车。",
+              "next": "先在仿真中校核状态与实速回零，再接电控检查实体停车。",
+              "depends": [
+                "loc-match",
+                "sim-route"
+              ],
+              "sources": [
+                "architecture",
+                "goals"
+              ]
+            }
+          ]
+        },
+        {
+          "name": "坡道进场与台面通行",
+          "tasks": [
+            {
+              "id": "nav-layers",
+              "state": "verify",
+              "title": "坡道进场与台面控制交接",
+              "note": "地面至坡底用 entry_map Nav2，9.73° 坡道采用四舵轮侧爬（yaw=0° 雷达朝东盯赛场中心），抵传递区后直接正向入 L1 并切 l1_map 封口降速；跨台阶仅用于 L1 ↔ L2。",
+              "record": "2026-12-04 确认舵轮底盘与三段接力。2026-12-09 跑通理想 3D 定位正爬与 7 点 L1 环巡，暴露 FAST-LIO2 正爬 4.23 m 漂移。2026-12-10 查明根因为虚空裸场地西坡纵向特征退化（仅 1.8%）叠加折角刚体冲击，随后升级简化四舵轮 r2_real_3d（sim_swerve_drive.py）、新建纯 FAST-LIO2 闭环桥接 lio_odom_bridge.py 与 3D 点云视图 sim_lio_nav.rviz，在上位机3 域 87 纯无外墙裸场地关闭理想定位跑通“启动区→西走廊→yaw=0° 侧爬西坡(15.69 s、横偏 1.11 cm、真值误差 2.32 cm/0.23°)→正向直入 L1(6.23 s、真值误差 5.35 cm)→切 l1_map 降速 0.50 m/s→红方 L1 全域 9/9 航点环巡”（总计 138.73 s、前 120 s 均值误差 8.5 cm、零残留；最后第 9 点拉锯后终点审计 0.77 m）。 2026-12-11 排查前日桌面运行南廊返程擦边（原航点偏北 + failure_tolerance=0.3）并接入基于 nvwa_v3_field.pcd 的退化感知 4-DoF 闭环重定位（pcd_localizer.py 动态发布 map→odom），航点归中 y=±2.25、东端斜望 ∓30°、failure_tolerance 放宽至 1.5 s；上位机3 实测总耗时缩至 111.51 s、297 次配准 100% 通过（4.86 ms / RMSE 1.83 cm），进 L1 误差 2.19 cm、L1 9/9 航点逐点误差 1.54–6.74 cm（终点 6.23 cm / 0.65°、L1 零告警、零残留）。 同日上线统一 YAML 任务引擎 mission_runner.py 与可视化编辑器 sim_mission_editor.html，实测“上坡→交接区外抓石(-2.35,-1.30,-90°)→L1南侧公共建造区(-0.55,-2.25,+45°)”11/11 步 65.68 s 零告警通过（公共区停稳 2.02 cm / 0.32°），并登记无外墙交接区朝南 -90° 短暂 12.25 cm 局部 Y 漂移待优化项（转向看见 L2 立刻拉回 1.01 cm）。",
+              "next": "后续在仿真补充多圈连续巡航、动态障碍 STVL 联调与失定位停车保护，并在实车验证实测先验 .pcd 标定、转舵延迟与万向轮跨坡顶干涉。",
+              "depends": [
+                "sim-route"
+              ],
+              "sources": [
+                "l1-entry",
+                "platform",
+                "task",
+                "nav2-review",
+                "sim-ramp-qa",
+                "sim-lio-side-qa",
+                "sim-prior-reloc-qa",
+                "sim-pickup-build-qa"
+              ]
+            },
+            {
+              "id": "nav-platform",
+              "state": "verify",
+              "title": "L1／L2 台沿余量、动态障碍与足迹",
+              "note": "验证单启 map_server、台沿涂黑、STVL 衰减、极简 BT 禁盲退、全向 DWB 与动态矩形足迹。",
+              "record": "2026-12-02 形成裁剪方案；2026-12-04 确认按舵轮全向裁剪版 Nav2 路线落地，待仿真与实车验证。",
+              "next": "测绕障、障碍移走消鬼影、1.0 m 窄口过口和定位偏差下的全车最小边缘距离。",
+              "depends": [
+                "sim-obstacles",
+                "loc-failure",
+                "nav-layers"
+              ],
+              "sources": [
+                "platform",
+                "sim"
+              ]
+            },
+            {
+              "id": "nav-l2-fallback",
+              "state": "verify",
+              "title": "L2 固定航点与遇障停车对照",
+              "note": "同一组台面场景对照简化航点与裁剪后的 Nav2。",
+              "record": "2026-12-02 作为 L2 保底候选保留。",
+              "next": "比较通行余量、完整耗时、动态遇障停车和恢复代价。",
+              "depends": [
+                "nav-layers",
+                "sim-obstacles"
+              ],
+              "sources": [
+                "platform"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "vision",
+      "name": "目标识别与精对位",
+      "summary": "先复用推理底座、取得真实样本，再逐项打通天地石识别、承接面测量和抓放反馈。",
+      "phases": [
+        {
+          "name": "推理底座与实拍",
+          "tasks": [
+            {
+              "id": "vision-gpu",
+              "state": "done",
+              "title": "YOLO GPU FP16 与 ROS 2 推理链",
+              "note": "官方 COCO YOLO11n 已在 Radeon 780M 上用 NCNN＋Vulkan FP16 验证。",
+              "record": "2026-09-30 至 10-01，上位机3 /home/rc/yolo_ws。官方样例、相机短测、ROS 图像与检测接口、暂停恢复有留存结果。",
+              "depends": [
+                "comm-environment"
+              ],
+              "sources": [
+                "yolo",
+                "software"
+              ]
+            },
+            {
+              "id": "vision-data",
+              "state": "todo",
+              "title": "采集并标注 RC 实拍样本",
+              "note": "覆盖天地石、建塔处空／占、抱石遮挡、光照与无目标。",
+              "record": "任务 001、002、003 有测试场景清单。待用实际机位和石块采集。",
+              "wait": "石块、承接区域、可用相机及可复现机位。",
+              "next": "用不同拍摄场次划分训练、调参与测试，保留失败样本。",
+              "sources": [
+                "vision-goals",
+                "vision-now"
+              ]
+            },
+            {
+              "id": "vision-model",
+              "state": "todo",
+              "title": "训练 RC 专用 YOLO11 权重",
+              "note": "优先验证 yolo11n，之后导出 NCNN，上位机3测精度、延迟和并行负载。",
+              "record": "2026-12-01 用户确定 YOLO11 方向。已有官方 COCO 推理链路。",
+              "next": "用比赛样本训练并按独立实拍结果选模型规模，记录导出及回放结果。",
+              "depends": [
+                "vision-gpu",
+                "vision-data"
+              ],
+              "sources": [
+                "yolo",
+                "vision-goals"
+              ]
+            },
+            {
+              "id": "vision-cv",
+              "state": "done",
+              "title": "首块放置区传统 CV 离线原型",
+              "note": "Windows 合成回放覆盖空位、遮挡和多候选，共 5 个场景。",
+              "record": "2026-12-03，本机 yolo11 环境。空位给出可见绿区候选，两种遮挡判为不可用，半遮挡和双候选返回未知。",
+              "sources": [
+                "placement-cv"
+              ]
+            }
+          ]
+        },
+        {
+          "name": "识别、承接面与坐标",
+          "tasks": [
+            {
+              "id": "vision-001",
+              "state": "todo",
+              "title": "001 · 交接处天地石识别",
+              "note": "实现红蓝相邻、共同外形与未知分支，在实际交接机位验证。",
+              "record": "已有主线思路，首版 RC 模块待编码。",
+              "next": "先确定搜索区域和输出字段，用实拍检查误判、漏检和跨帧稳定性。",
+              "depends": [
+                "vision-data"
+              ],
+              "sources": [
+                "vision-goals"
+              ]
+            },
+            {
+              "id": "vision-002",
+              "state": "todo",
+              "title": "002 · 抱持后的天石校色",
+              "note": "在可重复的视野里判断朝上颜色，翻转后再复核。",
+              "record": "抱持后校色方向已讨论。固定窗口、实际视角与颜色映射待细化。",
+              "next": "采集两种朝上颜色、翻转和遮挡样本，核验无效反馈。",
+              "depends": [
+                "vision-001"
+              ],
+              "sources": [
+                "vision-goals",
+                "vision-now"
+              ]
+            },
+            {
+              "id": "vision-003",
+              "state": "verify",
+              "title": "003 · 首块放置区和承接面中心",
+              "note": "首块用同批实拍比较传统 CV 与 YOLO11，再验证堆叠顶、侧面的区分。",
+              "record": "2026-12-01 确认首块放置区需识别空位和实际边界。CV 原型已有合成回放。",
+              "next": "同批回放空位、遮挡、光照变化，统计错报空位、中心／朝向误差和延迟。",
+              "depends": [
+                "vision-data",
+                "vision-model",
+                "vision-cv"
+              ],
+              "sources": [
+                "vision-goals",
+                "vision-now"
+              ]
+            },
+            {
+              "id": "vision-004",
+              "state": "verify",
+              "title": "004 · 承接面高度",
+              "note": "用基面和已确认层数推算的思路保留，实际高度和目标对应待验。",
+              "record": "高度计算、观察值与堆叠反馈的匹配有讨论记录。",
+              "next": "实测空位和不同层数，用独立高度基准检查遮挡与反馈矛盾时的有效性。",
+              "depends": [
+                "vision-003"
+              ],
+              "sources": [
+                "vision-goals"
+              ]
+            },
+            {
+              "id": "vision-005",
+              "state": "verify",
+              "title": "005 · 图像测量转换到车体系",
+              "note": "按相机、标定与实际参考面核验空间误差、方向和观测有效性。",
+              "record": "输入几何、测量参考面和转换方法待确定。首块与抓取有各自的测量条件。",
+              "wait": "实际相机试装、车体坐标基准、独立空间测量条件。",
+              "next": "先标定，再分别用已知位置核验抓取和承接面的参考点。",
+              "depends": [
+                "vision-data"
+              ],
+              "sources": [
+                "vision-goals",
+                "vision-now"
+              ]
+            }
+          ]
+        },
+        {
+          "name": "抓取、落放与视觉联调",
+          "tasks": [
+            {
+              "id": "vision-006",
+              "state": "verify",
+              "title": "006 · 抓取前精对位",
+              "note": "核验抓取位置和朝向误差、到位条件与夹持反馈。",
+              "record": "抓取参考与局部测量方案待实物对照。",
+              "next": "以机构抓取基准比对误差，然后用实际抓稳反馈验证。",
+              "depends": [
+                "vision-001",
+                "vision-005"
+              ],
+              "sources": [
+                "vision-goals",
+                "align"
+              ]
+            },
+            {
+              "id": "vision-007",
+              "state": "verify",
+              "title": "007 · 落放末段精对位",
+              "note": "候选为 DaBai 中远距识别对中、双近距测距收尾，对照短程里程计。",
+              "record": "2026-12-01 记录末段候选。爪下视野、测距稳定性和落放成功率均待实车验证。",
+              "wait": "实际夹爪、相机试装、地石和可控落放场景。",
+              "next": "分别验证首块与堆叠，记录末段偏差、遮挡、支撑和释放结果。",
+              "depends": [
+                "vision-003",
+                "vision-004",
+                "vision-005"
+              ],
+              "sources": [
+                "align",
+                "vision-goals"
+              ]
+            },
+            {
+              "id": "vision-008",
+              "state": "todo",
+              "title": "008 · 视觉流程接入 R2 业务",
+              "note": "串起识别、校色、抓取与落放，对齐能力有效性和任务反馈。",
+              "record": "视觉任务目标和接口约束已有，整段 ROS 2 流程待实现和验收。",
+              "next": "先回放分支，再上机联调断流、状态矛盾和整车并行负载。",
+              "depends": [
+                "vision-002",
+                "vision-006",
+                "vision-007"
+              ],
+              "sources": [
+                "vision-goals",
+                "architecture"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "integration",
+      "name": "任务决策与整车联调",
+      "summary": "先用模拟反馈打通最小任务，再加入故障处理和实际拿放，最终验证完整比赛流程。",
+      "phases": [
+        {
+          "name": "任务框架与仿真",
+          "tasks": [
+            {
+              "id": "task-framework",
+              "state": "verify",
+              "title": "固定进场状态机与台上行为树",
+              "note": "进场仅走地面 → 坡道 → 传递区 → L1（不考虑走楼梯）。整车到 L1 观察位并完成控制交接后，切入台上作业。",
+              "record": "2026-11-26 用户确定框架。行为树三枝为讨论示例，首版任务节点待实现。",
+              "next": "从一次模拟作业的状态和结果接口验证框架。",
+              "sources": [
+                "task",
+                "goals"
+              ]
+            },
+            {
+              "id": "task-cycle",
+              "state": "todo",
+              "title": "实现一次模拟取石、放置任务",
+              "note": "推进定位接近、精对位、接管、机构动作和成功确认。",
+              "record": "一期已能给出模拟 Action 反馈。task 节点和最小任务闭环待实现。",
+              "next": "先接模拟观察与动作。能重复完成一次后再扩展进场与更多作业。",
+              "depends": [
+                "comm-mock",
+                "sim-route"
+              ],
+              "sources": [
+                "task",
+                "sim",
+                "mcu"
+              ]
+            },
+            {
+              "id": "task-failure",
+              "state": "todo",
+              "title": "取消、空抓、失联和失败恢复",
+              "note": "需要任务层端到端验证动作超时、过期反馈和旧控制器退出。",
+              "record": "通信模拟已验证动作取消和 STOP 互锁。任务层异常流程待实现与演练。",
+              "next": "注入空抓、释放失败、定位丢失与控制超时，检查停稳和恢复条件。",
+              "depends": [
+                "task-cycle",
+                "sim-fault"
+              ],
+              "sources": [
+                "task",
+                "mcu"
+              ]
+            },
+            {
+              "id": "task-strategy",
+              "state": "verify",
+              "title": "台上作业优先级与翻顶策略",
+              "note": "比较翻顶与继续建塔，台上行为树分支待联调后决定。",
+              "record": "2026-11-26 的任务框架保留作业优先级的联调问题。",
+              "next": "跑实际作业后比较成功率、完整耗时与恢复代价。",
+              "depends": [
+                "task-real-cycle"
+              ],
+              "sources": [
+                "task"
+              ]
+            }
+          ]
+        },
+        {
+          "name": "实车联调与整场验收",
+          "tasks": [
+            {
+              "id": "task-real-cycle",
+              "state": "todo",
+              "title": "实车单次作业闭环验收",
+              "note": "在可控台面验收接近、取石、放置和释放确认。",
+              "record": "当前先推进仿真。实体动作与通行需等整车及各接口就绪。",
+              "wait": "R2 可联调，机械、电控、视觉具备独立验证结果。",
+              "next": "从安全台架与单次拿放开始，记录夹持、定位、停稳和释放实测。",
+              "depends": [
+                "comm-bench",
+                "task-failure",
+                "vision-008"
+              ],
+              "sources": [
+                "goals",
+                "task"
+              ]
+            },
+            {
+              "id": "task-full",
+              "state": "todo",
+              "title": "整场比赛流程与并行负载验收",
+              "note": "重复完整三分钟流程，记录成功率、耗时、定位误差和资源峰值。",
+              "record": "属于整车目标，待单次真实作业、故障恢复和部署固化后执行。",
+              "next": "按现场配置留存全流程运行记录和可回放数据。",
+              "depends": [
+                "task-real-cycle",
+                "task-strategy",
+                "nav-platform",
+                "comm-operations"
+              ],
+              "sources": [
+                "goals",
+                "architecture"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "simulation",
+      "name": "仿真环境搭建",
+      "summary": "沿传感器与理想底盘、同台面导航、雷达定位对照、任务与真实模型四步推进。",
+      "phases": [
+        {
+          "name": "传感器与理想底盘",
+          "tasks": [
+            {
+              "id": "sim-sensors",
+              "state": "done",
+              "title": "Gazebo 与 ROS 2 传感器桥接、录包回放",
+              "note": "仿真时钟、三维点云、IMU 数据与独立回放通过。",
+              "record": "2026-11-23，上位机3 /home/rc/r2_sim_ws，Gazebo Fortress。桌面及无窗口有留存验证。",
+              "depends": [
+                "comm-environment"
+              ],
+              "sources": [
+                "sim-sensor"
+              ]
+            },
+            {
+              "id": "sim-scan",
+              "state": "done",
+              "title": "国赛场地、虚拟 MID-360 和手动扫图短测",
+              "note": "键盘移动、停车、保存 PCD，支持 lidar_pitch_deg 前倾、一键摆平看图与 Gazebo 真值 SE(3) 对照。",
+              "record": "2026-11-24，上位机3仿真域 87，FAST-LIO2 跑通短路线。2026-12-06 补测 L1 巡航与 L2 绕柱 0°/10°/15°/20° 对比：0° 均因回波稀疏/绕柱退化漂移严重（3D RMSE 1.045/0.463 m），前倾后大幅改善（20° 降至 0.169/0.050 m，点云体素增至 6.4×/25.2×）。2026-12-07 新增 gen_field_pcd.py 直接生成零漂移标准场地先验点云 nvwa_v3_field.pcd 并同步上位机3。2026-12-08 修复 nvwa_v3.sdf 东西斜坡下方空心问题（厚斜盒碰撞体 + polyline 视觉体）并重生成 nvwa_v3_field.pcd（379,796 点，中位面误差 0.000 m）；完成 140 s 五组调参对比并将 G2_fine_balanced 设为仿真默认参数（3D RMSE 0.147 m / PCD RMSE 2.89 cm），同步上线 view_pcd.py 一键摆平看图。",
+              "depends": [
+                "sim-sensors"
+              ],
+              "sources": [
+                "sim-scan",
+                "sim-pitch-qa",
+                "sim-fastlio-tune"
+              ]
+            },
+            {
+              "id": "sim-drive",
+              "state": "done",
+              "title": "MCU 到 Gazebo 理想底盘闭环",
+              "note": "前进、横移、转向、实速反馈、超时停车与机构动作停车已通过。",
+              "record": "2026-12-02，上位机3 /home/rc/r2_ws 与 /home/rc/r2_sim_ws，域 87。仿真雷达光心取各层行驶面以上 60 cm。",
+              "depends": [
+                "comm-mock",
+                "sim-scan"
+              ],
+              "sources": [
+                "mcu-sim",
+                "sim-drive"
+              ]
+            }
+          ]
+        },
+        {
+          "name": "同台面导航基线",
+          "tasks": [
+            {
+              "id": "sim-nav-prep",
+              "state": "done",
+              "title": "准备 Nav2、L1 二维图和真值 TF",
+              "note": "上位机3 已装 Nav2 1.1.20 与 STVL 2.3.4，部署并构建 r2_nav、四张分层 2D 图与理想定位 TF。",
+              "record": "2026-12-05，上位机3（域 87）：零升级新装 85 包（Nav2 + STVL），四包 1.40 s 构建通过，四张 600×600 @ 0.02 m/px 图通过逐厘米自检，4 条标准 TF、全向 /odom、cloud_filter 与 lio/ideal_odom 互斥拦截实测通过。",
+              "depends": [
+                "sim-drive"
+              ],
+              "sources": [
+                "sim",
+                "sim-drive",
+                "platform",
+                "nav2-sim"
+              ]
+            },
+            {
+              "id": "sim-route",
+              "state": "done",
+              "title": "同一台面跑通 Nav2 A 到 B",
+              "note": "红方 L1 静态图与 STVL 场景均已跑通北行、转东和中途取消。当前台上速度档已复测。",
+              "record": "12-05 域 87 原基线通过。2026-12-06，上位机3域 88（理想定位、无窗口、STVL、台上 0.50 m/s）复测北行 5.82 s／4.12 cm、转东 5.39 s／3.85 cm，取消约 0.35 s 后达到停车门限。一次模式应答超时与取消告警见复测记录。",
+              "next": "复查冷启动模式服务应答和取消日志，保留停车数据。",
+              "depends": [
+                "sim-nav-prep",
+                "sim-drive"
+              ],
+              "sources": [
+                "goals",
+                "sim",
+                "mcu-sim",
+                "nav2-sim",
+                "nav2-review"
+              ]
+            },
+            {
+              "id": "sim-obstacles",
+              "state": "todo",
+              "title": "绕障、堵路与台沿余量",
+              "note": "用理想定位对照空旷、固定障碍、堵路和窄通道。",
+              "record": "2026-12-06，本机源码及几何复核发现 BaseObstacle 只取轨迹中心栅格。L1 西缘存在中心格位于膨胀范围外但 45° 车角伸出台面的示例。实际动态绕障待测。",
+              "next": "测障碍移走后的恢复，以及贴边转向时整车轮廓的最小台沿距离。覆盖空爪与抱石足迹。",
+              "depends": [
+                "sim-route"
+              ],
+              "sources": [
+                "sim",
+                "platform",
+                "nav2-review"
+              ]
+            }
+          ]
+        },
+        {
+          "name": "定位对照与任务演练",
+          "tasks": [
+            {
+              "id": "sim-lio",
+              "state": "verify",
+              "title": "接 MID-360 与 LIO 做同路线对照",
+              "note": "Nav2 改用估计位姿，Gazebo 真值用于独立评分。",
+              "record": "2026-12-10 至 2026-12-11 在上位机3 域 87 完成 FAST-LIO2 开环对照与先验 nvwa_v3_field.pcd 闭环重定位（pcd_localizer.py + lio_odom_bridge.py）同路线全流程对照：全程关闭理想定位、以 Gazebo 真值作独立旁路审计，终点平面误差由开环 0.77 m（归中优化后 0.389 m）降至先验闭环 6.23 cm（L1 走廊均值 3~4 cm、航向 0.65°、297 次配准均值 4.86 ms / 100% 通过、总耗时 111.51 s、L1 零告警）；run_l1_full_demo.sh 默认启用先验 .pcd 闭环并保留 --open-loop-lio 与 --ideal-odom 一键对照组。",
+              "next": "补充开启 STVL 动态避障与失定位/遮挡降级停车用例，并将同套先验重定位链迁移至实车实测 .pcd 验证。",
+              "depends": [
+                "sim-route",
+                "sim-scan",
+                "loc-odom"
+              ],
+              "sources": [
+                "sim",
+                "sim-scan",
+                "localization",
+                "sim-prior-reloc-qa"
+              ]
+            },
+            {
+              "id": "sim-fault",
+              "state": "todo",
+              "title": "任务仿真的动作反馈与故障注入",
+              "note": "用模拟机构串入成功、失败、取消和超时反馈。",
+              "record": "r2_mcu 已有模拟 Action。场景与任务层的故障演练待接入。",
+              "next": "先给最小任务注入动作超时与空抓，留存状态、实速和时间线。",
+              "depends": [
+                "task-cycle",
+                "sim-drive"
+              ],
+              "sources": [
+                "sim",
+                "task"
+              ]
+            },
+            {
+              "id": "sim-model",
+              "state": "todo",
+              "title": "换入真实底盘几何、运动学与传感器外参",
+              "note": "按舵轮全向底盘的实车外廓、抱石足迹、重力及转舵特性替换理想模型，复跑台面与爬坡路线。",
+              "record": "2026-12-02 确认平面理想底盘；2026-12-04 确认舵轮全向底盘方向。2026-12-09 导入机械组 1,263 零件真实 SW 装配体为 r2_real（平面）与带重力四轮简化全向关节模型 r2_real_3d（按实测四舵轮位 ±0.1865/±0.178 m、可选后万向轮 6.1 mm 碰撞与 3D 里程计），上位机3 域 87 通过 ign sdf -k、L1/L2 双高度 FAST-LIO2 建图（3D RMSE 0.052–0.086 m）、以及带重力 9.73° 西坡直爬+坡中零溜坡驻停+传递区横移入 L1+切图降速全流程验收；真实舵轮 8 关节转舵延迟、轮胎真实摩擦打滑与 Nav2 非对称足迹待后续补齐。",
+              "wait": "机械组确认最终雷达支架高度/倾角、整车质量/惯量与电控转舵约束。",
+              "next": "排查 FAST-LIO2 3D 爬坡段漂移，待机械定型支架后更新 hardware.md、Nav2 非对称足迹与舵轮转舵动力学。",
+              "depends": [
+                "sim-drive",
+                "loc-mount"
+              ],
+              "sources": [
+                "goals",
+                "sim-drive",
+                "sim-scan",
+                "sim-ramp-qa",
+                "mount",
+                "hardware"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "issues": [
+    {
+      "title": "无外墙仿真中交接区外朝南(-90°)存在短暂 Y 向漂移 (~12 cm)",
+      "task": "sim-lio",
+      "impact": "右夹爪(-Y)对准西侧交接区需车头(+X)朝正南 -90°，无场馆外墙时雷达面对南侧虚空与 5 cm 矮木边，垂直于 Y 的立墙极少导致退化保护冻结 Y 轴更新，实测该步 XY 误差 12.25 cm（X 仅 3.0 cm、Y 偏 11.8 cm）；转向 +45° 看到 L2 后立刻自愈至 1.01 cm。",
+      "action": "记录待后续专项优化：实车带场馆外墙复测 Y 向约束；仿真/弱特征工况尝试放缓原地转 90° 角速、微调抓石朝向 (-80°~-75°)，或结合末端双近距激光/视觉精对位补齐。"
+    }
+  ]
+}
+</script>
+  <script>
+    const get = id => document.getElementById(id);
+    const originalPage = '<!doctype html>\n' + document.documentElement.outerHTML;
+    const dataBlock = /(<script id="progress-data" type="application\/json">)([\s\S]*?)(<\/script>)/;
+    let data = JSON.parse(get('progress-data').textContent);
+    if (!Array.isArray(data.issues)) data.issues = [];
+    let fileVersion = JSON.stringify(data);
+    let fileHandle;
+    const draftKey = 'rc26-progress:draft:' + location.pathname;
+    const reporterKey = 'rc26-progress:reporter';
+    let storedDraft = null;
+    let recoveryDraft;
+
+    // 文件变更后，旧草稿可导出，当前页面仍以磁盘版本为起点。
+    try {
+      storedDraft = localStorage.getItem(draftKey);
+      const saved = JSON.parse(storedDraft);
+      if (saved?.data?.focus && Array.isArray(saved.data.groups) && Array.isArray(saved.data.history)) {
+        if (!Array.isArray(saved.data.issues)) saved.data.issues = [];
+        if (saved.base === fileVersion) data = saved.data;
+        else if (JSON.stringify(saved.data) !== fileVersion) recoveryDraft = saved.data;
+      }
+    } catch {
+      // 禁用浏览器存储时，仍可编辑、保存文件或下载副本。
+    }
+
+    const statuses = {
+      done: { label: '已完成', description: '有对应环境的结果' },
+      todo: { label: '待推进', description: '待开始或继续推进' },
+      verify: { label: '已讨论待验证', description: '待试验或联调' },
+    };
+    const issueStatuses = {
+      open: { label: '待排查', order: 0 },
+      investigating: { label: '排查中', order: 1 },
+      resolved: { label: '已解决', order: 2 },
+    };
+    const issueSeverities = {
+      blocker: { label: '阻断', full: '阻断调车', order: 0 },
+      normal: { label: '一般', full: '一般异常', order: 1 },
+      minor: { label: '轻微', full: '轻微／建议', order: 2 },
+    };
+    const groups = new Map(data.groups.map(group => [group.id, group]));
+    let tasks;
+    let byId;
+    const search = get('search');
+    const form = get('task-form');
+    const fields = form.elements;
+    const issueForm = get('issue-form');
+    const issueFields = issueForm.elements;
+    const issueSearch = get('issue-search');
+    const issueGroupFilter = get('issue-group-filter');
+    let activeGroup = '';
+    let activeStatus = '';
+    let activeIssueStatus = '';
+    let activeIssueGroup = '';
+    let announceTimer;
+
+    const html = value => String(value).replace(/[&<>"']/g, char => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+    })[char]);
+
+    const pad2 = n => String(n).padStart(2, '0');
+    function localDate(now = new Date()) {
+      return `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
+    }
+    function localDateTime(now = new Date()) {
+      return `${localDate(now)} ${pad2(now.getHours())}:${pad2(now.getMinutes())}`;
+    }
+
+    function announce(message) {
+      const region = get('live-announcer');
+      if (!region) return;
+      clearTimeout(announceTimer);
+      region.textContent = '';
+      announceTimer = setTimeout(() => { region.textContent = message; }, 60);
+    }
+
+    async function copyText(text, trigger, okLabel = '已复制 ✓') {
+      const syncCopy = () => {
+        try {
+          const area = document.createElement('textarea');
+          area.value = text;
+          area.setAttribute('readonly', '');
+          area.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0';
+          document.body.append(area);
+          area.focus({ preventScroll: true });
+          area.select();
+          area.setSelectionRange(0, text.length);
+          const ok = document.execCommand('copy');
+          area.remove();
+          return ok;
+        } catch {
+          return false;
+        }
+      };
+      let copied = false;
+      // file:// 或非安全上下文先同步复制，避免 await 丢失用户点击手势。
+      if (location.protocol === 'file:' || !window.isSecureContext || !navigator.clipboard?.writeText) {
+        copied = syncCopy();
+      }
+      if (!copied && navigator.clipboard?.writeText) {
+        try {
+          await navigator.clipboard.writeText(text);
+          copied = true;
+        } catch {
+          copied = syncCopy();
+        }
+      }
+      const feedback = copied ? okLabel : '复制失败，请手动选中复制';
+      if (trigger) {
+        if (!trigger.dataset.origLabel) trigger.dataset.origLabel = trigger.textContent;
+        clearTimeout(Number(trigger.dataset.copyTimer || 0));
+        trigger.textContent = feedback;
+        trigger.dataset.copyTimer = String(setTimeout(() => {
+          trigger.textContent = trigger.dataset.origLabel;
+        }, 1800));
+      }
+      announce(feedback);
+    }
+
+    function chip(state) {
+      return `<span class="chip" data-state="${state}"><i class="dot" aria-hidden="true"></i>${statuses[state].label}</span>`;
+    }
+
+    function issueChip(status) {
+      const info = issueStatuses[status] || issueStatuses.open;
+      return `<span class="chip" data-issue-state="${status}"><i class="dot" aria-hidden="true"></i>${info.label}</span>`;
+    }
+
+    function severityBadge(severity) {
+      const info = issueSeverities[severity] || issueSeverities.normal;
+      return `<span class="sev-badge" data-severity="${severity}">${info.label}</span>`;
+    }
+
+    function groupLabel(groupId) {
+      return groups.get(groupId)?.name || '跨板块 / 整车';
+    }
+
+    function countStates(items) {
+      const counts = { done: 0, todo: 0, verify: 0 };
+      for (const item of items) counts[item.state] += 1;
+      return counts;
+    }
+
+    function countIssueStates(items) {
+      const counts = { open: 0, investigating: 0, resolved: 0 };
+      for (const item of items) {
+        if (Object.hasOwn(counts, item.status)) counts[item.status] += 1;
+      }
+      return counts;
+    }
+
+    function sortIssues(items) {
+      return [...items].sort((a, b) => {
+        const aDone = a.status === 'resolved' ? 1 : 0;
+        const bDone = b.status === 'resolved' ? 1 : 0;
+        if (aDone !== bDone) return aDone - bDone;
+        if (!aDone) {
+          const sevDiff = (issueSeverities[a.severity]?.order ?? 1) - (issueSeverities[b.severity]?.order ?? 1);
+          if (sevDiff !== 0) return sevDiff;
+          const stDiff = (issueStatuses[a.status]?.order ?? 0) - (issueStatuses[b.status]?.order ?? 0);
+          if (stDiff !== 0) return stDiff;
+        }
+        return (b.createdAt || '').localeCompare(a.createdAt || '');
+      });
+    }
+
+    function sourceLink(key) {
+      const [label, path] = data.sources[key];
+      return `<a href="${html(path)}" target="_blank" rel="noopener">${html(label)}</a>`;
+    }
+
+    function refreshOverview() {
+      tasks = data.groups.flatMap(group => group.phases.flatMap((phase, index) =>
+        phase.tasks.map(task => ({ ...task, group: group.id, phase: index }))));
+      byId = new Map(tasks.map(task => [task.id, task]));
+      const latestDate = data.history[0]?.date || '';
+      get('updated').dateTime = latestDate;
+      get('updated').textContent = latestDate;
+      const unresolved = data.issues.filter(item => item.status !== 'resolved').length;
+      const badge = get('rail-issue-badge');
+      if (badge) {
+        badge.textContent = String(unresolved);
+        badge.hidden = unresolved === 0;
+      }
+      renderOverview();
+    }
+
+    function renderOverview() {
+      const focus = byId.get(data.focus.task);
+      get('focus').innerHTML = `<section class="hero" aria-labelledby="focus-title">
+        <div><p class="priority">当前优先 · ${html(groups.get(focus.group).name)}</p>
+          <h2 id="focus-title">${html(focus.title)}</h2><p>${html(data.focus.summary)}</p>
+          <a class="open-task" href="#task/${focus.id}">查看推进任务 <span aria-hidden="true">→</span></a></div>
+        <ol class="hero-chain" aria-label="当前推进顺序">${data.focus.chain.map(([id, caption]) => {
+          const item = byId.get(id);
+          return `<li><a href="#task/${id}"><span>${html(caption)}</span>${chip(item.state)}</a></li>`;
+        }).join('')}</ol>
+      </section>`;
+
+      const totals = countStates(tasks);
+      const issueCounts = countIssueStates(data.issues);
+      const unresolved = issueCounts.open + issueCounts.investigating;
+      const blockers = data.issues.filter(item => item.status !== 'resolved' && item.severity === 'blocker').length;
+      const issueMetricDesc = unresolved
+        ? `${blockers ? `阻断 ${blockers} · ` : ''}待排查 ${issueCounts.open} · 排查中 ${issueCounts.investigating}`
+        : (issueCounts.resolved ? `已闭环 ${issueCounts.resolved} 条，点此查看` : '暂无异常，调车遇阻点此登记');
+      get('task-total').textContent = `${tasks.length} 项`;
+      get('metrics').innerHTML = Object.entries(statuses).map(([key, status]) =>
+        `<a class="metric" href="#status/${key}" data-state="${key}"><span class="metric-label"><i class="dot" aria-hidden="true"></i>${status.label}</span>
+          <strong>${totals[key]}</strong><small>${status.description}</small></a>`).join('') +
+        `<a class="metric" href="#issues" data-issue-state="${unresolved ? 'open' : 'resolved'}"><span class="metric-label"><i class="dot" aria-hidden="true"></i>调车问题</span>
+          <strong>${unresolved}</strong><small>${html(issueMetricDesc)}</small></a>`;
+      get('group-summary').innerHTML = data.groups.map(group => {
+        const items = tasks.filter(task => task.group === group.id);
+        const counts = countStates(items);
+        const description = Object.keys(statuses).map(key => `${statuses[key].label} ${counts[key]} 项`).join('，');
+        const stages = group.phases.map(phase => html(phase.name)).join(' → ');
+        const priority = group.id === focus.group ? '<span class="current-priority">当前优先</span>' : '';
+        return `<a class="group-link" href="#group/${group.id}">
+          <div><span class="group-name">${html(group.name)} ${priority}</span><span class="group-next">${stages}</span></div>
+          <div class="distribution"><small>完成 ${counts.done} / ${items.length}</small>
+            <span class="bar" role="img" aria-label="${html(description)}">${Object.keys(statuses).map(key =>
+              `<span data-state="${key}" style="flex:${counts[key]} 1 0%" aria-hidden="true"></span>`).join('')}</span></div>
+          <span class="chevron" aria-hidden="true">›</span></a>`;
+      }).join('');
+      const days = data.history.map(day =>
+        `<div class="day"><time datetime="${day.date}">${day.date}</time><ul>${day.changes.map(change => {
+          const href = change.issue ? `#issue/${change.issue}` : `#task/${change.task}`;
+          return `<li><a href="${href}">${html(change.text)}</a></li>`;
+        }).join('')}</ul></div>`);
+      get('history-days').innerHTML = days.slice(0, 3).join('') + (days.length > 3
+        ? `<details class="older"><summary>更早变更</summary>${days.slice(3).join('')}</details>`
+        : '');
+
+      get('overview-issues-meta').textContent = `未解决 ${unresolved} · 已解决 ${issueCounts.resolved}`;
+      const openList = sortIssues(data.issues.filter(item => item.status !== 'resolved')).slice(0, 4);
+      get('overview-issues-list').innerHTML = openList.length
+        ? openList.map(issue => {
+          const meta = [groupLabel(issue.group), issue.env, issue.reporter, issue.createdAt].filter(Boolean).join(' · ');
+          return `<a class="issue-mini-row" href="#issue/${issue.id}">
+            <span class="issue-badges">${issueChip(issue.status)}${severityBadge(issue.severity)}</span>
+            <span class="issue-mini-title">${html(issue.title)}</span>
+            <span class="issue-mini-meta">${html(meta)}</span>
+          </a>`;
+        }).join('')
+        : `<p class="issue-empty-bar">${issueCounts.resolved
+          ? `当前没有未解决的调车问题（历史已闭环 ${issueCounts.resolved} 条）。调试遇到新异常可点右上角「记录问题」第一时间登记。`
+          : '暂无调车问题记录。实机、台架或仿真遇到异常时，点「记录问题」第一时间留档现象、环境与日志路径。'}</p>`;
+    }
+
+    function renderTask(task) {
+      const prereqs = (task.depends || []).map(id => byId.get(id)).filter(Boolean).map(item =>
+        `<a href="#task/${item.id}" data-state="${item.state}"><i class="dot" aria-hidden="true"></i>${html(item.title)}<span>· ${statuses[item.state].label}</span></a>`).join('');
+      const linkedIssues = sortIssues(data.issues.filter(item => item.task === task.id));
+      const openLinked = linkedIssues.filter(item => item.status !== 'resolved').length;
+      const issueLinks = linkedIssues.map(item =>
+        `<a href="#issue/${item.id}" data-issue-state="${item.status}"><i class="dot" aria-hidden="true"></i>${html(item.title)}<span>· ${issueStatuses[item.status].label}</span></a>`).join('');
+      return `<details class="task" id="task-${task.id}"><summary>
+          ${chip(task.state)}<span class="task-title">${html(task.title)}${openLinked ? `<span class="task-issue-flag">未解决问题 ${openLinked}</span>` : ''}</span><span class="task-note">${html(task.note)}</span>
+        </summary><div class="task-body"><dl>
+          ${task.record ? `<dt>记录</dt><dd>${html(task.record)}</dd>` : ''}
+          ${prereqs ? `<dt>前置任务</dt><dd class="prereqs">${prereqs}</dd>` : ''}
+          ${issueLinks ? `<dt>关联问题</dt><dd class="prereqs">${issueLinks}</dd>` : ''}
+          ${task.wait ? `<dt>等什么</dt><dd>${html(task.wait)}</dd>` : ''}
+          ${task.next ? `<dt>下一步</dt><dd>${html(task.next)}</dd>` : ''}
+          ${task.sources?.length ? `<dt>依据</dt><dd class="sources">${task.sources.map(sourceLink).join('')}</dd>` : ''}
+        </dl><div class="task-actions">
+          <button class="top-link" type="button" data-report-task="${task.id}">反馈问题</button>
+          <button class="top-link" type="button" data-edit="${task.id}">编辑任务</button>
+        </div></div></details>`;
+    }
+
+    function renderWork() {
+      const selectedGroups = activeGroup ? [groups.get(activeGroup)] : data.groups;
+      const query = search.value.trim().toLocaleLowerCase('zh-CN');
+      const items = tasks.filter(task =>
+        (!activeGroup || task.group === activeGroup) &&
+        (!query || [task.title, task.note, task.record, task.wait, task.next].some(value =>
+          value && value.toLocaleLowerCase('zh-CN').includes(query))));
+      const counts = countStates(items);
+      for (const button of get('filters').querySelectorAll('button')) {
+        const state = button.value;
+        button.textContent = `${state ? statuses[state].label : '全部'} ${state ? counts[state] : items.length}`;
+        button.setAttribute('aria-pressed', String(state === activeStatus));
+      }
+
+      const shown = new Set(items.filter(task => !activeStatus || task.state === activeStatus).map(task => task.id));
+      get('result-count').textContent = `显示 ${shown.size} 项`;
+      const content = selectedGroups.map(group => {
+        const phases = group.phases.map(phase => {
+          const rows = phase.tasks.filter(task => shown.has(task.id));
+          return rows.length ? `<section class="phase"><h3 class="phase-heading">${html(phase.name)}</h3>${rows.map(renderTask).join('')}</section>` : '';
+        }).join('');
+        return phases ? `<section class="result-group">${activeGroup ? '' : `<h2 class="result-heading">${html(group.name)}</h2>`}${phases}</section>` : '';
+      }).join('');
+      get('results').innerHTML = content || '<p class="empty">没有符合当前条件的任务。可以调整筛选或搜索词。</p>';
+    }
+
+    function renderIssueCard(issue) {
+      const linkedTask = issue.task ? byId.get(issue.task) : undefined;
+      const metaParts = [
+        groupLabel(issue.group),
+        issue.env,
+        issue.reporter ? `记录人：${issue.reporter}` : '',
+        issue.createdAt ? `登记：${issue.createdAt}` : '',
+        issue.status === 'resolved' && issue.resolvedAt ? `解决：${issue.resolvedAt}` : '',
+      ].filter(Boolean);
+      const quickButtons = issue.status === 'open'
+        ? `<button class="top-link" type="button" data-issue-quick="investigating" data-issue-id="${issue.id}">开始排查</button>
+           <button class="top-link" type="button" data-issue-resolve="${issue.id}">标记已解决</button>`
+        : issue.status === 'investigating'
+          ? `<button class="top-link" type="button" data-issue-resolve="${issue.id}">标记已解决</button>`
+          : `<button class="top-link" type="button" data-issue-quick="open" data-issue-id="${issue.id}">重新打开</button>`;
+      return `<details class="task issue-card" id="issue-${issue.id}"><summary>
+          <span class="issue-badges">${issueChip(issue.status)}${severityBadge(issue.severity)}</span>
+          <span class="task-title">${html(issue.title)}</span>
+          <span class="issue-meta">${metaParts.map(part => `<span>${html(part)}</span>`).join('<span>·</span>')}</span>
+        </summary><div class="task-body"><dl>
+          ${issue.detail ? `<dt>现象与复现</dt><dd>${html(issue.detail)}</dd>` : ''}
+          ${issue.evidence ? `<dt>日志 / 证据</dt><dd class="issue-evidence"><code>${html(issue.evidence)}</code><button class="top-link compact" type="button" data-copy-evidence="${issue.id}">复制路径</button></dd>` : ''}
+          ${linkedTask ? `<dt>关联任务</dt><dd class="prereqs"><a href="#task/${linkedTask.id}" data-state="${linkedTask.state}"><i class="dot" aria-hidden="true"></i>${html(linkedTask.title)}<span>· ${statuses[linkedTask.state].label}</span></a></dd>` : ''}
+          ${issue.resolution ? `<dt>排查与解决</dt><dd>${html(issue.resolution)}</dd>` : ''}
+          ${!issue.detail && !issue.evidence && !linkedTask && !issue.resolution ? '<dt>备注</dt><dd>暂未补充详情，可点下方「编辑」完善复现步骤、日志路径或排查结论。</dd>' : ''}
+        </dl><div class="task-actions">
+          ${quickButtons}
+          <button class="top-link" type="button" data-issue-copy="${issue.id}">复制记录</button>
+          <button class="top-link" type="button" data-issue-edit="${issue.id}">编辑</button>
+          <button class="top-link danger-link" type="button" data-issue-delete="${issue.id}">删除</button>
+        </div></div></details>`;
+    }
+
+    function renderIssues() {
+      const query = issueSearch.value.trim().toLocaleLowerCase('zh-CN');
+      const baseItems = data.issues.filter(issue => {
+        if (activeIssueGroup && (issue.group || 'general') !== activeIssueGroup) return false;
+        if (!query) return true;
+        const linkedTitle = issue.task ? (byId.get(issue.task)?.title || '') : '';
+        return [issue.title, issue.detail, issue.evidence, issue.resolution, issue.reporter, issue.env, groupLabel(issue.group), linkedTitle]
+          .some(value => value && value.toLocaleLowerCase('zh-CN').includes(query));
+      });
+      const counts = countIssueStates(baseItems);
+      for (const button of get('issue-filters').querySelectorAll('button')) {
+        const st = button.value;
+        button.textContent = `${st ? issueStatuses[st].label : '全部'} ${st ? counts[st] : baseItems.length}`;
+        button.setAttribute('aria-pressed', String(st === activeIssueStatus));
+      }
+      const shown = sortIssues(baseItems.filter(issue => !activeIssueStatus || issue.status === activeIssueStatus));
+      const unresolvedShown = shown.filter(item => item.status !== 'resolved');
+      const resolvedShown = shown.filter(item => item.status === 'resolved');
+      get('issue-result-count').textContent = `显示 ${shown.length} 条问题（未解决 ${unresolvedShown.length}，已解决 ${resolvedShown.length}）`;
+
+      if (!data.issues.length) {
+        get('issue-results').innerHTML = `<div class="empty">
+          <p>暂无调车问题记录。实机、台架或仿真遇到异常时，可以第一时间登记现象、环境与日志路径。</p>
+          <p style="margin-top:12px"><button class="top-link issue-trigger" type="button" data-new-issue>记录第一条问题 ＋</button></p>
+        </div>`;
+        return;
+      }
+      if (!shown.length) {
+        get('issue-results').innerHTML = '<p class="empty">没有符合当前条件的问题记录。可以调整状态、板块或搜索词。</p>';
+        return;
+      }
+      if (!activeIssueStatus && unresolvedShown.length && resolvedShown.length) {
+        get('issue-results').innerHTML = `
+          <section class="issue-section"><h2 class="issue-section-heading">未解决（${unresolvedShown.length}）</h2><div class="issue-list">${unresolvedShown.map(renderIssueCard).join('')}</div></section>
+          <section class="issue-section"><h2 class="issue-section-heading">已解决（${resolvedShown.length}）</h2><div class="issue-list">${resolvedShown.map(renderIssueCard).join('')}</div></section>`;
+      } else {
+        get('issue-results').innerHTML = `<div class="issue-list">${shown.map(renderIssueCard).join('')}</div>`;
+      }
+    }
+
+    function formatIssueMarkdown(issue) {
+      const sev = issueSeverities[issue.severity]?.label || '一般';
+      const st = issueStatuses[issue.status]?.label || '待排查';
+      const linked = issue.task ? byId.get(issue.task) : undefined;
+      const lines = [
+        `【${sev}｜${st}】${issue.title}`,
+        `- 板块：${groupLabel(issue.group)}${linked ? ` / 关联任务：${linked.title}` : ''}`,
+        `- 环境：${issue.env || '未注明'}${issue.reporter ? `｜记录人：${issue.reporter}` : ''}${issue.createdAt ? `｜时间：${issue.createdAt}` : ''}`,
+      ];
+      if (issue.detail) lines.push(`- 现象与复现：${issue.detail}`);
+      if (issue.evidence) lines.push(`- 日志/证据：\`${issue.evidence}\``);
+      if (issue.resolution) lines.push(`- 排查/解决：${issue.resolution}${issue.resolvedAt ? `（${issue.resolvedAt}）` : ''}`);
+      return lines.join('\n');
+    }
+
+    function renderRoute(event) {
+      const [route, id] = location.hash.slice(1).split('/');
+      const isIssues = route === 'issues' || route === 'issue';
+      const targetIssue = route === 'issue' ? data.issues.find(item => item.id === id) : undefined;
+      const target = route === 'task' ? byId.get(id) : undefined;
+      activeGroup = !isIssues ? (target?.group || (route === 'group' && groups.has(id) ? id : '')) : '';
+      activeStatus = !isIssues && route === 'status' && Object.hasOwn(statuses, id) ? id : '';
+      const group = groups.get(activeGroup);
+      const overview = !isIssues && !group && !activeStatus;
+      get('overview').hidden = !overview;
+      get('work').hidden = overview || isIssues;
+      get('issues-view').hidden = !isIssues;
+      const title = isIssues ? '调车问题反馈' : group ? group.name : overview ? '视觉组进度' : '任务明细';
+      get('page-title').textContent = title;
+      const activeNav = isIssues ? '__issues__' : overview ? '' : activeGroup;
+      for (const link of get('navigation').querySelectorAll('a')) {
+        if (link.dataset.group === activeNav) link.setAttribute('aria-current', 'page');
+        else link.removeAttribute('aria-current');
+      }
+
+      search.value = '';
+      if (isIssues) {
+        if (targetIssue) {
+          activeIssueStatus = '';
+          activeIssueGroup = '';
+          issueGroupFilter.value = '';
+          issueSearch.value = '';
+        }
+        renderIssues();
+      } else if (!overview) {
+        get('scope').textContent = group?.summary || '查看五个板块的任务状态。';
+        get('phase-nav').innerHTML = group ? group.phases.map(phase => `<li><span>${html(phase.name)}</span></li>`).join('') : '';
+        renderWork();
+      }
+      if (targetIssue) {
+        const detail = get(`issue-${targetIssue.id}`);
+        if (detail) {
+          detail.open = true;
+          detail.scrollIntoView({ block: 'center' });
+          if (event) detail.querySelector('summary').focus({ preventScroll: true });
+        }
+      } else if (target) {
+        const detail = get(`task-${target.id}`);
+        if (detail) {
+          detail.open = true;
+          detail.scrollIntoView({ block: 'center' });
+          if (event) detail.querySelector('summary').focus({ preventScroll: true });
+        }
+      } else if (route === 'history') {
+        get('history').scrollIntoView({ block: 'start' });
+        if (event) get('history-title').focus({ preventScroll: true });
+      } else {
+        window.scrollTo(0, 0);
+        if (event) get('page-title').focus({ preventScroll: true });
+      }
+    }
+
+    function updatePhaseOptions(selected = 0) {
+      fields.phase.innerHTML = groups.get(fields.group.value).phases.map((phase, index) =>
+        `<option value="${index}">${html(phase.name)}</option>`).join('');
+      fields.phase.value = selected;
+    }
+
+    function updateIssueTaskOptions(selectedTask = '') {
+      const selectedGroup = issueFields.group.value;
+      const baseOption = '<option value="">不关联具体任务</option>';
+      if (selectedGroup === 'general') {
+        issueFields.task.innerHTML = baseOption + data.groups.map(group =>
+          `<optgroup label="${html(group.name)}">${tasks.filter(item => item.group === group.id).map(item =>
+            `<option value="${item.id}">${html(item.title)}</option>`).join('')}</optgroup>`).join('');
+      } else {
+        issueFields.task.innerHTML = baseOption + tasks.filter(item => item.group === selectedGroup).map(item =>
+          `<option value="${item.id}">${html(item.title)}</option>`).join('');
+      }
+      issueFields.task.value = selectedTask && byId.has(selectedTask) ? selectedTask : '';
+    }
+
+    function setIssueTitleErrorState(invalid, shouldAnnounce = false) {
+      const input = get('issue-title');
+      const errorId = input.dataset.error;
+      input.setCustomValidity(invalid ? '请填写一句问题现象。' : '');
+      input.classList.toggle('user-invalid-fallback', invalid);
+      input.setAttribute('aria-invalid', invalid ? 'true' : 'false');
+      if (invalid && errorId) input.setAttribute('aria-describedby', errorId);
+      else input.removeAttribute('aria-describedby');
+      if (invalid && shouldAnnounce) announce('问题现象：请填写一句问题现象。');
+    }
+
+    function openIssueEditor({ id = '', group = '', task = '', resolve = false } = {}) {
+      const existing = id ? data.issues.find(item => item.id === id) : undefined;
+      issueForm.reset();
+      issueForm.dataset.issue = existing?.id || '';
+      setIssueTitleErrorState(false);
+      get('issue-editor-error').textContent = '';
+
+      issueFields.group.innerHTML = data.groups.map(item =>
+        `<option value="${item.id}">${html(item.name)}</option>`).join('') +
+        '<option value="general">跨板块 / 整车联调</option>';
+      const presetTask = existing?.task || task || '';
+      const presetGroup = existing?.group || (presetTask && byId.get(presetTask)?.group) || group || activeGroup || 'general';
+      issueFields.group.value = presetGroup;
+      updateIssueTaskOptions(presetTask);
+
+      let savedReporter = '';
+      try { savedReporter = localStorage.getItem(reporterKey) || ''; } catch {}
+      issueFields.title.value = existing?.title || '';
+      issueFields.severity.value = existing?.severity || 'normal';
+      issueFields.status.value = resolve ? 'resolved' : (existing?.status || 'open');
+      issueFields.env.value = existing?.env || (presetGroup === 'simulation' ? '仿真 · 域87' : '实机 · 上位机3');
+      issueFields.reporter.value = existing?.reporter ?? savedReporter;
+      issueFields.detail.value = existing?.detail || '';
+      issueFields.evidence.value = existing?.evidence || '';
+      issueFields.resolution.value = existing?.resolution || '';
+
+      get('issue-editor-title').textContent = resolve ? '标记问题已解决' : existing ? '编辑调车问题' : '记录调车问题';
+      get('issue-editor').showModal();
+      if (resolve) issueFields.resolution.focus({ preventScroll: true });
+      else issueFields.title.focus({ preventScroll: true });
+    }
+
+    function appendHistoryEntry(entry) {
+      const date = localDate();
+      let day = data.history.find(item => item.date === date);
+      if (!day) {
+        day = { date, changes: [] };
+        data.history.push(day);
+        data.history.sort((a, b) => b.date.localeCompare(a.date));
+      }
+      day.changes.unshift(entry);
+    }
+
+    function saveIssue(event) {
+      event.preventDefault();
+      const previous = issueForm.dataset.issue ? data.issues.find(item => item.id === issueForm.dataset.issue) : undefined;
+      const title = issueFields.title.value.trim();
+      if (!title) {
+        setIssueTitleErrorState(true, false);
+        get('issue-editor-error').textContent = '请先填写一句问题现象。';
+        issueFields.title.focus();
+        return;
+      }
+      setIssueTitleErrorState(false);
+      get('issue-editor-error').textContent = '';
+
+      const reporter = issueFields.reporter.value.trim();
+      if (reporter) {
+        try { localStorage.setItem(reporterKey, reporter); } catch {}
+      }
+      const id = previous?.id || `issue-${crypto.randomUUID?.() || Date.now().toString(36)}`;
+      const status = issueFields.status.value;
+      const severity = issueFields.severity.value;
+      const nowText = localDateTime();
+      const issue = {
+        id,
+        title,
+        status,
+        severity,
+        group: issueFields.group.value || 'general',
+        task: issueFields.task.value || '',
+        env: issueFields.env.value || '实机 · 上位机3',
+        reporter,
+        detail: issueFields.detail.value.trim(),
+        evidence: issueFields.evidence.value.trim(),
+        resolution: issueFields.resolution.value.trim(),
+        createdAt: previous?.createdAt || nowText,
+        resolvedAt: status === 'resolved' ? (previous?.resolvedAt || nowText) : '',
+      };
+
+      if (previous && ['title', 'status', 'severity', 'group', 'task', 'env', 'reporter', 'detail', 'evidence', 'resolution']
+        .every(key => (previous[key] || '') === (issue[key] || ''))) {
+        get('issue-editor').close();
+        return;
+      }
+
+      if (previous) {
+        const index = data.issues.findIndex(item => item.id === id);
+        data.issues[index] = issue;
+        if (previous.status !== 'resolved' && status === 'resolved') {
+          appendHistoryEntry({ issue: id, text: `【已解决】${title}` });
+        } else if (previous.status === 'resolved' && status !== 'resolved') {
+          appendHistoryEntry({ issue: id, text: `【重开问题】${title}` });
+        }
+      } else {
+        data.issues.unshift(issue);
+        appendHistoryEntry({ issue: id, text: `【问题·${issueSeverities[severity].label}】${title}` });
+      }
+
+      const cached = rememberDraft();
+      renderSavePanel(cached ? '' : '问题已记录到当前页面。请保存到文件或下载副本。');
+      get('issue-editor').close();
+      refreshOverview();
+      announce(previous ? `已更新问题：${title}` : `已记录问题：${title}`);
+      const hash = `#issue/${id}`;
+      if (location.hash === hash) renderRoute(true);
+      else location.hash = hash;
+    }
+
+    function editTask(id) {
+      const task = byId.get(id);
+      const focus = byId.get(data.focus.task);
+      form.reset();
+      form.dataset.task = task?.id || '';
+      fields.group.innerHTML = data.groups.map(group => `<option value="${group.id}">${html(group.name)}</option>`).join('');
+      fields.group.value = task?.group || activeGroup || focus.group;
+      updatePhaseOptions(task?.phase ?? (activeGroup ? 0 : focus.phase));
+      fields.state.value = task?.state || 'todo';
+      for (const key of ['title', 'note', 'record', 'wait', 'next']) fields[key].value = task?.[key] || '';
+      fields.priority.checked = task?.id === data.focus.task;
+      fields.priority.disabled = fields.priority.checked;
+      get('editor-title').textContent = task ? '编辑任务' : '新建任务';
+      get('editor-error').textContent = '';
+      get('dependency-editor').open = false;
+      get('source-editor').open = false;
+      get('dependency-options').innerHTML = data.groups.map(group =>
+        `<h3>${html(group.name)}</h3>${tasks.filter(item => item.group === group.id && item.id !== id).map(item =>
+          `<label><input type="checkbox" name="depends" value="${item.id}" ${task?.depends?.includes(item.id) ? 'checked' : ''}>${html(item.title)}</label>`).join('')}`).join('');
+      get('source-options').innerHTML = Object.entries(data.sources).map(([key, [label]]) =>
+        `<label><input type="checkbox" name="sources" value="${html(key)}" ${task?.sources?.includes(key) ? 'checked' : ''}>${html(label)}</label>`).join('');
+      updateSelectionCounts();
+      get('task-editor').showModal();
+      fields.title.focus({ preventScroll: true });
+    }
+
+    function updateSelectionCounts() {
+      const formData = new FormData(form);
+      get('dependency-label').textContent = `前置任务（${formData.getAll('depends').length}）`;
+      get('source-label').textContent = `依据（${formData.getAll('sources').length}）`;
+    }
+
+    function createsCycle(dependencies, taskId) {
+      const remaining = [...dependencies];
+      const seen = new Set();
+      while (remaining.length) {
+        const id = remaining.pop();
+        if (id === taskId) return true;
+        if (seen.has(id)) continue;
+        seen.add(id);
+        remaining.push(...(byId.get(id)?.depends || []));
+      }
+      return false;
+    }
+
+    function updatePriority(task, previous, selectPriority) {
+      if (selectPriority) {
+        const predecessor = byId.get(task.depends[0]);
+        const successor = tasks.find(item => item.state !== 'done' && item.depends?.includes(task.id));
+        data.focus = {
+          task: task.id,
+          summary: task.next || task.note || '',
+          chain: [predecessor, task, successor].filter(Boolean).map(item => [item.id, item.title]),
+        };
+      } else if (previous?.id === data.focus.task &&
+        (previous.next !== task.next || previous.note !== task.note)) {
+        data.focus.summary = task.next || task.note || '';
+      }
+      for (const milestone of data.focus.chain) {
+        if (milestone[0] === task.id && milestone[1] === previous?.title) milestone[1] = task.title;
+      }
+    }
+
+    function recordChange(task, previous, change, selectPriority, moved) {
+      let text = change;
+      if (!text) {
+        if (!previous) text = `新增 ${task.title}（${statuses[task.state].label}）`;
+        else if (previous.state !== task.state) text = `${task.title}移至${statuses[task.state].label}`;
+        else if (selectPriority) text = `${task.title}设为当前优先`;
+        else if (moved) text = `调整 ${task.title} 的板块或阶段`;
+        else text = `更新 ${task.title}`;
+      }
+      appendHistoryEntry({ task: task.id, text });
+    }
+
+    function saveTask(event) {
+      event.preventDefault();
+      const previous = byId.get(form.dataset.task);
+      const options = new FormData(form);
+      const title = fields.title.value.trim();
+      if (!title) {
+        fields.title.focus();
+        get('editor-error').textContent = '请填写任务名称。';
+        return;
+      }
+      const id = previous?.id || `task-${crypto.randomUUID?.() || Date.now().toString(36)}`;
+      const depends = options.getAll('depends');
+      if (createsCycle(depends, id)) {
+        get('dependency-editor').open = true;
+        get('editor-error').textContent = '前置任务形成了循环，请调整依赖。';
+        return;
+      }
+      const sources = options.getAll('sources');
+      const sourcePath = fields.sourcePath.value.trim();
+      let newSource;
+      if (sourcePath || fields.sourceLabel.value.trim()) {
+        try {
+          const url = new URL(sourcePath, location.href);
+          if (!sourcePath || !['file:', 'https:', 'http:'].includes(url.protocol)) throw new Error();
+          const existing = Object.entries(data.sources).find(([, value]) => value[1] === sourcePath);
+          const key = existing?.[0] || `source-${crypto.randomUUID?.() || Date.now().toString(36)}`;
+          if (!sources.includes(key)) sources.push(key);
+          if (!existing) newSource = [key, [fields.sourceLabel.value.trim() || sourcePath, sourcePath]];
+        } catch {
+          get('source-editor').open = true;
+          get('editor-error').textContent = '请填写依据的项目路径或有效网址。';
+          return;
+        }
+      }
+
+      const task = { id, state: fields.state.value, title, depends, sources };
+      for (const key of ['note', 'record', 'wait', 'next']) task[key] = fields[key].value.trim();
+      const phase = groups.get(fields.group.value).phases[Number(fields.phase.value)];
+      const oldPhase = previous && groups.get(previous.group).phases[previous.phase];
+      const selectPriority = fields.priority.checked && id !== data.focus.task;
+      const change = fields.change.value.trim();
+      if (previous && oldPhase === phase && !selectPriority && !change &&
+        ['title', 'state', 'note', 'record', 'wait', 'next'].every(key => (previous[key] || '') === task[key]) &&
+        ['depends', 'sources'].every(key =>
+          task[key].length === (previous[key]?.length || 0) && task[key].every(item => previous[key].includes(item)))) {
+        get('task-editor').close();
+        return;
+      }
+      if (newSource) data.sources[newSource[0]] = newSource[1];
+      const oldIndex = oldPhase?.tasks.findIndex(item => item.id === id);
+      if (phase === oldPhase) phase.tasks[oldIndex] = task;
+      else {
+        if (oldPhase) oldPhase.tasks.splice(oldIndex, 1);
+        phase.tasks.push(task);
+      }
+      updatePriority(task, previous, selectPriority);
+      recordChange(task, previous, change, Boolean(selectPriority), phase !== oldPhase);
+      const cached = rememberDraft();
+      renderSavePanel(cached ? '' : '修改已应用到当前页面。请保存到文件或下载副本。');
+      get('task-editor').close();
+      refreshOverview();
+      const hash = `#task/${id}`;
+      if (location.hash === hash) renderRoute(true);
+      else location.hash = hash;
+    }
+
+    function rememberDraft() {
+      if (recoveryDraft) return false;
+      try {
+        if (localStorage.getItem(draftKey) !== storedDraft) return false;
+        if (JSON.stringify(data) === fileVersion) {
+          if (storedDraft) localStorage.removeItem(draftKey);
+          storedDraft = null;
+        } else {
+          const draft = JSON.stringify({ base: fileVersion, data });
+          localStorage.setItem(draftKey, draft);
+          storedDraft = draft;
+        }
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
+    function renderSavePanel(message = '') {
+      const dirty = JSON.stringify(data) !== fileVersion;
+      const canSave = typeof window.showOpenFilePicker === 'function';
+      get('save-panel').hidden = !dirty && !recoveryDraft && !message;
+      get('save-file').hidden = !dirty || !canSave;
+      get('download-file').hidden = !dirty;
+      get('download-recovery').hidden = !recoveryDraft;
+      if (message) get('save-status').textContent = message;
+      else if (dirty) {
+        get('save-status').textContent = canSave
+          ? '浏览器草稿已保存，待写回项目 HTML。'
+          : '浏览器草稿已保存，可下载编辑后的 HTML。';
+      } else {
+        get('save-status').textContent = '当前显示文件中的版本。较早的浏览器草稿可以下载。';
+      }
+    }
+
+    function pageWithData(page, snapshot) {
+      // 转义小于号，防止记录中粘贴的 HTML 结束数据脚本。
+      const json = JSON.stringify(snapshot, null, 2).replaceAll('<', '\\u003c');
+      return page.replace(dataBlock, (block, open, content, close) => `${open}\n${json}\n  ${close}`);
+    }
+
+    function downloadPage(snapshot, name) {
+      const url = URL.createObjectURL(new Blob([pageWithData(originalPage, snapshot)], { type: 'text/html;charset=utf-8' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = name;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    async function saveFile() {
+      const button = get('save-file');
+      const snapshot = JSON.stringify(data);
+      if (button.disabled || snapshot === fileVersion) return;
+      button.disabled = true;
+      try {
+        const handle = fileHandle || (await window.showOpenFilePicker({
+          id: 'rc26-progress',
+          types: [{ description: '看板 HTML', accept: { 'text/html': ['.html', '.htm'] } }],
+        }))[0];
+        const page = await (await handle.getFile()).text();
+        const match = page.match(dataBlock);
+        if (!match) {
+          renderSavePanel('请从项目目录选择 progress.html。');
+          return;
+        }
+        const diskData = JSON.parse(match[2]);
+        if (!Array.isArray(diskData.issues)) diskData.issues = [];
+        if (JSON.stringify(diskData) !== fileVersion) {
+          fileHandle = undefined;
+          renderSavePanel('所选文件的进度已有变化。请下载当前修改为副本，再核对文件中的新版。');
+          return;
+        }
+        const writer = await handle.createWritable({ mode: 'exclusive' });
+        try {
+          if (await (await handle.getFile()).text() !== page) {
+            renderSavePanel('保存期间文件有更新。请下载当前修改为副本。');
+            await writer.abort();
+            fileHandle = undefined;
+            return;
+          }
+          await writer.write(pageWithData(page, JSON.parse(snapshot)));
+          await writer.close();
+        } catch (error) {
+          await writer.abort().catch(() => {});
+          throw error;
+        }
+        fileHandle = handle;
+        fileVersion = snapshot;
+        rememberDraft();
+        const message = JSON.stringify(data) === fileVersion
+          ? `已保存到 ${handle.name}。`
+          : `已写入 ${handle.name}，页面上还有更新待保存。`;
+        renderSavePanel(message);
+      } catch (error) {
+        fileHandle = undefined;
+        renderSavePanel(error.name === 'AbortError'
+          ? '已取消选文件，修改仍保留在当前页面。'
+          : '未能写入文件。可以重试保存到文件，或下载 HTML 副本。');
+      } finally {
+        button.disabled = false;
+      }
+    }
+
+    get('navigation').innerHTML = `<a class="rail-link" href="#overview" data-group="">总览</a>${data.groups.map(group =>
+      `<a class="rail-link" href="#group/${group.id}" data-group="${group.id}">${html(group.name)}</a>`).join('')}` +
+      '<span class="rail-sep" aria-hidden="true"></span>' +
+      '<a class="rail-link" href="#issues" data-group="__issues__"><span>问题反馈</span><span class="rail-badge" id="rail-issue-badge" hidden></span></a>';
+    get('filters').innerHTML = ['', ...Object.keys(statuses)].map(state =>
+      `<button class="filter" type="button" value="${state}" aria-pressed="false"></button>`).join('');
+    get('issue-filters').innerHTML = ['', ...Object.keys(issueStatuses)].map(state =>
+      `<button class="filter" type="button" value="${state}" aria-pressed="false"></button>`).join('');
+    issueGroupFilter.innerHTML = '<option value="">全部板块</option>' +
+      data.groups.map(group => `<option value="${group.id}">${html(group.name)}</option>`).join('') +
+      '<option value="general">跨板块 / 整车联调</option>';
+    fields.state.innerHTML = Object.entries(statuses).map(([key, status]) =>
+      `<option value="${key}">${status.label}</option>`).join('');
+    get('filters').addEventListener('click', event => {
+      const button = event.target.closest('button');
+      if (!button) return;
+      activeStatus = button.value;
+      renderWork();
+    });
+    get('issue-filters').addEventListener('click', event => {
+      const button = event.target.closest('button');
+      if (!button) return;
+      activeIssueStatus = button.value;
+      renderIssues();
+    });
+    issueGroupFilter.addEventListener('change', () => {
+      activeIssueGroup = issueGroupFilter.value;
+      renderIssues();
+    });
+    issueSearch.addEventListener('input', renderIssues);
+    get('new-task').addEventListener('click', () => editTask());
+    get('new-issue').addEventListener('click', () => openIssueEditor());
+    document.addEventListener('click', event => {
+      if (event.target.closest('[data-new-issue]')) openIssueEditor();
+    });
+    get('results').addEventListener('click', event => {
+      const editBtn = event.target.closest('[data-edit]');
+      if (editBtn) { editTask(editBtn.dataset.edit); return; }
+      const reportBtn = event.target.closest('[data-report-task]');
+      if (reportBtn) openIssueEditor({ task: reportBtn.dataset.reportTask });
+    });
+    get('copy-open-issues').addEventListener('click', event => {
+      const trigger = event.currentTarget;
+      const openItems = sortIssues(data.issues.filter(item => item.status !== 'resolved'));
+      if (!openItems.length) {
+        if (!trigger.dataset.origLabel) trigger.dataset.origLabel = trigger.textContent;
+        clearTimeout(Number(trigger.dataset.copyTimer || 0));
+        trigger.textContent = '暂无未解决问题';
+        trigger.dataset.copyTimer = String(setTimeout(() => { trigger.textContent = trigger.dataset.origLabel; }, 1800));
+        announce('当前暂无未解决的调车问题。');
+        return;
+      }
+      const text = `RC26 调车未解决问题汇总（${localDateTime()}，共 ${openItems.length} 条）\n\n` +
+        openItems.map(formatIssueMarkdown).join('\n\n');
+      copyText(text, trigger, `已复制 ${openItems.length} 条 ✓`);
+    });
+    get('issue-results').addEventListener('click', event => {
+      const copyEvidenceBtn = event.target.closest('[data-copy-evidence]');
+      if (copyEvidenceBtn) {
+        const issue = data.issues.find(item => item.id === copyEvidenceBtn.dataset.copyEvidence);
+        if (issue?.evidence) copyText(issue.evidence, copyEvidenceBtn, '已复制 ✓');
+        return;
+      }
+      const copyBtn = event.target.closest('[data-issue-copy]');
+      if (copyBtn) {
+        const issue = data.issues.find(item => item.id === copyBtn.dataset.issueCopy);
+        if (issue) copyText(formatIssueMarkdown(issue), copyBtn, '已复制记录 ✓');
+        return;
+      }
+      const editBtn = event.target.closest('[data-issue-edit]');
+      if (editBtn) { openIssueEditor({ id: editBtn.dataset.issueEdit }); return; }
+      const resolveBtn = event.target.closest('[data-issue-resolve]');
+      if (resolveBtn) { openIssueEditor({ id: resolveBtn.dataset.issueResolve, resolve: true }); return; }
+      const quickBtn = event.target.closest('[data-issue-quick]');
+      if (quickBtn) {
+        const issue = data.issues.find(item => item.id === quickBtn.dataset.issueId);
+        if (!issue) return;
+        const nextStatus = quickBtn.dataset.issueQuick;
+        const wasResolved = issue.status === 'resolved';
+        issue.status = nextStatus;
+        issue.resolvedAt = nextStatus === 'resolved' ? localDateTime() : '';
+        if (wasResolved && nextStatus !== 'resolved') {
+          appendHistoryEntry({ issue: issue.id, text: `【重开问题】${issue.title}` });
+        }
+        const cached = rememberDraft();
+        renderSavePanel(cached ? '' : '问题状态已更新。请保存到文件或下载副本。');
+        refreshOverview();
+        renderIssues();
+        const card = get(`issue-${issue.id}`);
+        if (card) card.open = true;
+        announce(`已将「${issue.title}」设为${issueStatuses[nextStatus].label}`);
+        return;
+      }
+      const delBtn = event.target.closest('[data-issue-delete]');
+      if (delBtn) {
+        const id = delBtn.dataset.issueDelete;
+        if (delBtn.dataset.confirm !== '1') {
+          delBtn.dataset.confirm = '1';
+          delBtn.textContent = '确认删除？';
+          delBtn.dataset.confirmTimer = String(setTimeout(() => {
+            if (delBtn.isConnected) {
+              delete delBtn.dataset.confirm;
+              delBtn.textContent = '删除';
+            }
+          }, 4000));
+          return;
+        }
+        clearTimeout(Number(delBtn.dataset.confirmTimer || 0));
+        const index = data.issues.findIndex(item => item.id === id);
+        if (index === -1) return;
+        const [removed] = data.issues.splice(index, 1);
+        for (const day of data.history) {
+          day.changes = day.changes.filter(entry => entry.issue !== id);
+        }
+        data.history = data.history.filter(day => day.changes.length > 0);
+        const cached = rememberDraft();
+        renderSavePanel(cached ? '' : '已删除问题记录。请保存到文件或下载副本。');
+        refreshOverview();
+        renderIssues();
+        announce(`已删除问题：${removed.title}`);
+      }
+    });
+    get('cancel-task').addEventListener('click', () => get('task-editor').close());
+    get('cancel-issue').addEventListener('click', () => get('issue-editor').close());
+    form.addEventListener('change', event => {
+      if (event.target === fields.group) updatePhaseOptions();
+      if (['depends', 'sources'].includes(event.target.name)) updateSelectionCounts();
+    });
+    form.addEventListener('submit', saveTask);
+    let issueTitleTouched = false;
+    get('issue-editor').addEventListener('close', () => { issueTitleTouched = false; });
+    get('issue-title').addEventListener('input', () => {
+      issueTitleTouched = true;
+      if (get('issue-title').value.trim()) {
+        setIssueTitleErrorState(false);
+        get('issue-editor-error').textContent = '';
+      }
+    });
+    get('issue-title').addEventListener('blur', () => {
+      if (issueTitleTouched && !get('issue-title').value.trim()) setIssueTitleErrorState(true, true);
+    });
+    issueForm.addEventListener('change', event => {
+      if (event.target === issueFields.group) updateIssueTaskOptions('');
+    });
+    issueForm.addEventListener('submit', saveIssue);
+    get('save-file').addEventListener('click', saveFile);
+    get('download-file').addEventListener('click', () => downloadPage(data, 'progress-已编辑.html'));
+    get('download-recovery').addEventListener('click', () => downloadPage(recoveryDraft, 'progress-旧草稿.html'));
+    search.addEventListener('input', renderWork);
+    window.addEventListener('hashchange', renderRoute);
+    refreshOverview();
+    renderRoute();
+    renderSavePanel();
+  </script>
+</body>
+</html>

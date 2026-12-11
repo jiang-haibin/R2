@@ -6,11 +6,11 @@
    - 阶段 A：锁 yaw=-pi/2 沿中线 x=-3.50 爬上 9.73° 西坡至传递区 (-3.50, -1.30)，
             可选在坡中 (y≈1.0 m) 切 STOP 驻停 2 s 实测重力溜坡量；
    - 阶段 B：传递区停稳后，锁 yaw=-pi/2 纯左移 (+vy) 过 1.00 m 开口进入 L1 观察位 (-2.20, -1.30)；
-   - 阶段 C（加 --with-nav2）：停稳切 STOP -> /map_server/load_map 切 l1_map -> 清代价地图
+   - 阶段 C（加 --with-nav2）：停稳切 STOP -> /map_server/load_map 切 L1.yaml -> 清代价地图
             -> 通过参数服务将 DWB 与 velocity_smoother 限速从 0.80 m/s 降回台上 0.50 m/s
             -> 切 NAV 导航至 L1 目标 (-2.20, 0.50, 0.0) 验收。
 2. --stage full（完整地面进场）：
-   车体从地面启动区出发，先用 entry_map Nav2 导航至西坡底对正位 (-3.50, 3.30, yaw=-pi/2)，
+   车体从地面启动区出发，先用 ground.yaml Nav2 导航至西坡底对正位 (-3.50, 3.30, yaw=-pi/2)，
    再无缝衔接阶段 A -> B -> C。
 
 注：传入 --direct-topic /sim/mid360/cmd_vel 时可不依赖 r2_mcu，直接配合 lio:=true 测试 FAST-LIO2 爬坡建图。
@@ -67,14 +67,14 @@ def run_cli() -> None:
     parser.add_argument('--stage', choices=['ramp', 'full'], default='ramp',
                         help='ramp=从坡底直接爬坡进 L1；full=先用 Nav2 从地面开到坡底再爬坡')
     parser.add_argument('--with-nav2', action='store_true',
-                        help='进 L1 后执行切 l1_map、清代价地图、降速至 0.50 m/s 与 L1 目标导航验收')
+                        help='进 L1 后执行切 L1.yaml、清代价地图、降速至 0.50 m/s 与 L1 目标导航验收')
     parser.add_argument('--l1-tour', action='store_true',
                         help='需配合 --with-nav2：进 L1 切图降速后，按红方 L1 全域 7 个关键点环巡一遍回到观察位（不上 L2）')
     parser.add_argument('--odom-topic', default='/sim/chassis/odom',
                         help='闭环控制使用的里程计话题（理想定位用 /sim/chassis/odom；纯 FAST-LIO2 闭环传 /odom）')
     parser.add_argument('--ramp-yaw', type=float, default=-math.pi * 0.5,
                         help='爬西坡与进 L1 阶段锁定的车体朝向 yaw（rad）：0.0=侧爬雷达朝东，-1.5708=正爬干净边朝坡顶')
-    parser.add_argument('--l1-map', default='', help='进台后切换的 l1_map.yaml 路径（留空默认 ~/r2_sim_ws/maps/l1_map.yaml）')
+    parser.add_argument('--l1-map', default='', help='进台后切换的 L1.yaml 路径（留空默认 ~/r2_sim_ws/maps/L1.yaml）')
     parser.add_argument('--direct-topic', default='',
                         help='可选：不经 r2_mcu，直接向指定 Twist 话题（如 /sim/mid360/cmd_vel）发速')
     parser.add_argument('--climb-speed', type=float, default=0.35, help='斜坡直爬巡航速度 (m/s)')
@@ -496,7 +496,7 @@ def run_cli() -> None:
             }
 
         def handover_to_l1_nav2(self, run_l1_tour: bool = False) -> dict:
-            """阶段 C：进 L1 停稳后切封口 l1_map、清代价地图、将限速降回台上 0.50 m/s，再跑 L1 导航或全域环巡。"""
+            """阶段 C：进 L1 停稳后切封口 L1.yaml、清代价地图、将限速降回台上 0.50 m/s，再跑 L1 导航或全域环巡。"""
             assert self._load_map_cli is not None
             assert self._clear_global_cli is not None
             assert self._clear_local_cli is not None
@@ -505,7 +505,7 @@ def run_cli() -> None:
             assert self._smoother_set_cli is not None
             assert self._smoother_get_cli is not None
 
-            l1_map = args.l1_map.strip() or str(Path.home() / 'r2_sim_ws/maps/l1_map.yaml')
+            l1_map = args.l1_map.strip() or str(Path.home() / 'r2_sim_ws/maps/L1.yaml')
             for cli, label in (
                 (self._load_map_cli, '/map_server/load_map'),
                 (self._clear_global_cli, '/global_costmap/clear_entirely_global_costmap'),
@@ -516,14 +516,14 @@ def run_cli() -> None:
                 if not cli.wait_for_service(timeout_sec=10.0):
                     raise RuntimeError(f'等待服务 {label} 超时')
 
-            # 1. 切换封死坡道口的 l1_map
+            # 1. 切换封死坡道口的 L1.yaml
             req = LoadMap.Request()
             req.map_url = l1_map
             fut = self._load_map_cli.call_async(req)
             rclpy.spin_until_future_complete(self, fut, timeout_sec=5.0)
             load_res = fut.result()
             if load_res is None or load_res.result != 0:
-                raise RuntimeError(f'加载 l1_map 失败：{load_res}')
+                raise RuntimeError(f'加载 L1.yaml 失败：{load_res}')
 
             # 2. 清空全局与局部代价地图残影
             for cli in (self._clear_global_cli, self._clear_local_cli):
@@ -647,7 +647,7 @@ def run_cli() -> None:
                 print('[阶段 0a] 启动区直线离框...', file=sys.stderr, flush=True)
                 report['stage_0a_leave_start_box'] = node.leave_start_box(target_y=-4.75)
             print(
-                f'[阶段 0b] 地面 entry_map Nav2 绕行至西坡底对正位 (-3.50, 3.30, yaw={math.degrees(node._ramp_yaw):.0f}°)...',
+                f'[阶段 0b] 地面 ground.yaml Nav2 绕行至西坡底对正位 (-3.50, 3.30, yaw={math.degrees(node._ramp_yaw):.0f}°)...',
                 file=sys.stderr, flush=True,
             )
             report['stage_0_ground_nav_to_ramp_bottom'] = node.send_nav_goal(
@@ -664,7 +664,7 @@ def run_cli() -> None:
         )
         report['stage_2_transfer_shift_to_l1'] = node.shift_transfer_into_l1()
         if args.with_nav2:
-            print('[阶段 3] 切换封口 l1_map + 清图 + 限速降回 0.50 m/s 并开始 L1 导航...', file=sys.stderr, flush=True)
+            print('[阶段 3] 切换封口 L1.yaml + 清图 + 限速降回 0.50 m/s 并开始 L1 导航...', file=sys.stderr, flush=True)
             report['stage_3_l1_handover_and_nav'] = node.handover_to_l1_nav2(run_l1_tour=args.l1_tour)
         node.set_mode(0)
         report['final_stop_verified'] = node.wait_stopped(timeout_sec=2.0)

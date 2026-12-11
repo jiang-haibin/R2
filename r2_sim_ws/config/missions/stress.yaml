@@ -1,12 +1,25 @@
+# ==============================================================================
+# 任务名称：stress.yaml — 红方上坡 + L1 连续两圈环巡（重定位长程压测）
+#
+# 功能说明：
+#   从地面启动区侧爬上 L1、切换 L1.yaml 降速后，利用 loop 语法连续环巡 L1
+#   全域 2 圈（共 24 步），重点检验长时间多转向工况下先验 field.pcd 重定位是否
+#   存在累积漂移以及 Nav2 连续调度稳定性。
+#
+# 默认配置：
+#   - 车型：r2_real_3d | 定位：prior_pcd_reloc | 初始地图：maps/ground.yaml
+#   - 运行：bash ~/r2_sim_ws/scripts/run_mission.sh --mission ~/r2_sim_ws/config/missions/stress.yaml
+# ==============================================================================
+
 name: "红方L1两圈连续巡航（先验PCD重定位压测）"
-description: "从启动区侧爬上 L1 后连续环巡 2 圈，验证先验 .pcd 闭环重定位长期无累积漂移"
+description: "从启动区侧爬上 L1 后连续环巡 2 圈，验证先验 field.pcd 闭环重定位长期无累积漂移"
 version: 1
 
 sim:
   robot_model: r2_real_3d
   localization: prior_pcd_reloc
-  prior_pcd: maps/nvwa_v3_field.pcd
-  initial_map: maps/entry_map.yaml
+  prior_pcd: maps/field.pcd
+  initial_map: maps/ground.yaml
   use_stvl: false
   spawn:
     x: -4.35
@@ -56,8 +69,8 @@ steps:
     speed: 0.25
 
   - type: switch_map
-    name: "切换封口 l1_map"
-    map: maps/l1_map.yaml
+    name: "切换封口 L1 地图"
+    map: maps/L1.yaml
 
   - type: set_speed
     name: "台上降速至 0.50 m/s"

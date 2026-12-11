@@ -1,0 +1,403 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>R2 视觉识别 · 思维导图</title>
+<style>
+:root{color-scheme:light;--ink:#193b41;--muted:#667a78;--line:#dce3dc;--paper:#f7f8f4;--accent:#be792f}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font-family:'Microsoft YaHei','PingFang SC',sans-serif}button,a{font:inherit}button{cursor:pointer}button:focus-visible,a:focus-visible{outline:3px solid #448876;outline-offset:3px}button{border:1px solid var(--line);border-radius:8px;background:white;color:var(--ink);padding:8px 13px;font-size:13px;white-space:nowrap}button:hover{background:#edf2eb}.shell{height:100dvh;display:grid;grid-template-rows:auto 1fr auto;overflow:hidden}.bar{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:68px;padding:12px 26px;border-bottom:1px solid var(--line);background:#fffffff0;z-index:2}.brand{display:flex;align-items:center;gap:12px;flex-shrink:0}.mark{display:grid;place-items:center;width:37px;height:37px;border-radius:11px;background:var(--ink);color:#d4e5da;font-weight:700;font-size:13px}.brand strong{display:block;font-size:16px;letter-spacing:.02em}.brand small{display:block;font-size:11px;color:var(--muted);margin-top:3px;letter-spacing:.1em}.controls{display:flex;gap:7px;align-items:center;flex-wrap:wrap;justify-content:flex-end}.controls .task{background:#fff7e9;border-color:#ddc19c;color:#805422}.zoom-tools{display:flex;align-items:center;gap:5px}.zoom-tools button{width:33px;padding:7px 0;font-size:17px}.zoom-tools output{min-width:42px;text-align:center;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}.separator{height:21px;width:1px;background:var(--line);margin:0 5px}.download{font-size:12px;color:var(--muted);text-decoration:none;padding:9px 7px}.download:hover{color:var(--ink);text-decoration:underline}.stage{position:relative;min-height:0;overflow:hidden;touch-action:none}.stage>svg{display:block;width:100%;height:100%;user-select:none;cursor:grab}.stage.dragging>svg{cursor:grabbing}.footer{display:flex;justify-content:space-between;align-items:center;gap:20px;border-top:1px solid var(--line);padding:10px 26px;font-size:11px;color:var(--muted);background:#ffffffc9}.legend{display:flex;gap:16px;align-items:center;flex-wrap:wrap}.legend span{display:flex;align-items:center;gap:5px}.legend i{width:7px;height:7px;border-radius:50%;display:inline-block}.inspector{position:absolute;right:22px;top:20px;width:350px;max-height:calc(100% - 40px);overflow:auto;background:#fff;border:1px solid #d9e2d8;border-radius:18px;box-shadow:0 12px 40px #193b4117;padding:26px;z-index:3;touch-action:pan-y}.inspector[hidden]{display:none}.inspector .close{position:absolute;right:12px;top:12px;border:0;padding:3px 9px;font-size:22px;color:var(--muted);background:none}.inspector .label{font-size:11px;font-weight:600;letter-spacing:.06em;margin:0 22px 12px 0}.inspector h2{font-size:23px;line-height:1.5;margin:0 16px 18px 0}.inspector p{font-size:14px;line-height:1.9;color:#52676b;margin:0 0 15px;overflow-wrap:anywhere}.inspector ul{margin:0 0 18px;padding-left:19px;color:#3e5b60;font-size:13px;line-height:1.9}.inspector .sources{border-top:1px solid var(--line);padding-top:14px;display:flex;gap:14px;font-size:12px}.sources a{color:#427f71}.inspector .task-note{padding:12px 14px;background:#fff7e9;border-radius:9px;color:#825b2e;font-size:12px;line-height:1.9}.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}
+.task-list h3{font-size:13px;color:var(--muted);margin:22px 0 9px}.task-list details{border-top:1px solid var(--line);padding:11px 0}.task-list summary{font-size:13px;font-weight:500;line-height:1.65;cursor:pointer}.task-list details p{font-size:12px;line-height:1.9;margin:10px 0 0}.task-list details b{color:var(--ink)}@media(min-width:801px){.inspector.is-task-list{width:430px}}
+@media(max-width:800px){.bar{padding:10px 12px;align-items:flex-start;gap:8px}.brand strong{font-size:14px}.brand small{font-size:10px}.brand .mark{display:none}.controls{gap:5px}.controls button{padding:8px;font-size:12px}.controls .zoom-tools button{width:29px;font-size:16px}.separator,.download,.brand small{display:none}.footer{padding:9px 12px}.help{display:none}.inspector{right:12px;left:12px;top:auto;bottom:12px;width:auto;max-height:48%;padding:20px}.inspector h2{font-size:19px;margin-bottom:10px}.inspector p{font-size:13px}.legend{gap:10px}.bar{flex-wrap:wrap}.controls{flex:1}.brand{min-height:30px}}
+@media(prefers-reduced-motion:no-preference){.inspector{animation:appear .16s ease-out}@keyframes appear{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}}
+@media print{.bar,.footer,.inspector{display:none!important}.shell{height:auto;display:block}.stage{height:auto;overflow:visible}.stage>svg{width:100%;height:auto}@page{size:A3 landscape;margin:8mm}}
+</style>
+</head>
+<body>
+<div class="shell">
+<header class="bar">
+  <div class="brand"><div class="mark">R2</div><div><strong>视觉识别 · 思维导图</strong><small>RC26 / ENGINEERING MAP</small></div></div>
+  <nav class="controls" aria-label="导图操作">
+    <button class="task" id="focus-current" type="button">定位任务 001</button>
+    <button id="open-tasks" type="button">功能任务</button>
+    <button id="fit" type="button">全图</button>
+    <button id="expand" type="button">展开全部</button>
+    <div class="separator"></div>
+    <div class="zoom-tools"><button id="zoom-out" type="button" aria-label="缩小">−</button><output id="zoom-level" aria-label="缩放比例">100%</output><button id="zoom-in" type="button" aria-label="放大">+</button></div>
+    <a class="download" href="视觉识别思维导图.svg" download>矢量图</a><a class="download" href="视觉识别思维导图.png" download>高清图</a>
+  </nav>
+</header>
+<main class="stage" id="stage" aria-label="可拖动、缩放的思维导图">
+<svg xmlns="http://www.w3.org/2000/svg" width="2560" height="1780" viewBox="0 0 2560 1780" id="vision-map" role="img" aria-labelledby="map-title map-desc">
+<title id="map-title">R2 视觉识别方案与任务思维导图</title>
+<desc id="map-desc">六条主分支：输入与边界、主摄像头、副摄像头、空间定位、代码重写和按功能逐项推进。当前任务001是识别交接处的天石和地石，主要思路已定，新代码尚未开始。每个功能经过思路、编码、验证和反馈调整。</desc>
+<style>text{font-family:'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif;} .node{cursor:pointer;} .node:focus{outline:none;} .node:focus .node-box,.node.selected .node-box{stroke:#193B41;stroke-width:3;} .fold{cursor:pointer;} .node:hover .node-box{filter:brightness(.985);}</style>
+<defs><pattern id="paper-grid" width="28" height="28" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="0.75" fill="#D7DFD9"/></pattern></defs>
+<rect x="0" y="0" width="2560" height="1780" rx="0" fill="#F7F8F4" stroke="none" />
+<rect x="55" y="210" width="2450" height="1340" fill="url(#paper-grid)" opacity="0.5"/>
+<path d="M76 62 H116" stroke="#258578" stroke-width="5"/>
+<text x="132" y="70" font-size="19" fill="#258578" font-weight="600" letter-spacing="2">RC26  /  VISION SYSTEM</text>
+<text x="76" y="132" font-size="46" fill="#193B41" font-weight="700" >从看见石块，到可靠落放</text>
+<text x="78" y="177" font-size="23" fill="#647579" font-weight="400" >R2 视觉识别 · 方案与实施思维导图</text>
+<text x="2482" y="68" font-size="19" fill="#647579" font-weight="400" text-anchor="end">2026.09.08  /  方案快照</text>
+<text x="2482" y="114" font-size="23" fill="#193B41" font-weight="500" text-anchor="end">按功能推进：思路 → 代码 → 验证 → 调整</text>
+<text x="2482" y="153" font-size="18" fill="#647579" font-weight="400" text-anchor="end">依据  now.md  +  goal.md</text>
+<path d="M76 199 H2484" stroke="#DDE4DD" stroke-width="1"/>
+<path d="M1110,844 C1035.0,844 1035.0,440 960,440" fill="none" stroke="#427CAD" stroke-width="4" opacity="0.6"/>
+<circle cx="960" cy="440" r="5" fill="#427CAD"/>
+<g class="branch-leaves" data-branch="inputs">
+<path d="M660,440 C610.0,440 610.0,300.0 560,300.0" fill="none" stroke="#427CAD" stroke-width="2" opacity="0.48"/>
+<g class="node leaf" data-node="handover-contract" role="button" tabindex="0" aria-label="R1 规范交接，查看详情">
+<rect x="76" y="237.0" width="484" height="126" rx="13" fill="#f9fbfd" stroke="#ccdce9" class="node-box" stroke-width="1.4"/>
+<path d="M77,256.0 V344.0" stroke="#427CAD" stroke-width="3" stroke-linecap="round"/>
+<text x="99" y="269.0" font-size="23" fill="#193B41" font-weight="600" class="leaf-title">R1 规范交接</text>
+<text x="99" y="298.0" font-size="20" fill="#506469" font-weight="400" >天石纯色面朝上</text>
+<text x="99" y="323.0" font-size="20" fill="#506469" font-weight="400" >双色侧面对主摄</text>
+<text x="99" y="348.0" font-size="20" fill="#506469" font-weight="400" >同时可见两到三个面</text>
+</g></g>
+<g class="branch-leaves" data-branch="inputs">
+<path d="M660,440 C610.0,440 610.0,440.0 560,440.0" fill="none" stroke="#427CAD" stroke-width="2" opacity="0.48"/>
+<g class="node leaf" data-node="scope" role="button" tabindex="0" aria-label="职责与技术路线，查看详情">
+<rect x="76" y="377.0" width="484" height="126" rx="13" fill="#f9fbfd" stroke="#ccdce9" class="node-box" stroke-width="1.4"/>
+<path d="M77,396.0 V484.0" stroke="#427CAD" stroke-width="3" stroke-linecap="round"/>
+<text x="99" y="409.0" font-size="23" fill="#193B41" font-weight="600" class="leaf-title">职责与技术路线</text>
+<text x="99" y="438.0" font-size="20" fill="#506469" font-weight="400" >转运区使用固定地图坐标</text>
+<text x="99" y="463.0" font-size="20" fill="#506469" font-weight="400" >颜色与几何，必要时深度</text>
+<text x="99" y="488.0" font-size="20" fill="#506469" font-weight="400" >视觉报告观测和有效性</text>
+</g></g>
+<g class="branch-leaves" data-branch="inputs">
+<path d="M660,440 C610.0,440 610.0,580.0 560,580.0" fill="none" stroke="#427CAD" stroke-width="2" opacity="0.48"/>
+<g class="node leaf" data-node="uncertainty" role="button" tabindex="0" aria-label="证据不足就待确认，查看详情">
+<rect x="76" y="517.0" width="484" height="126" rx="13" fill="#f9fbfd" stroke="#ccdce9" class="node-box" stroke-width="1.4"/>
+<path d="M77,536.0 V624.0" stroke="#427CAD" stroke-width="3" stroke-linecap="round"/>
+<text x="99" y="549.0" font-size="23" fill="#193B41" font-weight="600" class="leaf-title">证据不足就待确认</text>
+<text x="99" y="578.0" font-size="20" fill="#506469" font-weight="400" >任意单色不能证明地石</text>
+<text x="99" y="603.0" font-size="20" fill="#506469" font-weight="400" >看不见不等于目标不存在</text>
+<text x="99" y="628.0" font-size="20" fill="#506469" font-weight="400" >相机视野与遮挡仍待验证</text>
+</g></g>
+<g class="node branch" data-node="inputs" role="button" tabindex="0" aria-label="输入与工作边界，查看分支详情">
+<rect x="660" y="371" width="300" height="138" rx="18" fill="#FFFFFF" stroke="#a0bed6" class="node-box" stroke-width="1.6"/>
+<rect x="660" y="371" width="7" height="138" rx="3" fill="#427CAD" stroke="none" />
+<text x="685" y="403" font-size="16" fill="#427CAD" font-weight="600" >01 · 先定义条件</text>
+<text x="685" y="442" font-size="26" fill="#193B41" font-weight="600" >输入与工作边界</text>
+<text x="685" y="479" font-size="17" fill="#427CAD" font-weight="500" >讨论约定</text>
+<g class="fold" data-fold="inputs" role="button" tabindex="0" aria-label="折叠输入与工作边界" aria-expanded="true"><circle cx="941" cy="371" r="16" fill="#F7F8F4" stroke="#a0bed6"/><text x="941" y="378" text-anchor="middle" font-size="23" fill="#427CAD" class="fold-symbol">−</text></g>
+</g>
+<path d="M1110,880 C1035.0,880 1035.0,880 960,880" fill="none" stroke="#258578" stroke-width="4" opacity="0.6"/>
+<circle cx="960" cy="880" r="5" fill="#258578"/>
+<g class="branch-leaves" data-branch="main-camera">
+<path d="M660,880 C610.0,880 610.0,740.0 560,740.0" fill="none" stroke="#258578" stroke-width="2" opacity="0.48"/>
+<g class="node leaf" data-node="classification" role="button" tabindex="0" aria-label="交接分类与抓取，查看详情">
+<rect x="76" y="677.0" width="484" height="126" rx="13" fill="#f8fbfb" stroke="#c4dedb" class="node-box" stroke-width="1.4"/>
+<path d="M77,696.0 V784.0" stroke="#258578" stroke-width="3" stroke-linecap="round"/>
+<text x="99" y="709.0" font-size="23" fill="#193B41" font-weight="600" class="leaf-title">交接分类与抓取</text>
+<text x="99" y="738.0" font-size="20" fill="#506469" font-weight="400" >红蓝面积、相邻与联合外形</text>
+<text x="99" y="763.0" font-size="20" fill="#506469" font-weight="400" >约束有效时采用交接策略</text>
+<text x="99" y="788.0" font-size="20" fill="#506469" font-weight="400" >多面视角需要实物适配</text>
+</g></g>
+<g class="branch-leaves" data-branch="main-camera">
+<path d="M660,880 C610.0,880 610.0,880.0 560,880.0" fill="none" stroke="#258578" stroke-width="2" opacity="0.48"/>
+<g class="node leaf" data-node="color-correction" role="button" tabindex="0" aria-label="天石抱持后校色，查看详情">
+<rect x="76" y="817.0" width="484" height="126" rx="13" fill="#f8fbfb" stroke="#c4dedb" class="node-box" stroke-width="1.4"/>
+<path d="M77,836.0 V924.0" stroke="#258578" stroke-width="3" stroke-linecap="round"/>
+<text x="99" y="849.0" font-size="23" fill="#193B41" font-weight="600" class="leaf-title">天石抱持后校色</text>
+<text x="99" y="878.0" font-size="20" fill="#506469" font-weight="400" >确认抱持与可见双色侧面</text>
+<text x="99" y="903.0" font-size="20" fill="#506469" font-weight="400" >判断朝上颜色并按需翻转</text>
+<text x="99" y="928.0" font-size="20" fill="#506469" font-weight="400" >翻转后复核；地石跳过</text>
+</g></g>
+<g class="branch-leaves" data-branch="main-camera">
+<path d="M660,880 C610.0,880 610.0,1020.0 560,1020.0" fill="none" stroke="#258578" stroke-width="2" opacity="0.48"/>
+<g class="node leaf" data-node="height-estimation" role="button" tabindex="0" aria-label="核对层数与承接高度，查看详情">
+<rect x="76" y="957.0" width="484" height="126" rx="13" fill="#f8fbfb" stroke="#c4dedb" class="node-box" stroke-width="1.4"/>
+<path d="M77,976.0 V1064.0" stroke="#258578" stroke-width="3" stroke-linecap="round"/>
+<text x="99" y="989.0" font-size="23" fill="#193B41" font-weight="600" class="leaf-title">核对层数与承接高度</text>
+<text x="99" y="1018.0" font-size="20" fill="#506469" font-weight="400" >观测有无地石并核对任务</text>
+<text x="99" y="1043.0" font-size="20" fill="#506469" font-weight="400" >H = H₀ + n × hₑ</text>
+<text x="99" y="1068.0" font-size="20" fill="#506469" font-weight="400" >顶面对应与对位联用待验证</text>
+</g></g>
+<g class="node branch" data-node="main-camera" role="button" tabindex="0" aria-label="主摄像头，查看分支详情">
+<rect x="660" y="811" width="300" height="138" rx="18" fill="#FFFFFF" stroke="#92c2bc" class="node-box" stroke-width="1.6"/>
+<rect x="660" y="811" width="7" height="138" rx="3" fill="#258578" stroke="none" />
+<text x="685" y="843" font-size="16" fill="#258578" font-weight="600" >02 · 识别与状态</text>
+<text x="685" y="882" font-size="26" fill="#193B41" font-weight="600" >主摄像头</text>
+<text x="685" y="919" font-size="17" fill="#258578" font-weight="500" >当前方案</text>
+<g class="fold" data-fold="main-camera" role="button" tabindex="0" aria-label="折叠主摄像头" aria-expanded="true"><circle cx="941" cy="811" r="16" fill="#F7F8F4" stroke="#92c2bc"/><text x="941" y="818" text-anchor="middle" font-size="23" fill="#258578" class="fold-symbol">−</text></g>
+</g>
+<path d="M1110,916 C1035.0,916 1035.0,1320 960,1320" fill="none" stroke="#8666A5" stroke-width="4" opacity="0.6"/>
+<circle cx="960" cy="1320" r="5" fill="#8666A5"/>
+<g class="branch-leaves" data-branch="secondary-camera">
+<path d="M660,1320 C610.0,1320 610.0,1180.0 560,1180.0" fill="none" stroke="#8666A5" stroke-width="2" opacity="0.48"/>
+<g class="node leaf" data-node="view-reference" role="button" tabindex="0" aria-label="视角与阶段参照，查看详情">
+<rect x="76" y="1117.0" width="484" height="126" rx="13" fill="#fbfafc" stroke="#ded6e7" class="node-box" stroke-width="1.4"/>
+<path d="M77,1136.0 V1224.0" stroke="#8666A5" stroke-width="3" stroke-linecap="round"/>
+<text x="99" y="1149.0" font-size="23" fill="#193B41" font-weight="600" class="leaf-title">视角与阶段参照</text>
+<text x="99" y="1178.0" font-size="20" fill="#506469" font-weight="400" >保留双摄和现有硬件方向</text>
+<text x="99" y="1203.0" font-size="20" fill="#506469" font-weight="400" >副摄可见性、顶面占优待验证</text>
+<text x="99" y="1228.0" font-size="20" fill="#506469" font-weight="400" >阶段参照与观察方法待确定</text>
+</g></g>
+<g class="branch-leaves" data-branch="secondary-camera">
+<path d="M660,1320 C610.0,1320 610.0,1320.0 560,1320.0" fill="none" stroke="#8666A5" stroke-width="2" opacity="0.48"/>
+<g class="node leaf" data-node="corners-center" role="button" tabindex="0" aria-label="顶面与中心方法待验证，查看详情">
+<rect x="76" y="1257.0" width="484" height="126" rx="13" fill="#fbfafc" stroke="#ded6e7" class="node-box" stroke-width="1.4"/>
+<path d="M77,1276.0 V1364.0" stroke="#8666A5" stroke-width="3" stroke-linecap="round"/>
+<text x="99" y="1289.0" font-size="23" fill="#193B41" font-weight="600" class="leaf-title">顶面与中心方法待验证</text>
+<text x="99" y="1318.0" font-size="20" fill="#506469" font-weight="400" >分面、面积选面均待验证</text>
+<text x="99" y="1343.0" font-size="20" fill="#506469" font-weight="400" >四角提取与中心估计待验证</text>
+<text x="99" y="1368.0" font-size="20" fill="#506469" font-weight="400" >此前步骤仅作为讨论候选</text>
+</g></g>
+<g class="branch-leaves" data-branch="secondary-camera">
+<path d="M660,1320 C610.0,1320 610.0,1460.0 560,1460.0" fill="none" stroke="#8666A5" stroke-width="2" opacity="0.48"/>
+<g class="node leaf" data-node="geometry-validity" role="button" tabindex="0" aria-label="分不开就不输出中心，查看详情">
+<rect x="76" y="1397.0" width="484" height="126" rx="13" fill="#fbfafc" stroke="#ded6e7" class="node-box" stroke-width="1.4"/>
+<path d="M77,1416.0 V1504.0" stroke="#8666A5" stroke-width="3" stroke-linecap="round"/>
+<text x="99" y="1429.0" font-size="23" fill="#193B41" font-weight="600" class="leaf-title">分不开就不输出中心</text>
+<text x="99" y="1458.0" font-size="20" fill="#506469" font-weight="400" >顶面与侧面必须独立标记</text>
+<text x="99" y="1483.0" font-size="20" fill="#506469" font-weight="400" >检查误合并、误切分和选面</text>
+<text x="99" y="1508.0" font-size="20" fill="#506469" font-weight="400" >禁止用混合区域质心兜底</text>
+</g></g>
+<g class="node branch" data-node="secondary-camera" role="button" tabindex="0" aria-label="副摄像头，查看分支详情">
+<rect x="660" y="1251" width="300" height="138" rx="18" fill="#FFFFFF" stroke="#c2b2d2" class="node-box" stroke-width="1.6"/>
+<rect x="660" y="1251" width="7" height="138" rx="3" fill="#8666A5" stroke="none" />
+<text x="685" y="1283" font-size="16" fill="#8666A5" font-weight="600" >03 · 承接面几何</text>
+<text x="685" y="1322" font-size="26" fill="#193B41" font-weight="600" >副摄像头</text>
+<text x="685" y="1359" font-size="17" fill="#8666A5" font-weight="500" >思路待确定 · 待验证</text>
+<g class="fold" data-fold="secondary-camera" role="button" tabindex="0" aria-label="折叠副摄像头" aria-expanded="true"><circle cx="941" cy="1251" r="16" fill="#F7F8F4" stroke="#c2b2d2"/><text x="941" y="1258" text-anchor="middle" font-size="23" fill="#8666A5" class="fold-symbol">−</text></g>
+</g>
+<path d="M1450,844 C1525.0,844 1525.0,440 1600,440" fill="none" stroke="#626AA7" stroke-width="4" opacity="0.6"/>
+<circle cx="1600" cy="440" r="5" fill="#626AA7"/>
+<g class="branch-leaves" data-branch="alignment">
+<path d="M1900,440 C1950.0,440 1950.0,300.0 2000,300.0" fill="none" stroke="#626AA7" stroke-width="2" opacity="0.48"/>
+<g class="node leaf" data-node="pixel-to-robot" role="button" tabindex="0" aria-label="005 / 006 思路待确定，查看详情">
+<rect x="2000" y="237.0" width="484" height="126" rx="13" fill="#fafbfc" stroke="#d5d7e7" class="node-box" stroke-width="1.4"/>
+<path d="M2001,256.0 V344.0" stroke="#626AA7" stroke-width="3" stroke-linecap="round"/>
+<text x="2023" y="269.0" font-size="23" fill="#193B41" font-weight="600" class="leaf-title">005 / 006 思路待确定</text>
+<text x="2023" y="298.0" font-size="20" fill="#506469" font-weight="400" >输入几何与测量依据待验证</text>
+<text x="2023" y="323.0" font-size="20" fill="#506469" font-weight="400" >空间转换与抓取参考待验证</text>
+<text x="2023" y="348.0" font-size="20" fill="#506469" font-weight="400" >不将旧讨论视为已定路线</text>
+</g></g>
+<g class="branch-leaves" data-branch="alignment">
+<path d="M1900,440 C1950.0,440 1950.0,440.0 2000,440.0" fill="none" stroke="#626AA7" stroke-width="2" opacity="0.48"/>
+<g class="node leaf" data-node="two-landing-points" role="button" tabindex="0" aria-label="007 落放思路待确定，查看详情">
+<rect x="2000" y="377.0" width="484" height="126" rx="13" fill="#fafbfc" stroke="#d5d7e7" class="node-box" stroke-width="1.4"/>
+<path d="M2001,396.0 V484.0" stroke="#626AA7" stroke-width="3" stroke-linecap="round"/>
+<text x="2023" y="409.0" font-size="23" fill="#193B41" font-weight="600" class="leaf-title">007 落放思路待确定</text>
+<text x="2023" y="438.0" font-size="20" fill="#506469" font-weight="400" >目标与待放底面来源待验证</text>
+<text x="2023" y="463.0" font-size="20" fill="#506469" font-weight="400" >相对误差、方向与支撑待验证</text>
+<text x="2023" y="488.0" font-size="20" fill="#506469" font-weight="400" >比较落点仅保留为讨论参考</text>
+</g></g>
+<g class="branch-leaves" data-branch="alignment">
+<path d="M1900,440 C1950.0,440 1950.0,580.0 2000,580.0" fill="none" stroke="#626AA7" stroke-width="2" opacity="0.48"/>
+<g class="node leaf" data-node="placement-loop" role="button" tabindex="0" aria-label="对位与整合链路待验证，查看详情">
+<rect x="2000" y="517.0" width="484" height="126" rx="13" fill="#fafbfc" stroke="#d5d7e7" class="node-box" stroke-width="1.4"/>
+<path d="M2001,536.0 V624.0" stroke="#626AA7" stroke-width="3" stroke-linecap="round"/>
+<text x="2023" y="549.0" font-size="23" fill="#193B41" font-weight="600" class="leaf-title">对位与整合链路待验证</text>
+<text x="2023" y="578.0" font-size="20" fill="#506469" font-weight="400" >接近与末段可见性待验证</text>
+<text x="2023" y="603.0" font-size="20" fill="#506469" font-weight="400" >落放闭环和结果确认待验证</text>
+<text x="2023" y="628.0" font-size="20" fill="#506469" font-weight="400" >008相关整合与恢复待验证</text>
+</g></g>
+<g class="node branch" data-node="alignment" role="button" tabindex="0" aria-label="空间测量与对位，查看分支详情">
+<rect x="1600" y="371" width="300" height="138" rx="18" fill="#FFFFFF" stroke="#b0b4d3" class="node-box" stroke-width="1.6"/>
+<rect x="1600" y="371" width="7" height="138" rx="3" fill="#626AA7" stroke="none" />
+<text x="1625" y="403" font-size="16" fill="#626AA7" font-weight="600" >04 · 从像素到误差</text>
+<text x="1625" y="442" font-size="26" fill="#193B41" font-weight="600" >空间测量与对位</text>
+<text x="1625" y="479" font-size="17" fill="#626AA7" font-weight="500" >思路待确定 · 待验证</text>
+<g class="fold" data-fold="alignment" role="button" tabindex="0" aria-label="折叠空间测量与对位" aria-expanded="true"><circle cx="1881" cy="371" r="16" fill="#F7F8F4" stroke="#b0b4d3"/><text x="1881" y="378" text-anchor="middle" font-size="23" fill="#626AA7" class="fold-symbol">−</text></g>
+</g>
+<path d="M1450,880 C1525.0,880 1525.0,880 1600,880" fill="none" stroke="#627B80" stroke-width="4" opacity="0.6"/>
+<circle cx="1600" cy="880" r="5" fill="#627B80"/>
+<g class="branch-leaves" data-branch="implementation">
+<path d="M1900,880 C1950.0,880 1950.0,740.0 2000,740.0" fill="none" stroke="#627B80" stroke-width="2" opacity="0.48"/>
+<g class="node leaf" data-node="prototype" role="button" tabindex="0" aria-label="旧识别代码全部弃用，查看详情">
+<rect x="2000" y="677.0" width="484" height="126" rx="13" fill="#fafbfb" stroke="#d5dbdd" class="node-box" stroke-width="1.4"/>
+<path d="M2001,696.0 V784.0" stroke="#627B80" stroke-width="3" stroke-linecap="round"/>
+<text x="2023" y="709.0" font-size="23" fill="#193B41" font-weight="600" class="leaf-title">旧识别代码全部弃用</text>
+<text x="2023" y="738.0" font-size="20" fill="#506469" font-weight="400" >不继续修改或复制旧实现</text>
+<text x="2023" y="763.0" font-size="20" fill="#506469" font-weight="400" >旧文件仅作历史记录保留</text>
+<text x="2023" y="788.0" font-size="20" fill="#506469" font-weight="400" >历史测试不计入新实现进度</text>
+</g></g>
+<g class="branch-leaves" data-branch="implementation">
+<path d="M1900,880 C1950.0,880 1950.0,880.0 2000,880.0" fill="none" stroke="#627B80" stroke-width="2" opacity="0.48"/>
+<g class="node leaf" data-node="evidence-boundary" role="button" tabindex="0" aria-label="四项思路统一待确定，查看详情">
+<rect x="2000" y="817.0" width="484" height="126" rx="13" fill="#fafbfb" stroke="#d5dbdd" class="node-box" stroke-width="1.4"/>
+<path d="M2001,836.0 V924.0" stroke="#627B80" stroke-width="3" stroke-linecap="round"/>
+<text x="2023" y="849.0" font-size="23" fill="#193B41" font-weight="600" class="leaf-title">四项思路统一待确定</text>
+<text x="2023" y="878.0" font-size="20" fill="#506469" font-weight="400" >003 / 005 / 006 / 007</text>
+<text x="2023" y="903.0" font-size="20" fill="#506469" font-weight="400" >思路待确定，相关方案待验证</text>
+<text x="2023" y="928.0" font-size="20" fill="#506469" font-weight="400" >全部任务与四步流程保留</text>
+</g></g>
+<g class="branch-leaves" data-branch="implementation">
+<path d="M1900,880 C1950.0,880 1950.0,1020.0 2000,1020.0" fill="none" stroke="#627B80" stroke-width="2" opacity="0.48"/>
+<g class="node leaf" data-node="remaining-implementation" role="button" tabindex="0" aria-label="每个功能反复验证改进，查看详情">
+<rect x="2000" y="957.0" width="484" height="126" rx="13" fill="#fafbfb" stroke="#d5dbdd" class="node-box" stroke-width="1.4"/>
+<path d="M2001,976.0 V1064.0" stroke="#627B80" stroke-width="3" stroke-linecap="round"/>
+<text x="2023" y="989.0" font-size="23" fill="#193B41" font-weight="600" class="leaf-title">每个功能反复验证改进</text>
+<text x="2023" y="1018.0" font-size="20" fill="#506469" font-weight="400" >确定思路 → 编写新代码</text>
+<text x="2023" y="1043.0" font-size="20" fill="#506469" font-weight="400" >验证 → 根据反馈调整</text>
+<text x="2023" y="1068.0" font-size="20" fill="#506469" font-weight="400" >调整后复验，再完成本任务</text>
+</g></g>
+<g class="node branch" data-node="implementation" role="button" tabindex="0" aria-label="代码重写与验证，查看分支详情">
+<rect x="1600" y="811" width="300" height="138" rx="18" fill="#FFFFFF" stroke="#b0bdc0" class="node-box" stroke-width="1.6"/>
+<rect x="1600" y="811" width="7" height="138" rx="3" fill="#627B80" stroke="none" />
+<text x="1625" y="843" font-size="16" fill="#627B80" font-weight="600" >05 · 新的开发起点</text>
+<text x="1625" y="882" font-size="26" fill="#193B41" font-weight="600" >代码重写与验证</text>
+<text x="1625" y="919" font-size="17" fill="#627B80" font-weight="500" >旧代码弃用 · 全新实现</text>
+<g class="fold" data-fold="implementation" role="button" tabindex="0" aria-label="折叠代码重写与验证" aria-expanded="true"><circle cx="1881" cy="811" r="16" fill="#F7F8F4" stroke="#b0bdc0"/><text x="1881" y="818" text-anchor="middle" font-size="23" fill="#627B80" class="fold-symbol">−</text></g>
+</g>
+<path d="M1450,916 C1525.0,916 1525.0,1320 1600,1320" fill="none" stroke="#BE792F" stroke-width="4" opacity="0.6"/>
+<circle cx="1600" cy="1320" r="5" fill="#BE792F"/>
+<g class="branch-leaves" data-branch="execution">
+<path d="M1900,1320 C1950.0,1320 1950.0,1180.0 2000,1180.0" fill="none" stroke="#BE792F" stroke-width="2" opacity="0.48"/>
+<g class="node leaf" data-node="task-001" role="button" tabindex="0" aria-label="001 · 识别天石和地石，查看详情">
+<rect x="2000" y="1117.0" width="484" height="126" rx="13" fill="#FFF7E9" stroke="#eddbc7" class="node-box" stroke-width="1.4"/>
+<path d="M2001,1136.0 V1224.0" stroke="#BE792F" stroke-width="3" stroke-linecap="round"/>
+<text x="2023" y="1149.0" font-size="23" fill="#193B41" font-weight="600" class="leaf-title">001 · 识别天石和地石</text>
+<text x="2023" y="1178.0" font-size="20" fill="#506469" font-weight="400" >输入：主摄交接画面</text>
+<text x="2023" y="1203.0" font-size="20" fill="#506469" font-weight="400" >输出：天石、地石或未知</text>
+<text x="2023" y="1228.0" font-size="20" fill="#506469" font-weight="400" >思路已定，接下来写新代码</text>
+</g></g>
+<g class="branch-leaves" data-branch="execution">
+<path d="M1900,1320 C1950.0,1320 1950.0,1320.0 2000,1320.0" fill="none" stroke="#BE792F" stroke-width="2" opacity="0.48"/>
+<g class="node leaf" data-node="task-acceptance" role="button" tabindex="0" aria-label="每项统一四步循环，查看详情">
+<rect x="2000" y="1257.0" width="484" height="126" rx="13" fill="#fdfbf9" stroke="#eddbc7" class="node-box" stroke-width="1.4"/>
+<path d="M2001,1276.0 V1364.0" stroke="#BE792F" stroke-width="3" stroke-linecap="round"/>
+<text x="2023" y="1289.0" font-size="23" fill="#193B41" font-weight="600" class="leaf-title">每项统一四步循环</text>
+<text x="2023" y="1318.0" font-size="20" fill="#506469" font-weight="400" >思路：沿用已定，补齐缺项</text>
+<text x="2023" y="1343.0" font-size="20" fill="#506469" font-weight="400" >编码 → 验证 → 反馈调整</text>
+<text x="2023" y="1368.0" font-size="20" fill="#506469" font-weight="400" >验证不过，调整后继续复验</text>
+</g></g>
+<g class="branch-leaves" data-branch="execution">
+<path d="M1900,1320 C1950.0,1320 1950.0,1460.0 2000,1460.0" fill="none" stroke="#BE792F" stroke-width="2" opacity="0.48"/>
+<g class="node leaf" data-node="future-sequence" role="button" tabindex="0" aria-label="完整保留 8 个功能任务，查看详情">
+<rect x="2000" y="1397.0" width="484" height="126" rx="13" fill="#fdfbf9" stroke="#eddbc7" class="node-box" stroke-width="1.4"/>
+<path d="M2001,1416.0 V1504.0" stroke="#BE792F" stroke-width="3" stroke-linecap="round"/>
+<text x="2023" y="1429.0" font-size="23" fill="#193B41" font-weight="600" class="leaf-title">完整保留 8 个功能任务</text>
+<text x="2023" y="1458.0" font-size="20" fill="#506469" font-weight="400" >识别 / 校色 / 承接面 / 高度</text>
+<text x="2023" y="1483.0" font-size="20" fill="#506469" font-weight="400" >坐标换算 / 抓取对位 / 落放</text>
+<text x="2023" y="1508.0" font-size="20" fill="#506469" font-weight="400" >双相机整合与完整流程联调</text>
+</g></g>
+<g class="node branch" data-node="execution" role="button" tabindex="0" aria-label="按功能逐个完成，查看分支详情">
+<rect x="1600" y="1251" width="300" height="138" rx="18" fill="#FFFFFF" stroke="#debc97" class="node-box" stroke-width="1.6"/>
+<rect x="1600" y="1251" width="7" height="138" rx="3" fill="#BE792F" stroke="none" />
+<text x="1625" y="1283" font-size="16" fill="#BE792F" font-weight="600" >06 · 当前行动</text>
+<text x="1625" y="1322" font-size="26" fill="#193B41" font-weight="600" >按功能逐个完成</text>
+<text x="1625" y="1359" font-size="17" fill="#BE792F" font-weight="500" >001 待编写新代码</text>
+<g class="fold" data-fold="execution" role="button" tabindex="0" aria-label="折叠按功能逐个完成" aria-expanded="true"><circle cx="1881" cy="1251" r="16" fill="#F7F8F4" stroke="#debc97"/><text x="1881" y="1258" text-anchor="middle" font-size="23" fill="#BE792F" class="fold-symbol">−</text></g>
+</g>
+<rect x="1110" y="756" width="340" height="250" rx="28" fill="#193B41" stroke="none" />
+<g fill="none" stroke="#A9C8BA" stroke-width="2"><path d="M1218 803 L1280 769 L1342 803 L1280 838 Z"/><path d="M1218 803 V838 L1280 873 L1342 838 V803 M1280 838 V873"/></g>
+<path d="M1224 804 L1276 776 V829 Z" fill="#D8806C" opacity=".95"/><path d="M1284 776 L1336 804 L1284 829 Z" fill="#759AB9" opacity=".95"/>
+<text x="1280" y="904" font-size="36" fill="#FFFFFF" font-weight="700" text-anchor="middle">R2 视觉识别</text>
+<text x="1280" y="948" font-size="20" fill="#C9DCD5" font-weight="400" text-anchor="middle">交接  /  校色  /  搭建对位</text>
+<text x="1280" y="984" font-size="18" fill="#A9C8BA" font-weight="400" text-anchor="middle">观测有效，动作才有依据</text>
+<path d="M1280 1006 V1090" stroke="#BE792F" stroke-width="2" stroke-dasharray="5 7"/>
+<circle cx="1280" cy="1090" r="5" fill="#BE792F"/>
+<g class="node focus-task" data-node="task-001" role="button" tabindex="0" aria-label="当前任务001，识别天石和地石，待编写新代码">
+<rect x="1085" y="1106" width="390" height="172" rx="18" fill="#FFF7E9" stroke="#D9BA89" class="node-box" stroke-width="1.4"/>
+<text x="1110" y="1140" font-size="19" fill="#9A6127" font-weight="600" >当前任务 001</text>
+<text x="1450" y="1140" font-size="17" fill="#9A6127" font-weight="400" text-anchor="end">待编码</text>
+<text x="1110" y="1186" font-size="27" fill="#193B41" font-weight="600" >主摄像头识别天地石</text>
+<text x="1110" y="1226" font-size="20" fill="#76664D" font-weight="400" >输入画面，输出类别与判定依据</text>
+<text x="1110" y="1254" font-size="18" fill="#76664D" font-weight="400" >思路已定；旧代码全部弃用</text>
+</g>
+<text x="1280" y="1393" font-size="21" fill="#647579" font-weight="500" text-anchor="middle">一个功能，走完一轮</text>
+<text x="1280" y="1425" font-size="18" fill="#647579" font-weight="400" text-anchor="middle">思路 → 代码 → 验证 → 调整 ↺</text>
+<text x="1280" y="328" font-size="21" fill="#647579" font-weight="500" text-anchor="middle">此前计算链路 · 全部待验证</text>
+<rect x="1085" y="355" width="390" height="56" rx="11" fill="#FFFFFF" stroke="#D8E2DC" />
+<text x="1280" y="391" font-size="21" fill="#193B41" font-weight="500" text-anchor="middle">副摄中心像素  +  承接面高度</text>
+<path d="M1280 411 V444 M1274 437 L1280 444 L1286 437" fill="none" stroke="#9AADA6" stroke-width="2"/>
+<text x="1280" y="475" font-size="22" fill="#193B41" font-weight="500" text-anchor="middle">相机标定 → 机器人坐标</text>
+<text x="1280" y="510" font-size="18" fill="#647579" font-weight="400" text-anchor="middle">高度来自主摄观测与任务层数</text>
+<text x="1280" y="541" font-size="17" fill="#626AA7" font-weight="400" text-anchor="middle">相关思路待确定 · 不代表已选方案</text>
+<path d="M76 1567 H2484" stroke="#DDE4DD"/>
+<text x="76" y="1604" font-size="20" fill="#193B41" font-weight="600" >任务路线</text>
+<text x="204" y="1604" font-size="18" fill="#647579" font-weight="400" >完整 8 个功能 · 003 / 005 / 006 / 007 思路待确定 · 每项保留四步流程</text>
+<path d="M94 1648 H2392" stroke="#CED9D2" stroke-width="2"/>
+<circle cx="94" cy="1648" r="6" fill="#F7F8F4" stroke="#8DA39A" stroke-width="2"/>
+<text x="89" y="1690" font-size="20" fill="#647579" font-weight="400" text-anchor="start">001 天地石识别</text>
+<circle cx="422" cy="1648" r="6" fill="#F7F8F4" stroke="#8DA39A" stroke-width="2"/>
+<text x="417" y="1690" font-size="20" fill="#647579" font-weight="400" text-anchor="middle">002 朝上颜色</text>
+<circle cx="750" cy="1648" r="6" fill="#F7F8F4" stroke="#8DA39A" stroke-width="2"/>
+<text x="745" y="1690" font-size="20" fill="#647579" font-weight="400" text-anchor="middle">003 承接面中心</text>
+<circle cx="1078" cy="1648" r="6" fill="#F7F8F4" stroke="#8DA39A" stroke-width="2"/>
+<text x="1073" y="1690" font-size="20" fill="#647579" font-weight="400" text-anchor="middle">004 承接高度</text>
+<circle cx="1406" cy="1648" r="6" fill="#F7F8F4" stroke="#8DA39A" stroke-width="2"/>
+<text x="1401" y="1690" font-size="20" fill="#647579" font-weight="400" text-anchor="middle">005 空间坐标</text>
+<circle cx="1734" cy="1648" r="6" fill="#F7F8F4" stroke="#8DA39A" stroke-width="2"/>
+<text x="1729" y="1690" font-size="20" fill="#647579" font-weight="400" text-anchor="middle">006 抓取对位</text>
+<circle cx="2062" cy="1648" r="6" fill="#F7F8F4" stroke="#8DA39A" stroke-width="2"/>
+<text x="2057" y="1690" font-size="20" fill="#647579" font-weight="400" text-anchor="middle">007 落放对位</text>
+<circle cx="2390" cy="1648" r="6" fill="#F7F8F4" stroke="#8DA39A" stroke-width="2"/>
+<text x="2385" y="1690" font-size="20" fill="#647579" font-weight="400" text-anchor="middle">008 双摄流程</text>
+<text x="76" y="1748" font-size="17" fill="#647579" font-weight="400" >RC26 · ABU ROBOCON 2027 备赛</text>
+<text x="2484" y="1748" font-size="18" fill="#647579" font-weight="400" text-anchor="end">旧识别代码全部弃用     ·     思路已定不等于新实现已完成</text>
+</svg>
+<aside class="inspector" id="inspector" aria-label="节点详情" hidden>
+  <button class="close" type="button" id="close-detail" aria-label="关闭详情">×</button>
+  <div class="label" id="detail-label"></div><h2 id="detail-title"></h2>
+  <ul id="detail-lines"></ul><p id="detail-description"></p>
+  <div class="task-note" id="detail-task" hidden></div>
+  <section id="task-list" class="task-list" aria-label="完整任务清单" hidden></section>
+  <div class="sources"><a href="now.md" target="_blank" rel="noopener">方案记录 ↗</a><a href="goal.md" target="_blank" rel="noopener">完整任务清单 ↗</a></div>
+</aside>
+</main>
+<footer class="footer"><div class="legend"><span><i style="background:#627b80"></i>旧代码已弃用</span><span><i style="background:#258578"></i>当前方案</span><span><i style="background:#be792f"></i>当前任务 · 待编码</span></div><div class="help">拖动画布 · 滚轮缩放 · 节点看详情 · 分支 − 收起</div></footer>
+<div class="sr-only" id="announcement" aria-live="polite"></div>
+</div>
+<script id="mindmap-data" type="application/json">{"data": {"meta": {"title": "R2 视觉识别", "subtitle": "从交接识别到搭建精对位 · 当前方案与实现边界", "date": "2026-09-08", "sources": [{"label": "方案记录", "path": "now.md"}, {"label": "完整任务清单", "path": "goal.md"}]}, "currentTask": {"id": "001", "title": "识别交接处的天石和地石", "shortTitle": "主摄像头识别天地石", "status": "待编码", "summary": ["输入画面，输出类别与判定依据", "思路已定；旧代码全部弃用"], "deliverable": "新天地石识别模块与验证记录", "acceptance": "在正常交接与异常对照中检查天石、地石和未知结果；记录错误及原因，根据反馈调整新代码后再次验证。"}, "branches": [{"id": "inputs", "title": "输入与工作边界", "eyebrow": "01 · 先定义条件", "side": "left", "color": "#427CAD", "status": "讨论约定", "children": [{"id": "handover-contract", "title": "R1 规范交接", "lines": ["天石纯色面朝上", "双色侧面对主摄", "同时可见两到三个面"], "description": "天石有两个相对的纯色面，其余四个侧面为双色面。交接时由 R1 保证纯红面或纯蓝面朝上，并让主摄像头看到双色侧面。这是输入约定；是否始终有足够颜色证据仍需实拍验证。", "bounds": [76, 237.0, 484, 126], "branchId": "inputs"}, {"id": "scope", "title": "职责与技术路线", "lines": ["转运区使用固定地图坐标", "颜色与几何，必要时深度", "视觉报告观测和有效性"], "description": "导航先到指定位置附近，视觉解决石块识别和局部对位。是否引入 YOLO 由实测复杂度决定。任务决策选择目标与动作，下位机继续承担实时执行控制和安全保护。", "bounds": [76, 377.0, 484, 126], "branchId": "inputs"}, {"id": "uncertainty", "title": "证据不足就待确认", "lines": ["任意单色不能证明地石", "看不见不等于目标不存在", "相机视野与遮挡仍待验证"], "description": "天石双色面被遮挡或只露纯色面时，也可能呈现单色。未检测到地石不能自动判为空建造位。相机型号、安装高度、俯角、工作距离以及抱持和落放阶段的可见性均未完成实物验证。", "bounds": [76, 517.0, 484, 126], "branchId": "inputs"}], "bounds": [76, 225, 884, 430]}, {"id": "main-camera", "title": "主摄像头", "eyebrow": "02 · 识别与状态", "side": "left", "color": "#258578", "status": "当前方案", "children": [{"id": "classification", "title": "交接分类与抓取", "lines": ["红蓝面积、相邻与联合外形", "约束有效时采用交接策略", "多面视角需要实物适配"], "description": "先确定本次交接目标，再检查红蓝区域是否有足够面积、相邻关系及合理共同外形。双色成立时得到天石候选；单色需依据有效交接约束或可靠尺寸证据，否则保留未知。001分类思路保留；006抓取对位思路待确定，相关几何观测与空间测量全部待验证。", "bounds": [76, 677.0, 484, 126], "branchId": "main-camera"}, {"id": "color-correction", "title": "天石抱持后校色", "lines": ["确认抱持与可见双色侧面", "判断朝上颜色并按需翻转", "翻转后复核；地石跳过"], "description": "只有在抱持状态有效、观察关系经过验证时，才能将局部红蓝分布映射为朝上颜色。任务层提供要求的朝上颜色，视觉报告当前状态。地石跳过校色，但仍须确认抓稳、对位、释放及放置结果。", "bounds": [76, 817.0, 484, 126], "branchId": "main-camera"}, {"id": "height-estimation", "title": "核对层数与承接高度", "lines": ["观测有无地石并核对任务", "H = H₀ + n × hₑ", "顶面对应与对位联用待验证"], "description": "004高度推算讨论保留：在地石水平正常叠放、实测高度可复用时，可用H₀、已确认层数n与石高hₑ讨论承接高度。但观测实现、与副摄顶面的对应和接入空间对位的效果全部待验证；不能因有高度公式就将顶面识别视为可靠，层数应以放置结果确认更新。", "bounds": [76, 957.0, 484, 126], "branchId": "main-camera"}], "bounds": [76, 665, 884, 430]}, {"id": "secondary-camera", "title": "副摄像头", "eyebrow": "03 · 承接面几何", "side": "left", "color": "#8666A5", "status": "思路待确定 · 待验证", "children": [{"id": "view-reference", "title": "视角与阶段参照", "lines": ["保留双摄和现有硬件方向", "副摄可见性、顶面占优待验证", "阶段参照与观察方法待确定"], "description": "003思路待确定。保留双摄与现有硬件方向，但副摄是否能可靠看到并确定顶面尚不能保证；前置向下、首块建造区、堆叠顶面及阶段观察安排均仅作讨论参考，相关方案待验证。", "bounds": [76, 1117.0, 484, 126], "branchId": "secondary-camera"}, {"id": "corners-center", "title": "顶面与中心方法待验证", "lines": ["分面、面积选面均待验证", "四角提取与中心估计待验证", "此前步骤仅作为讨论候选"], "description": "003思路待确定。独立顶面的要求保留；颜色与棱线分面、最大面选择、真实四角和中心估计全部待验证。对角线等公式仅为数学参考，不作为已定实施方案；混合顶侧面的质心方法已撤回。", "bounds": [76, 1257.0, 484, 126], "branchId": "secondary-camera"}, {"id": "geometry-validity", "title": "分不开就不输出中心", "lines": ["顶面与侧面必须独立标记", "检查误合并、误切分和选面", "禁止用混合区域质心兜底"], "description": "最终顶面必须与侧面有独立标签或轮廓，允许共享边界。跨棱线合并即失败，不能因中心偏差偶然较小而通过。先检查同色棱线、阴影、反光造成的误合并与误切分，再检查最大面身份和中心误差。边界证据不足时重新观察或调整分面方法，详见《顶面识别与中心估计.md》第0节。", "bounds": [76, 1397.0, 484, 126], "branchId": "secondary-camera"}], "bounds": [76, 1105, 884, 430]}, {"id": "alignment", "title": "空间测量与对位", "eyebrow": "04 · 从像素到误差", "side": "right", "color": "#626AA7", "status": "思路待确定 · 待验证", "children": [{"id": "pixel-to-robot", "title": "005 / 006 思路待确定", "lines": ["输入几何与测量依据待验证", "空间转换与抓取参考待验证", "不将旧讨论视为已定路线"], "description": "005、006思路均待确定。像素物理含义、参考面、高度对应、标定与空间测量、抓取参考及到位判断全部待验证。此前视线求交、坐标转换和抓取/承接分支仅作讨论参考，不代表框架或输入已经确定。", "bounds": [2000, 237.0, 484, 126], "branchId": "alignment"}, {"id": "two-landing-points", "title": "007 落放思路待确定", "lines": ["目标与待放底面来源待验证", "相对误差、方向与支撑待验证", "比较落点仅保留为讨论参考"], "description": "007思路待确定。承接面、待放底面与预计落点来源、相对误差、方向、间隙、支撑及释放条件全部待验证；比较两个落点的讨论不再标为已定落放方案。", "bounds": [2000, 377.0, 484, 126], "branchId": "alignment"}, {"id": "placement-loop", "title": "对位与整合链路待验证", "lines": ["接近与末段可见性待验证", "落放闭环和结果确认待验证", "008相关整合与恢复待验证"], "description": "涉及003、005、006、007的观测接口、连续对位、末段遮挡处理、落放闭环及结果确认全部待验证；008相关整合和恢复链路也待验证。没有依据将此前串联流程标为已定或已完成。", "bounds": [2000, 517.0, 484, 126], "branchId": "alignment"}], "bounds": [1600, 225, 884, 430]}, {"id": "implementation", "title": "代码重写与验证", "eyebrow": "05 · 新的开发起点", "side": "right", "color": "#627B80", "status": "旧代码弃用 · 全新实现", "children": [{"id": "prototype", "title": "旧识别代码全部弃用", "lines": ["不继续修改或复制旧实现", "旧文件仅作历史记录保留", "历史测试不计入新实现进度"], "description": "2026-09-07 用户明确要求之前的视觉识别代码全部舍弃。旧本机测试目录不作为新实现基础，旧配置、测试和13项历史通过记录也不作为新验收依据。本次仅标记弃用，没有物理删除历史文件。", "bounds": [2000, 677.0, 484, 126], "branchId": "implementation"}, {"id": "evidence-boundary", "title": "四项思路统一待确定", "lines": ["003 / 005 / 006 / 007", "思路待确定，相关方案待验证", "全部任务与四步流程保留"], "description": "2026-09-08 用户最新要求003、005、006、007思路统一待确定，涉及到的方案全部待验证，原因是副摄可靠确定顶面尚不能保证。004的顶面对应/联用及008的相关整合也待验证。双摄与硬件方向、全部8项任务及四步流程保留，本轮不选定替代方案。", "bounds": [2000, 817.0, 484, 126], "branchId": "implementation"}, {"id": "remaining-implementation", "title": "每个功能反复验证改进", "lines": ["确定思路 → 编写新代码", "验证 → 根据反馈调整", "调整后复验，再完成本任务"], "description": "每个功能都独立走完思路、编码、验证与反馈调整。采样、回放和记录属于验证环节；仿真或合成输入不能代替实拍，程序运行成功不能代替实机效果。已有失败证据应立即反馈到相关思路或代码。", "bounds": [2000, 957.0, 484, 126], "branchId": "implementation"}], "bounds": [1600, 665, 884, 430]}, {"id": "execution", "title": "按功能逐个完成", "eyebrow": "06 · 当前行动", "side": "right", "color": "#BE792F", "status": "001 待编写新代码", "children": [{"id": "task-001", "title": "001 · 识别天石和地石", "lines": ["输入：主摄交接画面", "输出：天石、地石或未知", "思路已定，接下来写新代码"], "description": "本任务实现主摄像头对交接石块的分类。沿用R1规范交接和颜色几何方案，先落实输入输出与异常分支，再从零编写代码，然后用实际石块及遮挡等对照验证，根据误判反馈调整后复验。此前001采样单编号作废，拍照清单只属于本任务的验证准备。", "bounds": [2000, 1117.0, 484, 126], "branchId": "execution"}, {"id": "task-acceptance", "title": "每项统一四步循环", "lines": ["思路：沿用已定，补齐缺项", "编码 → 验证 → 反馈调整", "验证不过，调整后继续复验"], "description": "不再将一份清单、一次拍摄、一个函数分别拆成不易理解的大任务。每个大任务代表一个明确功能，并且具有确定思路、编写新代码、验证、根据反馈调整这四个环节。已确定的思路不需要重新从头讨论。", "bounds": [2000, 1257.0, 484, 126], "branchId": "execution"}, {"id": "future-sequence", "title": "完整保留 8 个功能任务", "lines": ["识别 / 校色 / 承接面 / 高度", "坐标换算 / 抓取对位 / 落放", "双相机整合与完整流程联调"], "description": "完整任务为：001识别天地石，002判断天石朝上颜色，003找建造区或承接面中心，004确定承接高度，005换算机器人坐标，006抓取对位，007落放对位，008双相机完整流程。全部任务保留，按开发依赖推进；每个任务内部都包含思路、代码、验证和反馈调整。", "bounds": [2000, 1397.0, 484, 126], "branchId": "execution"}], "bounds": [1600, 1105, 884, 430]}], "tasks": [{"id": "001", "title": "识别交接处的天石和地石", "group": "按功能逐项完成", "status": "思路主线已定；待编写新代码", "input": "主摄像头拍到的单个交接目标画面，以及当前使用的交接约定。", "output": "天石（SKY）、地石（EARTH）或未知（UNKNOWN），目标的图像区域、可见颜色及判定原因。", "plan": "主要思路已确定。R1 保证天石纯色面朝上且双色侧面朝向主摄；用颜色分割、红蓝相邻关系和共同外形区分天地石。正常交接条件成立时可按单色判断地石；约定未成立或证据不足时保留未知。写代码前只需落实目标观察范围、接口和异常分支。", "code": "从零编写图像读取、红蓝分割、目标区域提取和分类模块，再加入连续画面的稳定判断与丢失处理。使用 OpenCV 等基础库，但不导入、复制或继续修改旧识别程序作为新实现。", "validation": "用红地石、蓝地石、两种纯色朝上的天石验证；再加入无目标、双色面遮挡、相邻红蓝不同物体、正常两到三个可见面及光照变化。拍照清单、实拍采集和回放记录都属于本环节。合成输入只检验程序行为，实物效果要用实拍检查。", "feedback": "根据失败画面分别调整颜色范围、区域配对或未知条件，保留失败样本；改动后重验这些样本及未用于调参的正常样本。", "deliverable": "全新天地石分类模块、配置、必要测试，以及能对照原图查看结果的验证记录。", "acceptance": "在约定场景里能够解释分类结果，并报告误判、漏检、未知和跨帧稳定性；按验收前确定的指标完成实拍验证。异常不能为了凑二分类而强行下结论。", "depends": "已有交接思路；实拍验证时需要可用相机和石块。"}, {"id": "002", "title": "判断抱住的天石哪种颜色朝上", "group": "按功能逐项完成", "status": "思路主线已定；观察映射待细化", "input": "已确认天石且抱持有效的状态，以及主摄像头可见的双色侧面。", "output": "当前朝上颜色、观测有效性，以及翻转后是否符合任务要求的复核结果。", "plan": "主要思路已确定：抱持后在可重复观察的区域判断朝上颜色，由任务决策与要求颜色比较，再决定是否翻转；地石跳过此环节。尚需明确真实观察区域和颜色分布到朝上颜色的映射。", "code": "新写抱持区域提取、朝上颜色判断和动作后复核模块，复用本轮新工程已验收的公共模块；视觉报告颜色和有效性，任务层决定动作。", "validation": "分别对照纯红朝上、纯蓝朝上、遮挡和抱持无效的画面；检查抱持及翻转后是否仍可见，再验证不翻转和需翻转两个分支。实际动作结果未验证前，不把离线复核算作机构验证。", "feedback": "根据遮挡、误映射和翻转后误判调整观察区域与判定条件；若视野本身不足，修改试装或反馈方案后再验，不能只靠调阈值。", "deliverable": "新朝上颜色模块、姿态对照样本和翻转复核记录。", "acceptance": "朝上颜色不与可见颜色或图像红蓝角混淆；无效抱持或看不清时可拒绝判断，动作前后结果能对照实物核验。", "depends": "001；抱持和翻转姿态可复现。"}, {"id": "003", "title": "找到建造区或承接面的中心", "group": "按功能逐项完成", "status": "思路待确定", "input": "副摄原始画面、指定建造目标与首块/堆叠阶段，以及007明确的目标中心、方向和支撑边界需求。", "output": "指定目标的独立承接区域、有效边界与有明确身份的角点；条件满足时输出中心像素。分别说明哪些几何量可用，不因有中心就声称已获得方向或完整支撑范围；顶侧面混合时不输出有效中心。", "plan": "**待确定。** 副摄能否可靠确定独立顶面尚不能保证；顶面占优、颜色/棱线分面、面积选择、四角提取和中心估计全部待验证。此前方法只保留为[讨论候选](顶面识别与中心估计.md)，不作为已定首版。", "code": "确定可验证的观察条件、分面依据和输出后，再在上位机从零实现选中的路线与失效输出。保留原图内部边界证据，标定基础由005负责，裁剪坐标转回完整图像；不提前要求所有候选算法都实现。", "validation": "用分别标注顶面和侧面的原图，先核验误合并、误切分与选面，再核验中心、边界及角点；覆盖导航到附近、继续接近、不同堆叠高度、阴影和遮挡，不能只验证最有利的观察位置。空间精度随后接004、005核验。", "feedback": "区分观察条件不足、分面失败、选面错误和几何误差；调整对应方法后复验，禁止混合区域质心兜底。本轮先在现有双摄方向内调整观察姿态、时段和测量方法；非矩形首块区域、非中心落点另行定义。", "deliverable": "新建造参照识别模块、中心像素计算和标注验证图。", "acceptance": "顶面与侧面是不同的面，最大面属于指定目标顶面，真实角点与中心满足实测需求；混合面即使中心误差偶然较小也不通过。分不开则待确认，看不到目标不等于空闲，本机辅助测试不计为实机验收。", "depends": "007先定义需要哪些承接几何量，实际副摄视野及分面依据可验证；去畸变使用005标定基础，空间验收接004高度与005转换。不要求007先完成代码，也不默认先实现完整长方体模型。"}, {"id": "004", "title": "确定当前承接面有多高", "group": "按功能逐项完成", "status": "高度推算思路保留；相关联用待验证", "input": "主摄像头对指定建造位的观察、任务已确认层数，以及基面和地石的实测高度。", "output": "与机器人使用同一高度基准的承接面高度 H，附有效性和依据。", "plan": "主摄核对有无地石、结合层数按 H = H0 + n × h_e 推算的讨论思路保留；其观测实现、与副摄顶面的目标对应以及接入005、007的效果全部待验证。只看到“有地石”不能确定多层高度；放置结果确认后才更新层数。", "code": "新写建造位占用观测、目标身份与层数核对、高度计算及异常失效逻辑；输入高度统一使用米并注明基准。", "validation": "检查空位、一层、多层、遮挡、层数矛盾、目标不一致和明显倾斜；用独立实测高度对照计算结果。", "feedback": "按误差来源修正占用判断、任务反馈或高度参数；水平叠放模型不适用时使输出无效，再评估是否补充深度等证据。", "deliverable": "新承接高度模块、实测参数和高度验证记录。", "acceptance": "主副摄与任务状态对应同一目标；看不见不自动判空，层数不明时不输出可靠高度。", "depends": "001的图像处理能力；基面和石块实测高度、任务层数接口。"}, {"id": "005", "title": "把图像位置换算成机器人坐标", "group": "按功能逐项完成", "status": "思路待确定", "input": "具有明确物理含义的图像点/边界、对应测量依据、相机内外参及坐标和时刻约定。承接分支可用003几何与004高度；抓取分支必须另有适合该抓取参考的平面、尺寸或测距依据。", "output": "机器人坐标系中已能观测的位置，以及依据充分时的方向/边界，长度单位米，X向前、Y向左、Z向上；逐项注明参考点和有效性。单一中心点不自动提供方向。", "plan": "**待确定。** 输入几何、参考面、测量模型及其适用条件全部待验证。标定、坐标变换、视线求交以及抓取/承接分支只保留为讨论参考，不能以公式成立代替顶面与测量链验证。", "code": "思路确定后从零实现选中的测量与转换模块，加入目标、参考面和有效性检查；具体分支及输出依据届时明确，不按尚未确定的方案直接开发。", "validation": "先用已知几何值检查计算，再对抓取目标和承接目标分别做独立空间测量对照，覆盖距离、高度和安装变化。加入像素来自错误面、模型不适用、时刻不匹配及单点缺少方向信息的对照。", "feedback": "按观测错误、测量模型不适用、标定与变换误差分别调整并复验；不能靠改外参掩盖错误参考面，安装或镜头变化后重新核验。", "deliverable": "本轮新标定与坐标转换模块、实际标定参数、空间误差报告。", "acceptance": "参考点、单位、变换方向和适用条件明确，空间误差达到预先确定的需求；无效高度或几何条件不能继续输出可靠位置。", "depends": "公共标定需实际相机、安装关系与车体参考点；承接转换依赖003、004，抓取转换依赖006先定义的参考与测量依据。006先定输入需求即可，不需等其代码完成；抓取分支不依赖003的顶面识别结果。"}, {"id": "006", "title": "算出抓取前还差多少位置和方向", "group": "按功能逐项完成", "status": "思路待确定", "input": "001确认的交接目标身份、主摄有效几何观测、机构抓取参考和当前机构状态；005提供经验证的抓取测量结果。", "output": "抓取机构参考与目标抓取参考之间所需的位置、方向偏差及有效性；哪些量由视觉测量、哪些由机械约束保证须明确。", "plan": "**待确定。** 抓取参考、主摄几何观测、空间测量、误差与到位判断全部待验证；此前按夹持需求选特征及接005的安排仅作讨论参考，不作为已定抓取路线。", "code": "思路确定后从零实现选定抓取观测、测量与到位判断；不将整块外接框中心或承接高度直接当抓取依据，缺少所需分量时不报告整体到位。", "validation": "独立对照抓取参考位置、方向及误差符号，再验证接近时视野变化、不同摆放偏移和实际抓稳反馈；区分识别成功、对位成功与抓取成功。真实动作按项目授权约束执行。", "feedback": "按目标特征、空间测量、机构参考和执行误差分别调整并复验；先检查输入依据，不把所有抓偏都归为控制参数问题。", "deliverable": "新抓取对位模块、接口说明和抓取验证记录。", "acceptance": "误差与机构使用的参考点一致，抓稳结果有独立依据；像素角不直接作为机器人转角。", "depends": "先明确机构抓取参考、必要分量与反馈方式，再确定主摄观测；实现依赖001及005抓取分支，允许复用公共图像工具但不强依赖003分面结果。"}, {"id": "007", "title": "算出落放前还差多少位置和方向", "group": "按功能逐项完成", "status": "思路待确定", "input": "003、004、005给出的有效承接中心与所需边界/方向，以及有可靠来源的待放底面位置、方向、预计释放落点和当前机构/运动状态。", "output": "任务确实需要的水平误差、竖直间隙、方向与支撑检查，以及满足全部必要条件后的落放状态；单个目标中心不能代替完整落放条件。", "plan": "**待确定。** 目标承接面、待放底面与预计落点来源、相对误差、支撑判断、阶段可见性和落放闭环全部待验证；比较两个落点仅保留为讨论参考，不代表落放方案已定。", "code": "来源与阶段流程确定后，再实现目标/待放状态更新、预计落点、相对误差、支撑与连续到位判断。区分有视觉反馈的接近阶段与可能失去视野的末段，明确过期和失效处理；所需量缺失时不报告可落放。", "validation": "分别核验目标测量、待放底面测量和两者相对关系，再验证首块、堆叠、不同高度、抱持变化及末段遮挡，最终观察释放结果。分别记录对位误差与放置结果，本机模拟不计为实机成功。", "feedback": "按目标观测、待放底面来源、抱持变化、末段运动和释放误差定位问题并复验；必要时回改003观测或005测量模型，不能只微调落放阈值。", "deliverable": "新落放对位模块、容差依据和分阶段落放验证记录。", "acceptance": "比较的是目标与待放底面/预计落点，位置、方向、间隙和当前观测均有效；是否成功由释放与放置结果确认。", "depends": "思路阶段先明确机构需要、待放底面来源及观察时段；实现阶段接003、004、005及经验证的机构反馈/释放依据，需求先行不等于007代码先于所有模块完成。"}, {"id": "008", "title": "把双相机功能接成完整工作流程", "group": "按功能逐项完成", "status": "流程目标保留；相关链路待验证", "input": "001～007的新模块，以及导航到位、目标选择、机构动作与状态反馈。", "output": "可在目标上位机运行的视觉任务流程：交接识别、抓取、天石校色、建造对位、释放确认与异常恢复。", "plan": "完整流程的功能目标保留；涉及003、005、006、007的观测接口、目标对应、对位状态切换、结果确认和异常恢复全部待验证，不能将相关链路写成已定。视觉报告观测、任务决策选动作、下位机保留实时安全的职责要求不变。", "code": "在新工程中接入相机驱动和ROS 2节点，整合任务状态、观测有效性、结果确认、日志回放与失败恢复。地石跳过校色，天石须复核；新接口不依赖旧工程启动链。", "validation": "先回放或模拟反馈走完所有分支，再按抓取、首块落放、堆叠、天石流程分段联调，最后重复完整流程。注入断流、过期数据、目标丢失、状态矛盾和动作失败；检查整机并行负载。", "feedback": "根据每个阶段的失败与时延返回对应功能修正，再回归受影响分支和整段流程。重复次数、成功定义和指标在验收前确定。", "deliverable": "新双相机ROS 2工程、运行说明、接口文档、失败记录和完整流程验证报告。", "acceptance": "各功能实际串联，失败不会记成成功，过期观测不能继续驱动动作；精度、成功率、耗时和稳定性有重复实机证据。", "depends": "001～007的相关能力与接口；目标机、机构及联调授权具备。"}]}, "nodes": {"handover-contract": {"id": "handover-contract", "title": "R1 规范交接", "lines": ["天石纯色面朝上", "双色侧面对主摄", "同时可见两到三个面"], "description": "天石有两个相对的纯色面，其余四个侧面为双色面。交接时由 R1 保证纯红面或纯蓝面朝上，并让主摄像头看到双色侧面。这是输入约定；是否始终有足够颜色证据仍需实拍验证。", "bounds": [76, 237.0, 484, 126], "branchId": "inputs"}, "scope": {"id": "scope", "title": "职责与技术路线", "lines": ["转运区使用固定地图坐标", "颜色与几何，必要时深度", "视觉报告观测和有效性"], "description": "导航先到指定位置附近，视觉解决石块识别和局部对位。是否引入 YOLO 由实测复杂度决定。任务决策选择目标与动作，下位机继续承担实时执行控制和安全保护。", "bounds": [76, 377.0, 484, 126], "branchId": "inputs"}, "uncertainty": {"id": "uncertainty", "title": "证据不足就待确认", "lines": ["任意单色不能证明地石", "看不见不等于目标不存在", "相机视野与遮挡仍待验证"], "description": "天石双色面被遮挡或只露纯色面时，也可能呈现单色。未检测到地石不能自动判为空建造位。相机型号、安装高度、俯角、工作距离以及抱持和落放阶段的可见性均未完成实物验证。", "bounds": [76, 517.0, 484, 126], "branchId": "inputs"}, "inputs": {"id": "inputs", "title": "输入与工作边界", "eyebrow": "01 · 先定义条件", "side": "left", "color": "#427CAD", "status": "讨论约定", "children": [{"id": "handover-contract", "title": "R1 规范交接", "lines": ["天石纯色面朝上", "双色侧面对主摄", "同时可见两到三个面"], "description": "天石有两个相对的纯色面，其余四个侧面为双色面。交接时由 R1 保证纯红面或纯蓝面朝上，并让主摄像头看到双色侧面。这是输入约定；是否始终有足够颜色证据仍需实拍验证。", "bounds": [76, 237.0, 484, 126], "branchId": "inputs"}, {"id": "scope", "title": "职责与技术路线", "lines": ["转运区使用固定地图坐标", "颜色与几何，必要时深度", "视觉报告观测和有效性"], "description": "导航先到指定位置附近，视觉解决石块识别和局部对位。是否引入 YOLO 由实测复杂度决定。任务决策选择目标与动作，下位机继续承担实时执行控制和安全保护。", "bounds": [76, 377.0, 484, 126], "branchId": "inputs"}, {"id": "uncertainty", "title": "证据不足就待确认", "lines": ["任意单色不能证明地石", "看不见不等于目标不存在", "相机视野与遮挡仍待验证"], "description": "天石双色面被遮挡或只露纯色面时，也可能呈现单色。未检测到地石不能自动判为空建造位。相机型号、安装高度、俯角、工作距离以及抱持和落放阶段的可见性均未完成实物验证。", "bounds": [76, 517.0, 484, 126], "branchId": "inputs"}], "bounds": [76, 225, 884, 430], "description": "R1 规范交接；职责与技术路线；证据不足就待确认", "lines": ["讨论约定"]}, "classification": {"id": "classification", "title": "交接分类与抓取", "lines": ["红蓝面积、相邻与联合外形", "约束有效时采用交接策略", "多面视角需要实物适配"], "description": "先确定本次交接目标，再检查红蓝区域是否有足够面积、相邻关系及合理共同外形。双色成立时得到天石候选；单色需依据有效交接约束或可靠尺寸证据，否则保留未知。001分类思路保留；006抓取对位思路待确定，相关几何观测与空间测量全部待验证。", "bounds": [76, 677.0, 484, 126], "branchId": "main-camera"}, "color-correction": {"id": "color-correction", "title": "天石抱持后校色", "lines": ["确认抱持与可见双色侧面", "判断朝上颜色并按需翻转", "翻转后复核；地石跳过"], "description": "只有在抱持状态有效、观察关系经过验证时，才能将局部红蓝分布映射为朝上颜色。任务层提供要求的朝上颜色，视觉报告当前状态。地石跳过校色，但仍须确认抓稳、对位、释放及放置结果。", "bounds": [76, 817.0, 484, 126], "branchId": "main-camera"}, "height-estimation": {"id": "height-estimation", "title": "核对层数与承接高度", "lines": ["观测有无地石并核对任务", "H = H₀ + n × hₑ", "顶面对应与对位联用待验证"], "description": "004高度推算讨论保留：在地石水平正常叠放、实测高度可复用时，可用H₀、已确认层数n与石高hₑ讨论承接高度。但观测实现、与副摄顶面的对应和接入空间对位的效果全部待验证；不能因有高度公式就将顶面识别视为可靠，层数应以放置结果确认更新。", "bounds": [76, 957.0, 484, 126], "branchId": "main-camera"}, "main-camera": {"id": "main-camera", "title": "主摄像头", "eyebrow": "02 · 识别与状态", "side": "left", "color": "#258578", "status": "当前方案", "children": [{"id": "classification", "title": "交接分类与抓取", "lines": ["红蓝面积、相邻与联合外形", "约束有效时采用交接策略", "多面视角需要实物适配"], "description": "先确定本次交接目标，再检查红蓝区域是否有足够面积、相邻关系及合理共同外形。双色成立时得到天石候选；单色需依据有效交接约束或可靠尺寸证据，否则保留未知。001分类思路保留；006抓取对位思路待确定，相关几何观测与空间测量全部待验证。", "bounds": [76, 677.0, 484, 126], "branchId": "main-camera"}, {"id": "color-correction", "title": "天石抱持后校色", "lines": ["确认抱持与可见双色侧面", "判断朝上颜色并按需翻转", "翻转后复核；地石跳过"], "description": "只有在抱持状态有效、观察关系经过验证时，才能将局部红蓝分布映射为朝上颜色。任务层提供要求的朝上颜色，视觉报告当前状态。地石跳过校色，但仍须确认抓稳、对位、释放及放置结果。", "bounds": [76, 817.0, 484, 126], "branchId": "main-camera"}, {"id": "height-estimation", "title": "核对层数与承接高度", "lines": ["观测有无地石并核对任务", "H = H₀ + n × hₑ", "顶面对应与对位联用待验证"], "description": "004高度推算讨论保留：在地石水平正常叠放、实测高度可复用时，可用H₀、已确认层数n与石高hₑ讨论承接高度。但观测实现、与副摄顶面的对应和接入空间对位的效果全部待验证；不能因有高度公式就将顶面识别视为可靠，层数应以放置结果确认更新。", "bounds": [76, 957.0, 484, 126], "branchId": "main-camera"}], "bounds": [76, 665, 884, 430], "description": "交接分类与抓取；天石抱持后校色；核对层数与承接高度", "lines": ["当前方案"]}, "view-reference": {"id": "view-reference", "title": "视角与阶段参照", "lines": ["保留双摄和现有硬件方向", "副摄可见性、顶面占优待验证", "阶段参照与观察方法待确定"], "description": "003思路待确定。保留双摄与现有硬件方向，但副摄是否能可靠看到并确定顶面尚不能保证；前置向下、首块建造区、堆叠顶面及阶段观察安排均仅作讨论参考，相关方案待验证。", "bounds": [76, 1117.0, 484, 126], "branchId": "secondary-camera"}, "corners-center": {"id": "corners-center", "title": "顶面与中心方法待验证", "lines": ["分面、面积选面均待验证", "四角提取与中心估计待验证", "此前步骤仅作为讨论候选"], "description": "003思路待确定。独立顶面的要求保留；颜色与棱线分面、最大面选择、真实四角和中心估计全部待验证。对角线等公式仅为数学参考，不作为已定实施方案；混合顶侧面的质心方法已撤回。", "bounds": [76, 1257.0, 484, 126], "branchId": "secondary-camera"}, "geometry-validity": {"id": "geometry-validity", "title": "分不开就不输出中心", "lines": ["顶面与侧面必须独立标记", "检查误合并、误切分和选面", "禁止用混合区域质心兜底"], "description": "最终顶面必须与侧面有独立标签或轮廓，允许共享边界。跨棱线合并即失败，不能因中心偏差偶然较小而通过。先检查同色棱线、阴影、反光造成的误合并与误切分，再检查最大面身份和中心误差。边界证据不足时重新观察或调整分面方法，详见《顶面识别与中心估计.md》第0节。", "bounds": [76, 1397.0, 484, 126], "branchId": "secondary-camera"}, "secondary-camera": {"id": "secondary-camera", "title": "副摄像头", "eyebrow": "03 · 承接面几何", "side": "left", "color": "#8666A5", "status": "思路待确定 · 待验证", "children": [{"id": "view-reference", "title": "视角与阶段参照", "lines": ["保留双摄和现有硬件方向", "副摄可见性、顶面占优待验证", "阶段参照与观察方法待确定"], "description": "003思路待确定。保留双摄与现有硬件方向，但副摄是否能可靠看到并确定顶面尚不能保证；前置向下、首块建造区、堆叠顶面及阶段观察安排均仅作讨论参考，相关方案待验证。", "bounds": [76, 1117.0, 484, 126], "branchId": "secondary-camera"}, {"id": "corners-center", "title": "顶面与中心方法待验证", "lines": ["分面、面积选面均待验证", "四角提取与中心估计待验证", "此前步骤仅作为讨论候选"], "description": "003思路待确定。独立顶面的要求保留；颜色与棱线分面、最大面选择、真实四角和中心估计全部待验证。对角线等公式仅为数学参考，不作为已定实施方案；混合顶侧面的质心方法已撤回。", "bounds": [76, 1257.0, 484, 126], "branchId": "secondary-camera"}, {"id": "geometry-validity", "title": "分不开就不输出中心", "lines": ["顶面与侧面必须独立标记", "检查误合并、误切分和选面", "禁止用混合区域质心兜底"], "description": "最终顶面必须与侧面有独立标签或轮廓，允许共享边界。跨棱线合并即失败，不能因中心偏差偶然较小而通过。先检查同色棱线、阴影、反光造成的误合并与误切分，再检查最大面身份和中心误差。边界证据不足时重新观察或调整分面方法，详见《顶面识别与中心估计.md》第0节。", "bounds": [76, 1397.0, 484, 126], "branchId": "secondary-camera"}], "bounds": [76, 1105, 884, 430], "description": "视角与阶段参照；顶面与中心方法待验证；分不开就不输出中心", "lines": ["思路待确定 · 待验证"]}, "pixel-to-robot": {"id": "pixel-to-robot", "title": "005 / 006 思路待确定", "lines": ["输入几何与测量依据待验证", "空间转换与抓取参考待验证", "不将旧讨论视为已定路线"], "description": "005、006思路均待确定。像素物理含义、参考面、高度对应、标定与空间测量、抓取参考及到位判断全部待验证。此前视线求交、坐标转换和抓取/承接分支仅作讨论参考，不代表框架或输入已经确定。", "bounds": [2000, 237.0, 484, 126], "branchId": "alignment"}, "two-landing-points": {"id": "two-landing-points", "title": "007 落放思路待确定", "lines": ["目标与待放底面来源待验证", "相对误差、方向与支撑待验证", "比较落点仅保留为讨论参考"], "description": "007思路待确定。承接面、待放底面与预计落点来源、相对误差、方向、间隙、支撑及释放条件全部待验证；比较两个落点的讨论不再标为已定落放方案。", "bounds": [2000, 377.0, 484, 126], "branchId": "alignment"}, "placement-loop": {"id": "placement-loop", "title": "对位与整合链路待验证", "lines": ["接近与末段可见性待验证", "落放闭环和结果确认待验证", "008相关整合与恢复待验证"], "description": "涉及003、005、006、007的观测接口、连续对位、末段遮挡处理、落放闭环及结果确认全部待验证；008相关整合和恢复链路也待验证。没有依据将此前串联流程标为已定或已完成。", "bounds": [2000, 517.0, 484, 126], "branchId": "alignment"}, "alignment": {"id": "alignment", "title": "空间测量与对位", "eyebrow": "04 · 从像素到误差", "side": "right", "color": "#626AA7", "status": "思路待确定 · 待验证", "children": [{"id": "pixel-to-robot", "title": "005 / 006 思路待确定", "lines": ["输入几何与测量依据待验证", "空间转换与抓取参考待验证", "不将旧讨论视为已定路线"], "description": "005、006思路均待确定。像素物理含义、参考面、高度对应、标定与空间测量、抓取参考及到位判断全部待验证。此前视线求交、坐标转换和抓取/承接分支仅作讨论参考，不代表框架或输入已经确定。", "bounds": [2000, 237.0, 484, 126], "branchId": "alignment"}, {"id": "two-landing-points", "title": "007 落放思路待确定", "lines": ["目标与待放底面来源待验证", "相对误差、方向与支撑待验证", "比较落点仅保留为讨论参考"], "description": "007思路待确定。承接面、待放底面与预计落点来源、相对误差、方向、间隙、支撑及释放条件全部待验证；比较两个落点的讨论不再标为已定落放方案。", "bounds": [2000, 377.0, 484, 126], "branchId": "alignment"}, {"id": "placement-loop", "title": "对位与整合链路待验证", "lines": ["接近与末段可见性待验证", "落放闭环和结果确认待验证", "008相关整合与恢复待验证"], "description": "涉及003、005、006、007的观测接口、连续对位、末段遮挡处理、落放闭环及结果确认全部待验证；008相关整合和恢复链路也待验证。没有依据将此前串联流程标为已定或已完成。", "bounds": [2000, 517.0, 484, 126], "branchId": "alignment"}], "bounds": [1600, 225, 884, 430], "description": "005 / 006 思路待确定；007 落放思路待确定；对位与整合链路待验证", "lines": ["思路待确定 · 待验证"]}, "prototype": {"id": "prototype", "title": "旧识别代码全部弃用", "lines": ["不继续修改或复制旧实现", "旧文件仅作历史记录保留", "历史测试不计入新实现进度"], "description": "2026-09-07 用户明确要求之前的视觉识别代码全部舍弃。旧本机测试目录不作为新实现基础，旧配置、测试和13项历史通过记录也不作为新验收依据。本次仅标记弃用，没有物理删除历史文件。", "bounds": [2000, 677.0, 484, 126], "branchId": "implementation"}, "evidence-boundary": {"id": "evidence-boundary", "title": "四项思路统一待确定", "lines": ["003 / 005 / 006 / 007", "思路待确定，相关方案待验证", "全部任务与四步流程保留"], "description": "2026-09-08 用户最新要求003、005、006、007思路统一待确定，涉及到的方案全部待验证，原因是副摄可靠确定顶面尚不能保证。004的顶面对应/联用及008的相关整合也待验证。双摄与硬件方向、全部8项任务及四步流程保留，本轮不选定替代方案。", "bounds": [2000, 817.0, 484, 126], "branchId": "implementation"}, "remaining-implementation": {"id": "remaining-implementation", "title": "每个功能反复验证改进", "lines": ["确定思路 → 编写新代码", "验证 → 根据反馈调整", "调整后复验，再完成本任务"], "description": "每个功能都独立走完思路、编码、验证与反馈调整。采样、回放和记录属于验证环节；仿真或合成输入不能代替实拍，程序运行成功不能代替实机效果。已有失败证据应立即反馈到相关思路或代码。", "bounds": [2000, 957.0, 484, 126], "branchId": "implementation"}, "implementation": {"id": "implementation", "title": "代码重写与验证", "eyebrow": "05 · 新的开发起点", "side": "right", "color": "#627B80", "status": "旧代码弃用 · 全新实现", "children": [{"id": "prototype", "title": "旧识别代码全部弃用", "lines": ["不继续修改或复制旧实现", "旧文件仅作历史记录保留", "历史测试不计入新实现进度"], "description": "2026-09-07 用户明确要求之前的视觉识别代码全部舍弃。旧本机测试目录不作为新实现基础，旧配置、测试和13项历史通过记录也不作为新验收依据。本次仅标记弃用，没有物理删除历史文件。", "bounds": [2000, 677.0, 484, 126], "branchId": "implementation"}, {"id": "evidence-boundary", "title": "四项思路统一待确定", "lines": ["003 / 005 / 006 / 007", "思路待确定，相关方案待验证", "全部任务与四步流程保留"], "description": "2026-09-08 用户最新要求003、005、006、007思路统一待确定，涉及到的方案全部待验证，原因是副摄可靠确定顶面尚不能保证。004的顶面对应/联用及008的相关整合也待验证。双摄与硬件方向、全部8项任务及四步流程保留，本轮不选定替代方案。", "bounds": [2000, 817.0, 484, 126], "branchId": "implementation"}, {"id": "remaining-implementation", "title": "每个功能反复验证改进", "lines": ["确定思路 → 编写新代码", "验证 → 根据反馈调整", "调整后复验，再完成本任务"], "description": "每个功能都独立走完思路、编码、验证与反馈调整。采样、回放和记录属于验证环节；仿真或合成输入不能代替实拍，程序运行成功不能代替实机效果。已有失败证据应立即反馈到相关思路或代码。", "bounds": [2000, 957.0, 484, 126], "branchId": "implementation"}], "bounds": [1600, 665, 884, 430], "description": "旧识别代码全部弃用；四项思路统一待确定；每个功能反复验证改进", "lines": ["旧代码弃用 · 全新实现"]}, "task-001": {"id": "task-001", "title": "001 · 识别天石和地石", "lines": ["输入：主摄交接画面", "输出：天石、地石或未知", "思路已定，接下来写新代码"], "description": "本任务实现主摄像头对交接石块的分类。沿用R1规范交接和颜色几何方案，先落实输入输出与异常分支，再从零编写代码，然后用实际石块及遮挡等对照验证，根据误判反馈调整后复验。此前001采样单编号作废，拍照清单只属于本任务的验证准备。", "bounds": [2000, 1117.0, 484, 126], "branchId": "execution"}, "task-acceptance": {"id": "task-acceptance", "title": "每项统一四步循环", "lines": ["思路：沿用已定，补齐缺项", "编码 → 验证 → 反馈调整", "验证不过，调整后继续复验"], "description": "不再将一份清单、一次拍摄、一个函数分别拆成不易理解的大任务。每个大任务代表一个明确功能，并且具有确定思路、编写新代码、验证、根据反馈调整这四个环节。已确定的思路不需要重新从头讨论。", "bounds": [2000, 1257.0, 484, 126], "branchId": "execution"}, "future-sequence": {"id": "future-sequence", "title": "完整保留 8 个功能任务", "lines": ["识别 / 校色 / 承接面 / 高度", "坐标换算 / 抓取对位 / 落放", "双相机整合与完整流程联调"], "description": "完整任务为：001识别天地石，002判断天石朝上颜色，003找建造区或承接面中心，004确定承接高度，005换算机器人坐标，006抓取对位，007落放对位，008双相机完整流程。全部任务保留，按开发依赖推进；每个任务内部都包含思路、代码、验证和反馈调整。", "bounds": [2000, 1397.0, 484, 126], "branchId": "execution"}, "execution": {"id": "execution", "title": "按功能逐个完成", "eyebrow": "06 · 当前行动", "side": "right", "color": "#BE792F", "status": "001 待编写新代码", "children": [{"id": "task-001", "title": "001 · 识别天石和地石", "lines": ["输入：主摄交接画面", "输出：天石、地石或未知", "思路已定，接下来写新代码"], "description": "本任务实现主摄像头对交接石块的分类。沿用R1规范交接和颜色几何方案，先落实输入输出与异常分支，再从零编写代码，然后用实际石块及遮挡等对照验证，根据误判反馈调整后复验。此前001采样单编号作废，拍照清单只属于本任务的验证准备。", "bounds": [2000, 1117.0, 484, 126], "branchId": "execution"}, {"id": "task-acceptance", "title": "每项统一四步循环", "lines": ["思路：沿用已定，补齐缺项", "编码 → 验证 → 反馈调整", "验证不过，调整后继续复验"], "description": "不再将一份清单、一次拍摄、一个函数分别拆成不易理解的大任务。每个大任务代表一个明确功能，并且具有确定思路、编写新代码、验证、根据反馈调整这四个环节。已确定的思路不需要重新从头讨论。", "bounds": [2000, 1257.0, 484, 126], "branchId": "execution"}, {"id": "future-sequence", "title": "完整保留 8 个功能任务", "lines": ["识别 / 校色 / 承接面 / 高度", "坐标换算 / 抓取对位 / 落放", "双相机整合与完整流程联调"], "description": "完整任务为：001识别天地石，002判断天石朝上颜色，003找建造区或承接面中心，004确定承接高度，005换算机器人坐标，006抓取对位，007落放对位，008双相机完整流程。全部任务保留，按开发依赖推进；每个任务内部都包含思路、代码、验证和反馈调整。", "bounds": [2000, 1397.0, 484, 126], "branchId": "execution"}], "bounds": [1600, 1105, 884, 430], "description": "001 · 识别天石和地石；每项统一四步循环；完整保留 8 个功能任务", "lines": ["001 待编写新代码"]}}}</script>
+<script>
+(() => {
+  'use strict';
+  const {data,nodes}=JSON.parse(document.getElementById('mindmap-data').textContent);
+  const stage=document.getElementById('stage'),svg=document.getElementById('vision-map');
+  const inspector=document.getElementById('inspector'),output=document.getElementById('zoom-level');
+  document.getElementById('open-tasks').textContent=`${data.tasks.length} 个功能任务`;
+  const W=2560,H=1780,folded=new Set();
+  let vb={x:0,y:0,w:W,h:H},baseWidth=W,drag=null,lastTarget=null;
+  const notice=value=>{document.getElementById('announcement').textContent=value};
+  function apply(){svg.setAttribute('viewBox',`${vb.x} ${vb.y} ${vb.w} ${vb.h}`);output.value=`${Math.round(baseWidth/vb.w*100)}%`}
+  function fit(){const r=stage.getBoundingClientRect(),ratio=r.width/r.height;if(ratio>W/H){vb={w:H*ratio,h:H,x:(W-H*ratio)/2,y:0}}else{vb={w:W,h:W/ratio,x:0,y:(H-W/ratio)/2}}baseWidth=vb.w;apply()}
+  function point(clientX,clientY){const p=svg.createSVGPoint();p.x=clientX;p.y=clientY;return p.matrixTransform(svg.getScreenCTM().inverse())}
+  function zoom(factor,cx,cy){const newW=Math.max(baseWidth/4.5,Math.min(baseWidth*1.3,vb.w/factor));factor=vb.w/newW;cx??=vb.x+vb.w/2;cy??=vb.y+vb.h/2;vb={x:cx-(cx-vb.x)/factor,y:cy-(cy-vb.y)/factor,w:newW,h:vb.h/factor};apply()}
+  function focus(bounds){const r=stage.getBoundingClientRect(),ratio=r.width/r.height;let [x,y,w,h]=bounds;const pad=100;w+=pad*2;h+=pad*2;x-=pad;y-=pad;if(w/h<ratio){const n=h*ratio;x-=(n-w)/2;w=n}else{const n=w/ratio;y-=(n-h)/2;h=n}vb={x,y,w,h};apply()}
+  function showNode(id,target){if(id==='future-sequence'){showTasks(target);return}const n=nodes[id];if(!n)return;lastTarget=target||null;inspector.classList.remove('is-task-list');document.getElementById('task-list').hidden=true;document.getElementById('detail-lines').hidden=false;document.getElementById('detail-description').hidden=false;document.querySelectorAll('.node.selected').forEach(el=>el.classList.remove('selected'));document.querySelectorAll('[data-node]').forEach(el=>{if(el.dataset.node===id)el.classList.add('selected')});const b=data.branches.find(item=>item.id===(n.branchId||n.id));document.getElementById('detail-label').textContent=b?`${b.eyebrow} / ${b.status}`:'当前任务';document.getElementById('detail-label').style.color=b?.color||'#be792f';document.getElementById('detail-title').textContent=n.title;const list=document.getElementById('detail-lines');list.replaceChildren();for(const line of n.lines||[]){const li=document.createElement('li');li.textContent=line;list.append(li)}document.getElementById('detail-description').textContent=n.description;const task=document.getElementById('detail-task');task.hidden=id!=='task-001';task.textContent=`完成标准：${data.currentTask.acceptance}`;inspector.hidden=false;inspector.scrollTop=0;notice(`已选择：${n.title}`)}
+  function showTasks(target){
+    closeDetail();lastTarget=target||document.getElementById('open-tasks');
+    inspector.classList.add('is-task-list');
+    document.getElementById('detail-label').textContent='每项：思路 → 代码 → 验证 → 反馈调整';
+    document.getElementById('detail-label').style.color='#9a6127';
+    document.getElementById('detail-title').textContent=`${data.tasks.length} 个功能任务`;
+    document.getElementById('detail-lines').hidden=true;
+    document.getElementById('detail-description').hidden=true;
+    document.getElementById('detail-task').hidden=true;
+    const list=document.getElementById('task-list');list.hidden=false;list.replaceChildren();
+    for(const task of data.tasks){
+      const item=document.createElement('details');item.dataset.task=task.id;
+      const summary=document.createElement('summary');summary.textContent=`${task.id} · ${task.title}`;item.append(summary);
+      const fields=[['输入',task.input],['输出',task.output],['① 确定思路',task.plan],['② 编写新代码',task.code],['③ 验证',task.validation],['④ 根据反馈调整',task.feedback],['产物',task.deliverable],['完成标准',task.acceptance],['前置',task.depends],['当前状态',task.status]];
+      for(const [label,value] of fields){
+        const p=document.createElement('p'),b=document.createElement('b');b.textContent=`${label}：`;p.append(b,document.createTextNode(value));item.append(p);
+      }
+      list.append(item);
+    }
+    inspector.hidden=false;inspector.scrollTop=0;notice(`已打开全部${data.tasks.length}个功能任务`);
+  }
+  function closeDetail(restoreFocus=false){inspector.hidden=true;document.querySelectorAll('.node.selected').forEach(el=>el.classList.remove('selected'));if(restoreFocus&&lastTarget)lastTarget.focus()}
+  function toggleBranch(id){const hide=!folded.has(id);if(hide)folded.add(id);else folded.delete(id);document.querySelectorAll('.branch-leaves').forEach(el=>{if(el.dataset.branch===id)el.style.display=hide?'none':''});const fold=[...document.querySelectorAll('[data-fold]')].find(el=>el.dataset.fold===id);fold.setAttribute('aria-expanded',String(!hide));fold.setAttribute('aria-label',`${hide?'展开':'折叠'}${nodes[id].title}`);fold.querySelector('.fold-symbol').textContent=hide?'+':'−';notice(`${nodes[id].title}已${hide?'收起':'展开'}`)}
+  function expandAll(){for(const id of [...folded])toggleBranch(id)}
+  svg.addEventListener('click',event=>{if(drag?.moved)return;const fold=event.target.closest('[data-fold]');if(fold){toggleBranch(fold.dataset.fold);return}const node=event.target.closest('[data-node]');if(node)showNode(node.dataset.node,node)});
+  svg.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){const fold=event.target.closest('[data-fold]');const node=event.target.closest('[data-node]');if(fold||node){event.preventDefault();if(fold)toggleBranch(fold.dataset.fold);else showNode(node.dataset.node,node)}}});
+  stage.addEventListener('wheel',event=>{if(event.target.closest('.inspector'))return;event.preventDefault();const p=point(event.clientX,event.clientY);zoom(Math.exp(-event.deltaY*.0014),p.x,p.y)},{passive:false});
+  stage.addEventListener('pointerdown',event=>{if(event.target.closest('.inspector')||event.target.closest('[data-node]')||event.button!==0)return;const p=point(event.clientX,event.clientY);drag={id:event.pointerId,startX:event.clientX,startY:event.clientY,x:p.x,y:p.y,vb:{...vb},moved:false};stage.setPointerCapture(event.pointerId)});
+  stage.addEventListener('pointermove',event=>{if(!drag||event.pointerId!==drag.id)return;const r=stage.getBoundingClientRect();if(Math.hypot(event.clientX-drag.startX,event.clientY-drag.startY)>4){drag.moved=true;stage.classList.add('dragging')}if(drag.moved){vb.x=drag.vb.x-(event.clientX-drag.startX)*vb.w/r.width;vb.y=drag.vb.y-(event.clientY-drag.startY)*vb.h/r.height;apply()}});
+  function endDrag(event){if(!drag||drag.id!==event.pointerId)return;stage.classList.remove('dragging');if(stage.hasPointerCapture(event.pointerId))stage.releasePointerCapture(event.pointerId);setTimeout(()=>{drag=null},0)}
+  stage.addEventListener('pointerup',endDrag);stage.addEventListener('pointercancel',endDrag);
+  document.getElementById('zoom-in').addEventListener('click',()=>zoom(1.25));document.getElementById('zoom-out').addEventListener('click',()=>zoom(.8));
+  document.getElementById('fit').addEventListener('click',()=>{closeDetail();fit()});document.getElementById('expand').addEventListener('click',expandAll);
+  document.getElementById('focus-current').addEventListener('click',()=>{expandAll();closeDetail();const b=[...nodes.execution.bounds];if(stage.clientWidth>800)b[2]*=1.45;focus(b);showNode('task-001',document.getElementById('focus-current'))});
+  document.getElementById('open-tasks').addEventListener('click',()=>showTasks(document.getElementById('open-tasks')));
+  document.getElementById('close-detail').addEventListener('click',()=>closeDetail(true));document.addEventListener('keydown',event=>{if(event.key==='Escape')closeDetail(true)});
+  new ResizeObserver(()=>fit()).observe(stage);fit();
+})();
+</script>
+</body>
+</html>

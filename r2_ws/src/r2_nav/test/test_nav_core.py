@@ -108,7 +108,7 @@ class TestNavConfigAndSafety(unittest.TestCase):
             self.assertLessEqual(sm['max_velocity'][1], max_lin, label)
             self.assertLessEqual(sm['max_velocity'][2], max_ang, label)
 
-        # 验证 nav2.launch.py 按地图自动选速逻辑（entry_map -> ground, L1/L2 -> platform）
+        # 验证 nav2.launch.py 按地图自动选速逻辑（ground -> ground, L1/L2 -> platform）
         nav_launch_path = R2_NAV_DIR / 'launch/nav2.launch.py'
         tree = ast.parse(nav_launch_path.read_text(encoding='utf-8'), filename=str(nav_launch_path))
         fn_node = next(
@@ -118,10 +118,11 @@ class TestNavConfigAndSafety(unittest.TestCase):
         ns = {'Path': Path}
         exec(compile(ast.Module(body=[fn_node], type_ignores=[]), str(nav_launch_path), 'exec'), ns)
         resolve_fn = ns['_resolve_speed_profile']
+        self.assertEqual(resolve_fn('auto', Path('/maps/ground.yaml')), 'ground')
         self.assertEqual(resolve_fn('auto', Path('/maps/entry_map.yaml')), 'ground')
-        self.assertEqual(resolve_fn('auto', Path('/maps/l1_map.yaml')), 'platform')
-        self.assertEqual(resolve_fn('auto', Path('/maps/l2_map.yaml')), 'platform')
-        self.assertEqual(resolve_fn('fast', Path('/maps/l1_map.yaml')), 'fast')
+        self.assertEqual(resolve_fn('auto', Path('/maps/L1.yaml')), 'platform')
+        self.assertEqual(resolve_fn('auto', Path('/maps/L2.yaml')), 'platform')
+        self.assertEqual(resolve_fn('fast', Path('/maps/L1.yaml')), 'fast')
 
         sm_base = self.nav_cfg['velocity_smoother']['ros__parameters']
         # 控制与平滑频率应 >= 20 Hz，避免仿真低 RTF 下误触 0.25 s 墙钟看门狗
@@ -258,7 +259,7 @@ class TestPointCloudFilter(unittest.TestCase):
 class TestGeneratedMapsAndWaypoints(unittest.TestCase):
     def test_generated_files_and_l1_waypoints_safe(self):
         maps_dir = SIM_WS_DIR / 'maps'
-        for stem in ('l1_map', 'l1_transfer_test_map', 'l2_map', 'entry_map'):
+        for stem in ('L1', 'L1_open', 'L2', 'ground'):
             self.assertTrue((maps_dir / f'{stem}.pgm').is_file())
             meta = yaml.safe_load((maps_dir / f'{stem}.yaml').read_text(encoding='utf-8'))
             self.assertEqual(meta['image'], f'{stem}.pgm')
@@ -564,20 +565,20 @@ class TestSimRobotModelVisual(unittest.TestCase):
         import mission_runner
 
         missions_dir = SIM_WS_DIR / 'config/missions'
-        m_full = mission_runner.load_mission_yaml(missions_dir / 'l1_full_demo.yaml')
+        m_full = mission_runner.load_mission_yaml(missions_dir / 'demo.yaml')
         self.assertEqual(m_full['sim']['localization'], 'prior_pcd_reloc')
         self.assertEqual(len(m_full['steps']), 15)
 
-        m_quick = mission_runner.load_mission_yaml(missions_dir / 'l1_quick_patrol.yaml')
+        m_quick = mission_runner.load_mission_yaml(missions_dir / 'quick.yaml')
         self.assertAlmostEqual(m_quick['sim']['spawn']['surface_z'], 0.60, places=4)
         self.assertEqual(len(m_quick['steps']), 6)
 
-        m_2laps = mission_runner.load_mission_yaml(missions_dir / 'l1_2laps_stress.yaml')
+        m_2laps = mission_runner.load_mission_yaml(missions_dir / 'stress.yaml')
         # 6 步进场/切图/降速 + 2 圈 × 9 步 = 24 步
         self.assertEqual(len(m_2laps['steps']), 24)
         self.assertIn('第2/2圈', m_2laps['steps'][-1]['name'])
 
-        m_build = mission_runner.load_mission_yaml(missions_dir / 'l1_pickup_to_shared_build.yaml')
+        m_build = mission_runner.load_mission_yaml(missions_dir / 'build.yaml')
         self.assertEqual(m_build['sim']['localization'], 'prior_pcd_reloc')
         self.assertEqual(len(m_build['steps']), 11)
         self.assertEqual(m_build['steps'][6]['yaw_deg'], -90.0)
@@ -586,7 +587,7 @@ class TestSimRobotModelVisual(unittest.TestCase):
 
         # 验证命令行覆写联动（--open-loop-lio / --mid-hold 2.5 / --front-climb）
         m_ov = mission_runner.load_mission_yaml(
-            missions_dir / 'l1_full_demo.yaml',
+            missions_dir / 'demo.yaml',
             override_localization='open_loop_lio',
             override_mid_hold_sec=2.5,
             override_ramp_yaw_deg=-90.0,
@@ -601,27 +602,43 @@ class TestSimRobotModelVisual(unittest.TestCase):
         self.assertIn('MISSION_LOCALIZATION=prior_pcd_reloc', shell_out)
         self.assertIn('MISSION_NEEDS_NAV2=true', shell_out)
 
-        editor_html = (SIM_WS_DIR / 'tools/sim_mission_editor.html').read_text(encoding='utf-8')
+        editor_html = (SIM_WS_DIR / 'tools/mission_editor.html').read_text(encoding='utf-8')
         self.assertIn('<dialog id="paste-dialog"', editor_html)
-        self.assertIn('run_l1_full_demo.sh', editor_html)
+        self.assertIn('run_mission.sh', editor_html)
         self.assertIn('/api/export', editor_html)
+        self.assertIn('/api/pick-file', editor_html)
+        self.assertIn('/api/pick-dir', editor_html)
+        self.assertIn('/api/select-dir', editor_html)
+        self.assertIn('id="conn-strip"', editor_html)
+        self.assertIn('id="btn-pick-dir"', editor_html)
 
     def test_mission_editor_server_export_list_load_and_history(self):
+        from http.server import ThreadingHTTPServer
+        import json
         import tempfile
+        import threading
+        import urllib.error
+        import urllib.request
         import mission_editor_server
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             target_dir = root / 'custom_missions'
+            second_dir = root / 'other_missions'
+            second_dir.mkdir(parents=True, exist_ok=True)
             hist_path = root / 'history.json'
             store = mission_editor_server.MissionFileStore(default_dir=target_dir, history_path=hist_path)
 
-            sample_yaml = (SIM_WS_DIR / 'config/missions/l1_quick_patrol.yaml').read_text(encoding='utf-8')
+            sample_yaml = (SIM_WS_DIR / 'config/missions/quick.yaml').read_text(encoding='utf-8')
             exp = store.export_yaml(str(target_dir), 'my_demo', sample_yaml)
             self.assertTrue(exp['ok'])
             self.assertEqual(exp['name'], 'my_demo.yaml')
             self.assertEqual(exp['step_count'], 6)
             self.assertTrue(Path(exp['path']).is_file())
+
+            # 写入第二个目录中的任务文件，用于验证原生选文件导入后自动切换导出目录
+            second_file = second_dir / 'alt_demo.yaml'
+            second_file.write_text(sample_yaml, encoding='utf-8')
 
             listing = store.list_dir(str(target_dir))
             self.assertEqual(len(listing['files']), 1)
@@ -629,18 +646,99 @@ class TestSimRobotModelVisual(unittest.TestCase):
 
             loaded = store.load_yaml(exp['path'])
             self.assertTrue(loaded['ok'])
-            self.assertIn('l1_map.yaml', loaded['content'])
+            self.assertIn('L1.yaml', loaded['content'])
 
             info = store.get_info()
+            self.assertGreaterEqual(info['server_version'], 2)
+            self.assertIn('native_picker', info['capabilities'])
             actions = [f['action'] for f in info['recent_files']]
             self.assertEqual(actions[:2], ['import', 'export'])
             self.assertIn(str(target_dir.resolve()), info['recent_dirs'])
+
+            # select_dir 应记忆目标目录并置顶 recent_dirs
+            sel = store.select_dir(str(second_dir))
+            self.assertTrue(sel['ok'])
+            self.assertEqual(sel['dir'], str(second_dir.resolve()))
+            self.assertEqual(sel['info']['last_dir'], str(second_dir.resolve()))
+            self.assertEqual(sel['info']['recent_dirs'][0], str(second_dir.resolve()))
 
             # 拒绝非法 YAML 与非 yaml 扩展名
             with self.assertRaises(ValueError):
                 store.export_yaml(str(target_dir), 'bad.yaml', 'name: bad\nsteps: []\n')
             with self.assertRaises(ValueError):
                 store.load_yaml(str(hist_path))
+
+            # HTTP 端到端测试：mock 原生选文件/选目录、取消、降级与跨源拦截
+            pick_behavior = {'mode': 'select'}
+
+            def fake_picker(mode: str, init_dir: Path) -> dict:
+                if pick_behavior['mode'] == 'cancel':
+                    return {'ok': True, 'cancelled': True}
+                if pick_behavior['mode'] == 'unsupported':
+                    return {'ok': False, 'unsupported': True, 'error': '无图形桌面'}
+                if mode == 'file':
+                    return {'ok': True, 'cancelled': False, 'path': str(second_file)}
+                return {'ok': True, 'cancelled': False, 'path': str(target_dir)}
+
+            httpd = ThreadingHTTPServer(
+                ('127.0.0.1', 0),
+                mission_editor_server.make_handler(store, SIM_WS_DIR / 'tools/mission_editor.html', picker_fn=fake_picker),
+            )
+            port = httpd.server_address[1]
+            th = threading.Thread(target=httpd.serve_forever, daemon=True)
+            th.start()
+            try:
+                base = f'http://127.0.0.1:{port}'
+
+                def post_json(path: str, payload: dict, origin: str | None = None) -> tuple[int, dict]:
+                    req = urllib.request.Request(
+                        base + path,
+                        data=json.dumps(payload).encode('utf-8'),
+                        headers={'Content-Type': 'application/json', **({'Origin': origin} if origin else {})},
+                        method='POST',
+                    )
+                    try:
+                        with urllib.request.urlopen(req, timeout=5) as resp:
+                            return resp.status, json.loads(resp.read().decode('utf-8'))
+                    except urllib.error.HTTPError as err:
+                        return err.code, json.loads(err.read().decode('utf-8'))
+
+                # 1. 原生选文件导入：应返回内容、自动切换 last_dir 并记入 recent_files
+                st, data = post_json('/api/pick-file', {'dir': str(target_dir)}, origin=base)
+                self.assertEqual(st, 200)
+                self.assertTrue(data['ok'])
+                self.assertFalse(data['cancelled'])
+                self.assertEqual(data['name'], 'alt_demo.yaml')
+                self.assertEqual(data['dir'], str(second_dir.resolve()))
+                self.assertEqual(data['info']['last_dir'], str(second_dir.resolve()))
+                self.assertEqual(data['info']['recent_files'][0]['path'], str(second_file.resolve()))
+
+                # 2. 原生选目录：应切换目标目录并刷新列表
+                st, data = post_json('/api/pick-dir', {'dir': str(second_dir)}, origin=base)
+                self.assertEqual(st, 200)
+                self.assertTrue(data['ok'])
+                self.assertEqual(data['dir'], str(target_dir.resolve()))
+                self.assertEqual(len(data['listing']['files']), 1)
+
+                # 3. 取消选择与无图形会话降级
+                pick_behavior['mode'] = 'cancel'
+                st, data = post_json('/api/pick-file', {}, origin=base)
+                self.assertEqual(st, 200)
+                self.assertTrue(data['ok'] and data['cancelled'])
+
+                pick_behavior['mode'] = 'unsupported'
+                st, data = post_json('/api/pick-file', {}, origin=base)
+                self.assertEqual(st, 200)
+                self.assertFalse(data['ok'])
+                self.assertTrue(data['unsupported'])
+
+                # 4. 跨源 Origin 应被 403 拦截，防止外部网页滥用写盘/弹窗
+                st, data = post_json('/api/select-dir', {'dir': str(target_dir)}, origin='https://evil.example')
+                self.assertEqual(st, 403)
+                self.assertFalse(data['ok'])
+            finally:
+                httpd.shutdown()
+                httpd.server_close()
 
 
 if __name__ == '__main__':

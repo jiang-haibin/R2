@@ -1,4 +1,4 @@
-image: l1_transfer_test_map.pgm
+image: ground.pgm
 mode: trinary
 resolution: 0.02
 origin:
