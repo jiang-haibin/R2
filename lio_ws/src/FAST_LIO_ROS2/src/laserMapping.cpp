@@ -43,6 +43,7 @@
 #include <Python.h>
 #include <so3_math.h>
 #include <rclcpp/rclcpp.hpp>
+#include <rcl_interfaces/msg/set_parameters_result.hpp>
 #include <Eigen/Core>
 #include "IMU_Processing.hpp"
 #include <nav_msgs/msg/odometry.hpp>
@@ -852,6 +853,12 @@ public:
         this->declare_parameter<double>("prior.max_match_sq_dist", 5.0);
         this->declare_parameter<vector<double>>("prior.init_pos", vector<double>{0.0, 0.0, 0.0});
         this->declare_parameter<vector<double>>("prior.init_quat", vector<double>{0.0, 0.0, 0.0, 1.0});
+        this->declare_parameter<bool>("envelope.enable", false);
+        this->declare_parameter<vector<double>>("envelope.lidar_pos", vector<double>{0.0, 0.0, 0.0});
+        this->declare_parameter<vector<double>>("envelope.lidar_rpy_deg", vector<double>{0.0, 0.0, 0.0});
+        this->declare_parameter<vector<double>>("envelope.body_box", vector<double>{-0.41, 0.365, -0.44, 0.32, 0.02, 0.73});
+        this->declare_parameter<bool>("envelope.carrying_block", false);
+        this->declare_parameter<vector<double>>("envelope.block_box", vector<double>{-0.21, 0.21, -0.69, -0.27, 0.03, 0.45});
 
         this->get_parameter_or<bool>("publish.path_en", path_en, true);
         this->get_parameter_or<bool>("publish.effect_map_en", effect_pub_en, false);
@@ -894,6 +901,30 @@ public:
         this->get_parameter_or<double>("prior.max_match_sq_dist", prior_max_match_sq_dist, 5.0);
         this->get_parameter_or<vector<double>>("prior.init_pos", prior_init_pos, vector<double>{0.0, 0.0, 0.0});
         this->get_parameter_or<vector<double>>("prior.init_quat", prior_init_quat, vector<double>{0.0, 0.0, 0.0, 1.0});
+        this->get_parameter_or<bool>("envelope.enable", p_pre->envelope_enable, false);
+        this->get_parameter_or<vector<double>>("envelope.lidar_pos", env_lidar_pos_, vector<double>{0.0, 0.0, 0.0});
+        this->get_parameter_or<vector<double>>("envelope.lidar_rpy_deg", env_lidar_rpy_deg_, vector<double>{0.0, 0.0, 0.0});
+        vector<double> init_body_box, init_block_box;
+        this->get_parameter_or<vector<double>>("envelope.body_box", init_body_box, vector<double>{-0.41, 0.365, -0.44, 0.32, 0.02, 0.73});
+        this->get_parameter_or<bool>("envelope.carrying_block", p_pre->carrying_block, false);
+        this->get_parameter_or<vector<double>>("envelope.block_box", init_block_box, vector<double>{-0.21, 0.21, -0.69, -0.27, 0.03, 0.45});
+        p_pre->set_envelope_extrinsic(env_lidar_pos_, env_lidar_rpy_deg_);
+        if (!p_pre->set_envelope_box(init_body_box, false))
+            RCLCPP_WARN(this->get_logger(), "Invalid initial envelope.body_box; disabled body_box crop.");
+        if (!p_pre->set_envelope_box(init_block_box, true))
+            RCLCPP_WARN(this->get_logger(), "Invalid initial envelope.block_box; disabled block_box crop.");
+        if (p_pre->envelope_enable)
+        {
+            RCLCPP_INFO(this->get_logger(),
+                        "Preprocess envelope crop enabled: lidar=(%.3f,%.3f,%.3f) rpy=(%.1f,%.1f,%.1f)deg carrying_block=%s",
+                        env_lidar_pos_.size() == 3 ? env_lidar_pos_[0] : 0.0,
+                        env_lidar_pos_.size() == 3 ? env_lidar_pos_[1] : 0.0,
+                        env_lidar_pos_.size() == 3 ? env_lidar_pos_[2] : 0.0,
+                        env_lidar_rpy_deg_.size() == 3 ? env_lidar_rpy_deg_[0] : 0.0,
+                        env_lidar_rpy_deg_.size() == 3 ? env_lidar_rpy_deg_[1] : 0.0,
+                        env_lidar_rpy_deg_.size() == 3 ? env_lidar_rpy_deg_[2] : 0.0,
+                        p_pre->carrying_block ? "true" : "false");
+        }
 
         RCLCPP_INFO(this->get_logger(), "p_pre->lidar_type %d", p_pre->lidar_type);
 
@@ -968,6 +999,8 @@ public:
         map_pub_timer_ = rclcpp::create_timer(this, this->get_clock(), map_period_ms, std::bind(&LaserMappingNode::map_publish_callback, this));
 
         map_save_srv_ = this->create_service<std_srvs::srv::Trigger>("map_save", std::bind(&LaserMappingNode::map_save_callback, this, std::placeholders::_1, std::placeholders::_2));
+        param_cb_handle_ = this->add_on_set_parameters_callback(
+            std::bind(&LaserMappingNode::on_parameters_set, this, std::placeholders::_1));
 
         RCLCPP_INFO(this->get_logger(), "Node init finished.");
     }
@@ -1176,7 +1209,124 @@ private:
 
     void map_publish_callback()
     {
-        if (map_pub_en) publish_map(pubLaserCloudMap_);
+        if (map_pub_en && !freeze_prior_map) publish_map(pubLaserCloudMap_);
+    }
+
+    rcl_interfaces::msg::SetParametersResult on_parameters_set(const std::vector<rclcpp::Parameter> &params)
+    {
+        rcl_interfaces::msg::SetParametersResult res;
+        res.successful = true;
+
+        bool next_enable = p_pre->envelope_enable;
+        bool next_carrying = p_pre->carrying_block;
+        vector<double> next_pos = env_lidar_pos_;
+        vector<double> next_rpy = env_lidar_rpy_deg_;
+        bool update_ext = false;
+        bool update_body = false;
+        bool update_block = false;
+        vector<double> next_body;
+        vector<double> next_block;
+
+        auto validate_vec3 = [](const vector<double> &v) -> bool {
+            if (v.size() != 3) return false;
+            for (double x : v) if (!std::isfinite(x)) return false;
+            return true;
+        };
+        auto validate_box = [](const vector<double> &v) -> bool {
+            if (v.empty()) return true;
+            if (v.size() != 6) return false;
+            for (double x : v) if (!std::isfinite(x)) return false;
+            return v[0] <= v[1] && v[2] <= v[3] && v[4] <= v[5];
+        };
+
+        for (const auto &p : params)
+        {
+            const std::string &name = p.get_name();
+            if (name == "envelope.enable")
+            {
+                if (p.get_type() != rclcpp::ParameterType::PARAMETER_BOOL) {
+                    res.successful = false; res.reason = "envelope.enable must be bool"; return res;
+                }
+                next_enable = p.as_bool();
+            }
+            else if (name == "envelope.carrying_block")
+            {
+                if (p.get_type() != rclcpp::ParameterType::PARAMETER_BOOL) {
+                    res.successful = false; res.reason = "envelope.carrying_block must be bool"; return res;
+                }
+                next_carrying = p.as_bool();
+            }
+            else if (name == "envelope.lidar_pos")
+            {
+                if (p.get_type() != rclcpp::ParameterType::PARAMETER_DOUBLE_ARRAY) {
+                    res.successful = false; res.reason = "envelope.lidar_pos must be double[]"; return res;
+                }
+                next_pos = p.as_double_array();
+                if (!validate_vec3(next_pos)) {
+                    res.successful = false; res.reason = "envelope.lidar_pos must have 3 finite values"; return res;
+                }
+                update_ext = true;
+            }
+            else if (name == "envelope.lidar_rpy_deg")
+            {
+                if (p.get_type() != rclcpp::ParameterType::PARAMETER_DOUBLE_ARRAY) {
+                    res.successful = false; res.reason = "envelope.lidar_rpy_deg must be double[]"; return res;
+                }
+                next_rpy = p.as_double_array();
+                if (!validate_vec3(next_rpy)) {
+                    res.successful = false; res.reason = "envelope.lidar_rpy_deg must have 3 finite values"; return res;
+                }
+                update_ext = true;
+            }
+            else if (name == "envelope.body_box")
+            {
+                if (p.get_type() != rclcpp::ParameterType::PARAMETER_DOUBLE_ARRAY) {
+                    res.successful = false; res.reason = "envelope.body_box must be double[]"; return res;
+                }
+                next_body = p.as_double_array();
+                if (!validate_box(next_body)) {
+                    res.successful = false; res.reason = "envelope.body_box must be empty or 6 finite [xmin,xmax,ymin,ymax,zmin,zmax]"; return res;
+                }
+                update_body = true;
+            }
+            else if (name == "envelope.block_box")
+            {
+                if (p.get_type() != rclcpp::ParameterType::PARAMETER_DOUBLE_ARRAY) {
+                    res.successful = false; res.reason = "envelope.block_box must be double[]"; return res;
+                }
+                next_block = p.as_double_array();
+                if (!validate_box(next_block)) {
+                    res.successful = false; res.reason = "envelope.block_box must be empty or 6 finite [xmin,xmax,ymin,ymax,zmin,zmax]"; return res;
+                }
+                update_block = true;
+            }
+        }
+
+        const bool carry_changed = (next_carrying != p_pre->carrying_block);
+        {
+            std::lock_guard<std::mutex> lock(mtx_buffer);
+            p_pre->envelope_enable = next_enable;
+            p_pre->carrying_block = next_carrying;
+            if (update_ext)
+            {
+                env_lidar_pos_ = next_pos;
+                env_lidar_rpy_deg_ = next_rpy;
+                p_pre->set_envelope_extrinsic(env_lidar_pos_, env_lidar_rpy_deg_);
+            }
+            if (update_body) p_pre->set_envelope_box(next_body, false);
+            if (update_block) p_pre->set_envelope_box(next_block, true);
+        }
+        if (carry_changed || update_block)
+        {
+            RCLCPP_INFO(this->get_logger(),
+                        "Envelope updated: enable=%s carrying_block=%s block_box=[%.3f,%.3f,%.3f,%.3f,%.3f,%.3f]",
+                        p_pre->envelope_enable ? "true" : "false",
+                        p_pre->carrying_block ? "true" : "false",
+                        p_pre->block_box[0], p_pre->block_box[1],
+                        p_pre->block_box[2], p_pre->block_box[3],
+                        p_pre->block_box[4], p_pre->block_box[5]);
+        }
+        return res;
     }
 
     void map_save_callback(std_srvs::srv::Trigger::Request::ConstSharedPtr req, std_srvs::srv::Trigger::Response::SharedPtr res)
@@ -1210,6 +1360,9 @@ private:
     rclcpp::TimerBase::SharedPtr timer_;
     rclcpp::TimerBase::SharedPtr map_pub_timer_;
     rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr map_save_srv_;
+    rclcpp::node_interfaces::OnSetParametersCallbackHandle::SharedPtr param_cb_handle_;
+    vector<double> env_lidar_pos_ = {0.0, 0.0, 0.0};
+    vector<double> env_lidar_rpy_deg_ = {0.0, 0.0, 0.0};
 
     bool effect_pub_en = false, map_pub_en = false;
     int effect_feat_num = 0, frame_num = 0;

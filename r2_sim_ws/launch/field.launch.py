@@ -199,6 +199,8 @@ def start_field(context):
     use_lio_odom_bridge = LaunchConfiguration('lio_odom_bridge').perform(context) == 'true'
     use_prior_fastlio = LaunchConfiguration('prior_fastlio').perform(context) == 'true'
     use_prior_pcd_reloc = LaunchConfiguration('prior_pcd_reloc').perform(context) == 'true'
+    raw_env_crop = LaunchConfiguration('envelope_crop').perform(context).strip()
+    use_envelope_crop = is_r2_real if raw_env_crop == 'auto' else (raw_env_crop == 'true')
     prior_voxel_size = _parse_optional_float(
         LaunchConfiguration('prior_voxel_size').perform(context), 0.05, 'prior_voxel_size', 0.02, 0.30
     )
@@ -489,6 +491,20 @@ def start_field(context):
             if raw_prior_pcd else (workspace / 'maps/field.pcd')
         )
         fastlio_overrides: dict = {'use_sim_time': True, 'map_file_path': str(map_path)}
+        if use_envelope_crop:
+            fastlio_overrides.update({
+                'envelope.enable': True,
+                'envelope.lidar_pos': [float(lidar_x), float(lidar_y), float(lidar_height)],
+                'envelope.lidar_rpy_deg': [0.0, float(pitch_deg), 0.0],
+                'envelope.body_box': [-0.41, 0.365, -0.44, 0.32, 0.02, 0.73],
+                'envelope.carrying_block': bool(with_block),
+                'envelope.block_box': [-0.21, 0.21, -0.69, -0.27, 0.03, 0.45],
+            })
+            print(
+                f'已启用 FAST-LIO2 预处理包络盒：lidar=({lidar_x:.3f}, {lidar_y:.3f}, {lidar_height:.3f}) m, '
+                f'pitch={pitch_deg:.1f}°, 初始抱石={with_block}',
+                flush=True,
+            )
         if use_prior_fastlio:
             if not prior_pcd_path.is_file():
                 raise FileNotFoundError(f'冻结先验 PCD 地图不存在：{prior_pcd_path}')
@@ -505,6 +521,7 @@ def start_field(context):
             t_base_lidar = RigidTransform3D((lidar_x, lidar_y, lidar_height), quaternion_from_rpy(0.0, pitch_rad, 0.0))
             t_mc = t_map_base0.compose(t_base_lidar)
             fastlio_overrides.update({
+                'publish.map_en': False,
                 'pcd_save.pcd_save_en': False,
                 'prior.map_path': str(prior_pcd_path),
                 'prior.freeze_map': True,
@@ -606,6 +623,8 @@ def generate_launch_description():
                               description='与 lio:=true lio_odom_bridge:=true 配合启用（旧双层后端并存）：在线用 pcd_localizer 校正 map→odom 动态 TF'),
         DeclareLaunchArgument('prior_pcd', default_value='',
                               description='先验重定位 .pcd 路径，留空默认 maps/field.pcd'),
+        DeclareLaunchArgument('envelope_crop', default_value='auto', choices=['auto', 'true', 'false'],
+                              description='FAST-LIO2 预处理包络盒开关：auto 对 r2_real/r2_real_3d 自动启用，过滤车体与动态抱石，保留车外地石'),
         DeclareLaunchArgument('mcu', default_value='false', choices=['true', 'false'],
                               description='启用 MCU 速度仲裁并驱动理想底盘，默认保留手动扫图'),
         DeclareLaunchArgument('ideal_odom', default_value='false', choices=['true', 'false'],

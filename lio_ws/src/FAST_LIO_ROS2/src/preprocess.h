@@ -3,6 +3,9 @@
 #include <pcl_conversions/pcl_conversions.h>
 #include <sensor_msgs/msg/point_cloud2.hpp>
 #include <livox_ros_driver2/msg/custom_msg.hpp>
+#include <array>
+#include <cmath>
+#include <vector>
 
 using namespace std;
 
@@ -170,6 +173,20 @@ class Preprocess
   int lidar_type, point_filter_num, N_SCANS, SCAN_RATE, time_unit;
   double blind;
   bool feature_enabled, given_offset_time;
+  // 包络盒过滤（base_link 水平车体系，默认关闭兼容旧扫图）
+  bool envelope_enable = false;
+  bool carrying_block = false;
+  bool body_box_valid = false;
+  bool block_box_valid = false;
+  std::array<double, 9> env_rot = {1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0};
+  std::array<double, 3> env_trans = {0.0, 0.0, 0.0};
+  std::array<double, 6> body_box = {-0.41, 0.365, -0.44, 0.32, 0.02, 0.73};
+  std::array<double, 6> block_box = {-0.21, 0.21, -0.69, -0.27, 0.03, 0.45};
+  size_t last_cropped_count = 0;
+
+  void set_envelope_extrinsic(const std::vector<double> &pos, const std::vector<double> &rpy_deg);
+  bool set_envelope_box(const std::vector<double> &bounds, bool is_block);
+  bool is_in_envelope_box(float x, float y, float z) const;
   // ros::Publisher pub_full, pub_surf, pub_corn;
 
 private:

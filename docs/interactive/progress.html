@@ -592,12 +592,12 @@
       "tasks/r2_workspace/README.md"
     ],
     "mcu-protocol": [
-      "串口协议可编辑原稿与样帧",
+      "A5 5A 可编辑原稿与样帧",
       "tasks/r2_workspace/serial_protocol_v1.md"
     ],
     "mcu-review": [
-      "R2 串口联合评审稿 · PDF 与确认单",
-      "tasks/r2_workspace/output/pdf/R2-serial-review.pdf"
+      "R2 串口联合评审 · 发送频率、RDLC 与 A5 5A",
+      "tasks/r2_workspace/r2_serial_review.html"
     ],
     "mcu-explorer": [
       "串口实验室 · 逐字节拆包与机构演示",
@@ -718,12 +718,32 @@
     "r2-envelope-tool": [
       "实车 10 秒点云活动包络标定脚本 (12-12)",
       "tasks/r2_workspace/r2_ws/tool/measure_envelope.py"
+    ],
+    "sim-fastlio-envelope": [
+      "FAST-LIO2 预处理动态包络盒补丁脚本 (12-12)",
+      "tasks/simulation_environment_setup/r2_sim_ws/tools/patch_fastlio_envelope.py"
     ]
   },
   "history": [
     {
       "date": "2026-12-12",
       "changes": [
+        {
+          "task": "sim-lio",
+          "text": "在 FAST-LIO2 预处理入口正式接入动态包络盒（车体常驻 + 抱石按需热更新并覆盖升降过渡 Z 并集）并停发看图模式 /Laser_map 累加拖尾（备份于 /home/rc/robot_data/deployment/fastlio-envelope-crop-20261212/），sim_manipulator 同步热更新 /laser_mapping 与 /cloud_filter。本机 22/22 单测全绿，上位机3 编译 39.7 s 通过，域 87 实跑 dual_shared_place.yaml 37/37 步通关（139.56 s，抓石误差 0.62 / 0.36 cm，南/北绿框得分余量 +1.06 / +4.35 cm）；双工况点云实测确认抱石巡航 (163.1 点/帧) 与高举二层 (1166.2 点/帧) 均滤至 0.0 点/帧，车外抓前/放后地石保留 16.8 / 17.2 点/帧，看图模式 /Laser_map=0（扫图模式正常发 13 帧），零残留。"
+        },
+        {
+          "task": "comm-protocol",
+          "text": "将 RDLC 与 A5 5A 合并为一个离线评审入口，保留各自的字节、CRC 和样帧。上位机3现用 E、F 两轮记录按 50 Hz 回放，11,648 次发送机会中 6,987 次沿用同一条输入，占 59.98%。页面可切换到即发或四档定时发送，已在 Windows Chrome 核对 23 条 A5 5A 与 36 条 RDLC 样帧导出。封包与发送策略待双方确认。"
+        },
+        {
+          "task": "loc-self-crop",
+          "text": "将“真车机构活动包络盒标定与定位自裁”和“不同状态天／地石点云分流与抓放交接”正式列入看板待办（loc-self-crop、nav-block-states）并补写入 architecture.md：明确实车装机后用 r2_ws/tool/run_measure_envelope.sh --mode diff 标定夹爪与机械臂包络并合入 FAST-LIO2 preprocess.cpp；同时区分抱持随车天/地石（早开晚关盒裁切）、场上静止天/地石与石塔（定位靠冻结先验图外点门控拒收，STVL 避障完整保留防撞塔）以及抓放交接瞬态（MODE_ALIGN 绕开 Nav2 + 退离走廊并清 local_costmap 残影后再切回 MODE_NAV）。"
+        },
+        {
+          "task": "comm-protocol",
+          "text": "新增独立的 R2 RDLC 交互评审稿，沿用 R1 外层与队内命令和反馈格式。Windows Chrome 核对 8 段控制交接和样帧导出。队内解析器读通 115 个用例，CRC 与 R1 源码表一致，页面拒绝 18,424 次单比特翻转。待双方选定封包、编号及超时，再隔离动力接板验证。"
+        },
         {
           "task": "loc-mount",
           "text": "新增实车/仿真 10 秒点云活动包络盒标定工具 r2_ws/tool/measure_envelope.py 与一键入口 run_measure_envelope.sh（支持 all 三区拆分、diff 3 秒静底减法精准抠夹爪/机械臂活动包络、26-邻域体素去噪与地板保护，自动兼容 CustomMsg/PointCloud2，直出 r2_nav 参数命令与 preprocess.cpp 片段并存 JSON）并同步至上位机3；双端 SHA-256 一致、5/5 单元测试全绿，实机环境 CustomMsg/PointCloud2 导入校验通过。"
@@ -734,7 +754,7 @@
         },
         {
           "task": "comm-protocol",
-          "text": "整理 16 页 R2 串口联合评审稿与确认单。只读核对上位机3的 Nav2 控制器、平滑器均配 20 Hz，比较 20/40/50 Hz 下发间隔，首轮建议试发 50 Hz、回 20 Hz。本机 C 与 Python 交叉核验 23 条样帧，检出 2,128 个单比特错误。实测频率、超时、驻停与扩展约定待双方评审。"
+          "text": "上位机3隔离域 92 跑完 6 轮 stress.yaml，共 114 段导航。现用 prior_fastlio 两轮直接记录模拟 MCU 受理间隔 4,661 个，平均 19.998 Hz，标准差 0.413 ms，P99 51.307 ms，最长 53.113 ms。离线 HTML 可比对四档发送时序、导出数据及填写确认单。建议接板先试发 50 Hz、回 20 Hz，尚未验证真实串口。"
         },
         {
           "task": "sim-model",
@@ -984,10 +1004,10 @@
               "id": "comm-protocol",
               "state": "verify",
               "title": "与电控确认 RC 双向协议",
-              "note": "首轮评审 15 字节速度命令、19 字节底盘状态与失联停车。PDF 第 5–6 页说明 NAV 频率和超时，第 16 页为确认单。动作、输入和跨台定位均为提案。",
-              "record": "2026-12-12 核对上位机3的 NAV 控制器和平滑器均配 20 Hz。本机 Windows 核对 10 条底盘样帧、11 条扩展和 2 条反例，C 与 Python 校验一致，2,128 个单比特错误均检出。",
-              "wait": "双方确定接线、限速、实速、驻停、重新接管和频率。平滑器超时 1.0 s，需独立验证原始与平滑后两处断流，实测满载间隔、旧帧与最坏停距。",
-              "next": "与电控填写确认单。按第 14 页双端独立编解码，确认周期与保护阈值后再接入真实串口。",
+              "note": "一个离线 HTML 统一比较发送频率、两版字段、行驶交接和联调确认。首轮评审速度、状态与失联停车。RDLC 为 20 / 25 字节，A5 5A 为 15 / 19 字节，两套样帧不能混用。机构、输入与跨台定位均为提案。",
+              "record": "2026-12-12 上位机3隔离仿真。现用定位 38 段 NAV 受理均值 50.004 ms，50 Hz 等下一拍 P99 19.588 ms，假设漏一拍最长 45.536 ms。对照组 D 第 15 步未通过 3 s 停稳检查。Windows 核对 23 条样帧，检出 2,128 个单比特错误。证据见 HTML 与通信联调记录。",
+              "wait": "需与电控确认接线、限速、实速、驻停和接管。仿真只测到软件调度，待接板核实满载接收间隔、ACK 时延及最坏停距。平滑器超时为 1.0 s，应分开测试原始与平滑速度断流。",
+              "next": "与电控选择一套封包并独立编解码。隔离动力比较收到即发与定时下发，先试 50 Hz 下发、20 Hz 回报，复核板端保护余量及航点停稳超时。",
               "depends": [
                 "comm-mock"
               ],
@@ -1153,6 +1173,24 @@
                 "hardware",
                 "software"
               ]
+            },
+            {
+              "id": "loc-self-crop",
+              "state": "todo",
+              "title": "真车机构活动包络盒标定与定位自裁",
+              "note": "FAST-LIO2 preprocess.cpp 已接入支持运行期热更新的 base_link 三维包络盒并在仿真闭环验收；待实车装机后实测标定真车车架、夹爪与机械臂参数替换仿真默认盒。",
+              "record": "2026-12-12 已备妥 r2_ws/tool/measure_envelope.py 与 run_measure_envelope.sh（5/5 单测及 CustomMsg/PointCloud2 导入通过）。同日已通过 patch_fastlio_envelope.py 将 base_link 3D 包络盒（envelope.enable/lidar_pos/lidar_rpy_deg/body_box/carrying_block/block_box + 运行期热更新回调）正式合入 /home/rc/lio_ws FAST_LIO_ROS2 preprocess.cpp 与 laserMapping.cpp（默认关闭不破坏扫图，隔离编译 39.7 s 通过），上位机3 域 87 点云实测确认抱石巡航 (163.1 点/帧) 与高举二层 (1166.2 点/帧) 在 FAST-LIO2 输出中均严格滤至 0.0 点/帧，车外地石保留完整。",
+              "wait": "真车机械定型装机（含最终雷达支架、夹爪升降导轨及左侧机械臂摆动极限）。",
+              "next": "真车平地静止运行 run_measure_envelope.sh --mode diff 分别测出车体、夹爪与机械臂活动包络，将实测参数替换到 FAST-LIO2 envelope.body_box/block_box 与 r2_nav /cloud_filter 配置中。",
+              "depends": [
+                "loc-mount"
+              ],
+              "sources": [
+                "r2-envelope-tool",
+                "sim-fastlio-envelope",
+                "localization",
+                "architecture"
+              ]
             }
           ]
         },
@@ -1281,6 +1319,26 @@
               ],
               "sources": [
                 "platform"
+              ]
+            },
+            {
+              "id": "nav-block-states",
+              "state": "todo",
+              "title": "不同状态天／地石点云分流与抓放交接",
+              "note": "区分抱持随车、场上静止／建塔、抓放交接三类状态的天石与地石，仿真侧已打通 FAST-LIO2 与 STVL 双端包络盒联动，待实车闭环。",
+              "record": "2026-12-12 梳理明确多状态处理方案并完成仿真侧闭环：sim_manipulator 已在抓起、预升过渡（起止 Z 并集防漏点）、落放、释放四节点同步热更新 /laser_mapping（FAST-LIO2 预处理包络盒）与 /cloud_filter（Nav2 STVL），释放落稳后立即关掉抱石包络盒恢复车外石塔可见，且看图模式停发 /Laser_map 累加拖尾；上位机3 域 87 实测抱石滤净 0.0 点/帧、车外抓前/放后地石保留 16.8 / 17.2 点/帧。实车左侧机械臂持天石/翻顶包络联动、r2_mcu 状态同步以及 ALIGN→NAV 交接清 local_costmap 残影仍待实车联调闭环。",
+              "wait": "真车机构包络实测（loc-self-crop）、r2_task 机构动作状态机及实车 STVL 联调条件。",
+              "next": "① 抱持随车天/地石：按动作前早开、退离后晚关策略在定位和 STVL 中剔除对应夹爪/大臂包络盒并随升降高度更新 Z；② 场上静止天/地石与石塔：定位靠 Prior-Map FAST-LIO2 冻结先验图点到面残差/近邻门控当异物拒收，STVL 完整保留用于绕塔；③ 抓放交接：末端 35–50 cm 走 MODE_ALIGN 绕开 Nav2，抓/放后先退离走廊并确认参数切换 + 清 local_costmap 残影再切回 MODE_NAV。",
+              "depends": [
+                "loc-self-crop",
+                "loc-match",
+                "nav-layers"
+              ],
+              "sources": [
+                "architecture",
+                "platform",
+                "r2-envelope-tool",
+                "sim-fastlio-envelope"
               ]
             }
           ]
@@ -1717,8 +1775,8 @@
               "id": "sim-lio",
               "state": "verify",
               "title": "接 MID-360 与 LIO 做同路线对照",
-              "note": "Nav2 改用估计位姿，Gazebo 真值用于独立评分；已正式合入 Prior-Map FAST-LIO2 并跑通双公共区落石得分。",
-              "record": "2026-12-10 至 2026-12-11 完成 FAST-LIO2 开环与外挂 pcd_localizer.py 对照。2026-12-12 隔离域 89 完成 60 组消融与 24 组真车自遮挡双公共区落石；同日正式合入居中 44 cm / 10° 雷达与冻结先验图 Prior-Map FAST-LIO2 至正式 /home/rc/lio_ws 与 r2_sim_ws（保留 --front-lidar 与 --legacy-reloc 并存），域 87 实跑 37 步 dual_shared_place.yaml：交接区 -90° 抓石误差 0.55 / 0.57 cm（抓偏 3.8 / 4.5 mm）、南公共区落石 +2.12 cm 余量得分、北公共区对位 0.39 cm / 0.01° 且 +4.19 cm 余量得分，旧方案回归通过、零残留。",
+              "note": "Nav2 改用估计位姿，Gazebo 真值用于独立评分；已合入 Prior-Map FAST-LIO2 与预处理动态包络盒，跑通双公共区落石得分。",
+              "record": "2026-12-10 至 2026-12-11 完成 FAST-LIO2 开环与外挂 pcd_localizer.py 对照。2026-12-12 隔离域 89 完成 60 组消融与 24 组真车自遮挡双公共区落石；同日正式合入居中 44 cm / 10° 雷达、冻结先验图 Prior-Map FAST-LIO2 与预处理动态包络盒（过滤跟车车体/抱石、保留车外交接区与已建石塔、停发看图模式 /Laser_map 累加拖尾，保留 --front-lidar 与 --legacy-reloc 并存）。上位机3 域 87 实跑 37 步 dual_shared_place.yaml 通关（139.56 s，抓石误差 0.62 / 0.36 cm，南/北绿框得分余量 +1.06 / +4.35 cm）；定点点云审计证实抱石巡航 (163.1 点/帧) 与高举二层 (1166.2 点/帧) 在 FAST-LIO2 输出中均严格滤至 0.0 点/帧，抓前/放后车外地石保留 16.8 / 17.2 点/帧，看图模式 /Laser_map=0，零残留。",
               "next": "补充 STVL 动态避障、开机初值误差粗对齐注入与实车实测 .pcd 同路线复验。",
               "depends": [
                 "sim-route",
@@ -1731,7 +1789,8 @@
                 "localization",
                 "sim-prior-reloc-qa",
                 "sim-loc-ablation-20261212",
-                "sim-loc-full24-20261212"
+                "sim-loc-full24-20261212",
+                "sim-fastlio-envelope"
               ]
             },
             {

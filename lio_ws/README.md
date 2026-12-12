@@ -134,6 +134,23 @@ ros2 run fast_lio fastlio_mapping --ros-args \
 ```
 > **实机启用边界**：仿真中 `r2_sim_ws/launch/field.launch.py` 会按出生位姿和雷达外参自动计算 `prior.init_pos/quat`（`localization: prior_fastlio` 为当前仿真默认）；实机赛场因人工摆车存在约 `5–10 cm / 3–5°` 初值偏差，真车启用前需补齐开机静置粗对齐并保证赛前扫图 `.pcd` 已清理动态人墙且与 `map` 精确调平。详情见 [FAST-LIO2 部署与冻结先验图改造记录](../livox_ws/docs/slam_deploy.md#9-2026-12-12-冻结先验图模式prior-map-fast-lio2合入说明)。
 
+### 2.3 预处理动态包络盒与看图模式 `/Laser_map` 清理（2026-12-12 合入）
+
+为避免随车体移动的车架、夹爪及抱持地石点云污染扫图或拉偏定位，同时保留车外交接区待抓地石与公共区已落石塔，已在 [`src/FAST_LIO_ROS2/src/preprocess.h`](src/FAST_LIO_ROS2/src/preprocess.h)、[`preprocess.cpp`](src/FAST_LIO_ROS2/src/preprocess.cpp) 与 [`laserMapping.cpp`](src/FAST_LIO_ROS2/src/laserMapping.cpp) 中合入动态包络盒与看图模式清理逻辑（可复现补丁见 `r2_sim_ws/tools/patch_fastlio_envelope.py`）：
+
+- **源头过滤（`Preprocess::avia_handler` / `mid360_handler`）**：当 `envelope.enable=true` 时，按刚性外参（`envelope.lidar_pos`、`envelope.lidar_rpy_deg`）将点换算至 `base_link`，剔除常驻车体包络盒 `envelope.body_box` 与按需抱石包络盒 `envelope.block_box`（仅 `envelope.carrying_block=true` 时生效；默认 `envelope.enable=false` 兼容旧扫图）。
+- **运行期热更新**：`/laser_mapping` 注册 `add_on_set_parameters_callback`，支持在 `mtx_buffer` 锁保护下实时切换 `envelope.carrying_block` 与更新 `envelope.block_box`（如仿真 `sim_manipulator.py` 在抓起/升降过渡/落放/释放时同步联动 `/laser_mapping` 与 `/cloud_filter`）。
+- **看图模式停发 `/Laser_map` 累加点云**：当 `prior.freeze_map=true` 时跳过 `map_publish_callback()`，避免历史扫描拖尾叠加在冻结先验底图上；普通扫图模式不受影响。
+
+| 参数名 | 默认值 | 说明 |
+| --- | --- | --- |
+| `envelope.enable` | `false` | 预处理包络盒总开关（`false` 时零开销关闭） |
+| `envelope.lidar_pos` | `[0.0, 0.0, 0.0]` | 雷达光心在 `base_link` 中的平移 `[x, y, z]`（m） |
+| `envelope.lidar_rpy_deg` | `[0.0, 0.0, 0.0]` | 雷达相对 `base_link` 的 Z-Y-X 欧拉角 `[roll, pitch, yaw]`（度） |
+| `envelope.body_box` | `[-0.41, 0.365, -0.44, 0.32, 0.02, 0.73]` | 常驻车体包络盒 `[x_min, x_max, y_min, y_max, z_min, z_max]`（m） |
+| `envelope.carrying_block` | `false` | 动态抱石开关（抓起置 `true`，释放落稳置 `false`） |
+| `envelope.block_box` | `[-0.21, 0.21, -0.69, -0.27, 0.03, 0.45]` | 动态抱石包络盒（支持随升降高度运行期热调 Z 区间） |
+
 ---
 
 ## 3. 录包回放、网络检查与维护常用命令

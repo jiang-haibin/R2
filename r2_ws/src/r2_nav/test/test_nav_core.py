@@ -1012,6 +1012,50 @@ class TestSimRobotModelVisual(unittest.TestCase):
         self.assertAlmostEqual(p0.y, -5.15, places=6)
         self.assertAlmostEqual(p0.z, 0.0, places=6)
 
+    def test_fastlio_envelope_crop_integration(self):
+        import sim_manipulator
+        import patch_fastlio_envelope
+
+        # 1. 静态高度与升降过渡区间并集包络盒校验
+        box_cruise = sim_manipulator.compute_dynamic_block_box(-0.085)
+        self.assertEqual(len(box_cruise), 6)
+        self.assertAlmostEqual(box_cruise[4], 0.032, places=3)
+        self.assertAlmostEqual(box_cruise[5], 0.452, places=3)
+
+        box_low = sim_manipulator.compute_dynamic_block_box(-0.15)
+        self.assertGreaterEqual(box_low[4], 0.03)  # 地板底线保护
+
+        # 从巡航位 (-0.085) 预升到二层位 (+0.34) 的过渡区间并集应同时包住低位和高位
+        box_lift_hi = sim_manipulator.compute_dynamic_block_box(0.34)
+        box_trans = sim_manipulator.compute_dynamic_block_box(0.34, prev_lift_m=-0.085)
+        self.assertAlmostEqual(box_trans[4], box_cruise[4], places=3)
+        self.assertAlmostEqual(box_trans[5], box_lift_hi[5], places=3)
+
+        # 2. field.launch.py 与 sim_manipulator.py 关键接入校验
+        launch_src = (SIM_WS_DIR / 'launch/field.launch.py').read_text(encoding='utf-8')
+        for key in (
+            'envelope_crop', "'envelope.enable'", "'envelope.lidar_pos'",
+            "'envelope.lidar_rpy_deg'", "'envelope.body_box'",
+            "'envelope.carrying_block'", "'envelope.block_box'",
+            "'publish.map_en': False",
+        ):
+            self.assertIn(key, launch_src)
+
+        manip_src = (SIM_WS_DIR / 'tools/sim_manipulator.py').read_text(encoding='utf-8')
+        for key in (
+            '/laser_mapping/set_parameters',
+            '/cloud_filter/set_parameters',
+            'envelope.carrying_block',
+            'envelope.block_box',
+            'prev_lift_m=prev_lift',
+        ):
+            self.assertIn(key, manip_src)
+
+        # 3. 补丁脚本语法与函数接口校验
+        self.assertTrue(callable(patch_fastlio_envelope.patch_preprocess_h))
+        self.assertTrue(callable(patch_fastlio_envelope.patch_preprocess_cpp))
+        self.assertTrue(callable(patch_fastlio_envelope.patch_laser_mapping_cpp))
+
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)

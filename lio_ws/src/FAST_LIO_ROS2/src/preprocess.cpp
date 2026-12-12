@@ -44,6 +44,84 @@ void Preprocess::set(bool feat_en, int lid_type, double bld, int pfilt_num)
   point_filter_num = pfilt_num;
 }
 
+void Preprocess::set_envelope_extrinsic(const std::vector<double> &pos, const std::vector<double> &rpy_deg)
+{
+  if (pos.size() == 3)
+  {
+    env_trans = {pos[0], pos[1], pos[2]};
+  }
+  double r = (rpy_deg.size() == 3) ? rpy_deg[0] * M_PI / 180.0 : 0.0;
+  double p = (rpy_deg.size() == 3) ? rpy_deg[1] * M_PI / 180.0 : 0.0;
+  double y = (rpy_deg.size() == 3) ? rpy_deg[2] * M_PI / 180.0 : 0.0;
+  // Z-Y-X 欧拉角：R_base_lidar = Rz(yaw) * Ry(pitch) * Rx(roll)
+  const double cr = std::cos(r), sr = std::sin(r);
+  const double cp = std::cos(p), sp = std::sin(p);
+  const double cy = std::cos(y), sy = std::sin(y);
+  env_rot = {
+      cy * cp, cy * sp * sr - sy * cr, cy * sp * cr + sy * sr,
+      sy * cp, sy * sp * sr + cy * cr, sy * sp * cr - cy * sr,
+      -sp,     cp * sr,                cp * cr};
+}
+
+bool Preprocess::set_envelope_box(const std::vector<double> &bounds, bool is_block)
+{
+  if (bounds.empty())
+  {
+    if (is_block)
+      block_box_valid = false;
+    else
+      body_box_valid = false;
+    return true;
+  }
+  if (bounds.size() != 6)
+    return false;
+  for (double v : bounds)
+  {
+    if (!std::isfinite(v))
+      return false;
+  }
+  if (bounds[0] > bounds[1] || bounds[2] > bounds[3] || bounds[4] > bounds[5])
+    return false;
+  std::array<double, 6> box = {bounds[0], bounds[1], bounds[2], bounds[3], bounds[4], bounds[5]};
+  if (is_block)
+  {
+    block_box = box;
+    block_box_valid = true;
+  }
+  else
+  {
+    body_box = box;
+    body_box_valid = true;
+  }
+  return true;
+}
+
+bool Preprocess::is_in_envelope_box(float x, float y, float z) const
+{
+  if (!envelope_enable)
+    return false;
+  if (!body_box_valid && !(carrying_block && block_box_valid))
+    return false;
+  const double bx = env_rot[0] * x + env_rot[1] * y + env_rot[2] * z + env_trans[0];
+  const double by = env_rot[3] * x + env_rot[4] * y + env_rot[5] * z + env_trans[1];
+  const double bz = env_rot[6] * x + env_rot[7] * y + env_rot[8] * z + env_trans[2];
+  if (body_box_valid &&
+      bx >= body_box[0] && bx <= body_box[1] &&
+      by >= body_box[2] && by <= body_box[3] &&
+      bz >= body_box[4] && bz <= body_box[5])
+  {
+    return true;
+  }
+  if (carrying_block && block_box_valid &&
+      bx >= block_box[0] && bx <= block_box[1] &&
+      by >= block_box[2] && by <= block_box[3] &&
+      bz >= block_box[4] && bz <= block_box[5])
+  {
+    return true;
+  }
+  return false;
+}
+
 void Preprocess::process(const livox_ros_driver2::msg::CustomMsg::UniquePtr &msg, PointCloudXYZI::Ptr& pcl_out)
 {
   avia_handler(msg);
@@ -94,6 +172,7 @@ void Preprocess::process(const sensor_msgs::msg::PointCloud2::UniquePtr &msg, Po
 
 void Preprocess::avia_handler(const livox_ros_driver2::msg::CustomMsg::UniquePtr &msg)
 {
+  last_cropped_count = 0;
   pl_surf.clear();
   pl_corn.clear();
   pl_full.clear();
@@ -130,7 +209,14 @@ void Preprocess::avia_handler(const livox_ros_driver2::msg::CustomMsg::UniquePtr
         if ((abs(pl_full[i].x - pl_full[i - 1].x) > 1e-7) || (abs(pl_full[i].y - pl_full[i - 1].y) > 1e-7) ||
             (abs(pl_full[i].z - pl_full[i - 1].z) > 1e-7))
         {
-          pl_buff[msg->points[i].line].push_back(pl_full[i]);
+          if (is_in_envelope_box(pl_full[i].x, pl_full[i].y, pl_full[i].z))
+          {
+            last_cropped_count++;
+          }
+          else
+          {
+            pl_buff[msg->points[i].line].push_back(pl_full[i]);
+          }
         }
       }
     }
@@ -185,7 +271,14 @@ void Preprocess::avia_handler(const livox_ros_driver2::msg::CustomMsg::UniquePtr
               || (abs(pl_full[i].z - pl_full[i-1].z) > 1e-7))
               && (pl_full[i].x * pl_full[i].x + pl_full[i].y * pl_full[i].y + pl_full[i].z * pl_full[i].z > (blind * blind)))
           {
-            pl_surf.push_back(pl_full[i]);
+            if (is_in_envelope_box(pl_full[i].x, pl_full[i].y, pl_full[i].z))
+            {
+              last_cropped_count++;
+            }
+            else
+            {
+              pl_surf.push_back(pl_full[i]);
+            }
           }
         }
       }
@@ -475,6 +568,7 @@ void Preprocess::velodyne_handler(const sensor_msgs::msg::PointCloud2::UniquePtr
 
 void Preprocess::mid360_handler(const sensor_msgs::msg::PointCloud2::UniquePtr &msg)
 {
+  last_cropped_count = 0;
   pl_surf.clear();
   pl_corn.clear();
   pl_full.clear();
@@ -551,7 +645,14 @@ void Preprocess::mid360_handler(const sensor_msgs::msg::PointCloud2::UniquePtr &
 
     if (added_pt.x * added_pt.x + added_pt.y * added_pt.y + added_pt.z * added_pt.z > (blind * blind))
     {
-      pl_surf.push_back(std::move(added_pt));
+      if (is_in_envelope_box(added_pt.x, added_pt.y, added_pt.z))
+      {
+        last_cropped_count++;
+      }
+      else
+      {
+        pl_surf.push_back(std::move(added_pt));
+      }
     }
   }
 }

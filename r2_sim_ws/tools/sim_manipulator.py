@@ -9,7 +9,8 @@
    - 启动阶段自动监听所有地石 DetachableJoint 状态，一旦发现开机默认 attached 立即发 detach 释放为自由刚体；
    - 以 25 Hz 持续维护夹爪升降（/sim/claw/lift_cmd）与双指对称开合（/sim/claw/finger_{pos,neg}_cmd）；
    - 监听 /sim/manipulator/request（JSON），执行 grab / place / deliver / reset_claw 指令并返回审计结果；
-   - 抓放成功后自动联动 /cloud_filter 热更新 carrying_block 与 block_box 的 Z 区间（若 STVL 已启用）。
+   - 抓放与升降时自动联动 /laser_mapping（FAST-LIO2 预处理）与 /cloud_filter（Nav2 STVL）
+     热更新抱石状态与动态包络盒高度（释放后立即关闭抱石包络盒，恢复车外石塔可见）。
 """
 
 from __future__ import annotations
@@ -129,11 +130,21 @@ def compute_place_lift_m(
     return clamp(needed_claw_z - float(robot_z) - CLAW_GRASP_OFFSET_BODY[2], LIFT_MIN_M, LIFT_MAX_M)
 
 
-def compute_dynamic_block_box(lift_m: float, attach_dz_body: float = 0.0) -> list[float]:
-    """按当前升降量计算右侧抱石在 base_footprint 下的 Self-CropBox，供 /cloud_filter 热更新。"""
-    center_z = CLAW_GRASP_OFFSET_BODY[2] + float(lift_m) + float(attach_dz_body)
-    z_min = max(0.03, round(center_z - BLOCK_SIZE_M * 0.5 - 0.03, 3))
-    z_max = round(center_z + BLOCK_SIZE_M * 0.5 + 0.04, 3)
+def compute_dynamic_block_box(
+    lift_m: float,
+    attach_dz_body: float = 0.0,
+    prev_lift_m: float | None = None,
+) -> list[float]:
+    """按当前升降量（或升降过渡区间）计算右侧抱石在 base_link/base_footprint 下的包络盒。
+
+    传入 prev_lift_m 时取起止高度的 Z 并集，防止夹爪升降过渡期间抱石点云漏进 FAST-LIO2 或 STVL。
+    """
+    lo_lift = float(lift_m) if prev_lift_m is None else min(float(lift_m), float(prev_lift_m))
+    hi_lift = float(lift_m) if prev_lift_m is None else max(float(lift_m), float(prev_lift_m))
+    lo_center_z = CLAW_GRASP_OFFSET_BODY[2] + lo_lift + float(attach_dz_body)
+    hi_center_z = CLAW_GRASP_OFFSET_BODY[2] + hi_lift + float(attach_dz_body)
+    z_min = max(0.03, round(lo_center_z - BLOCK_SIZE_M * 0.5 - 0.03, 3))
+    z_max = round(hi_center_z + BLOCK_SIZE_M * 0.5 + 0.04, 3)
     return [-0.21, 0.21, -0.69, -0.27, z_min, z_max]
 
 
@@ -465,6 +476,7 @@ def main() -> None:
             self._state_pub = self.create_publisher(String, '/sim/manipulator/state', latched_qos)
             self._resp_pub = self.create_publisher(String, '/sim/manipulator/response', latched_qos)
             self._cloud_param_cli = self.create_client(SetParameters, '/cloud_filter/set_parameters')
+            self._lio_param_cli = self.create_client(SetParameters, '/laser_mapping/set_parameters')
 
             self.create_subscription(
                 Odometry, str(self.get_parameter('chassis_odom_topic').value), self._on_robot_odom, 20
@@ -569,25 +581,57 @@ def main() -> None:
             }, ensure_ascii=False)
             self._resp_pub.publish(out)
 
-        def _sync_cloud_filter(self, carrying: bool, lift_m: float) -> None:
-            """若 STVL 点云滤波节点在线，同步更新 carrying_block 与右侧抱石自裁盒高度。"""
-            if not self._cloud_param_cli.service_is_ready():
-                return
-            req = SetParameters.Request()
-            p_carry = Parameter()
-            p_carry.name = 'carrying_block'
-            p_carry.value = ParameterValue(type=ParameterType.PARAMETER_BOOL, bool_value=bool(carrying))
-            params = [p_carry]
-            if carrying:
-                p_box = Parameter()
-                p_box.name = 'block_box'
-                p_box.value = ParameterValue(
-                    type=ParameterType.PARAMETER_DOUBLE_ARRAY,
-                    double_array_value=compute_dynamic_block_box(lift_m, self._attach_dz_body),
-                )
-                params.append(p_box)
-            req.parameters = params
-            self._cloud_param_cli.call_async(req)
+        def _sync_envelope_boxes(
+            self,
+            carrying: bool,
+            lift_m: float,
+            prev_lift_m: float | None = None,
+        ) -> None:
+            """同步热更新 FAST-LIO2 (/laser_mapping) 与 Nav2 STVL (/cloud_filter) 的抱石包络盒。"""
+            box = compute_dynamic_block_box(lift_m, self._attach_dz_body, prev_lift_m=prev_lift_m) if carrying else None
+
+            if self._lio_param_cli.service_is_ready():
+                req_lio = SetParameters.Request()
+                p_carry = Parameter()
+                p_carry.name = 'envelope.carrying_block'
+                p_carry.value = ParameterValue(type=ParameterType.PARAMETER_BOOL, bool_value=bool(carrying))
+                params_lio = [p_carry]
+                if box is not None:
+                    p_box = Parameter()
+                    p_box.name = 'envelope.block_box'
+                    p_box.value = ParameterValue(
+                        type=ParameterType.PARAMETER_DOUBLE_ARRAY,
+                        double_array_value=box,
+                    )
+                    params_lio.append(p_box)
+                req_lio.parameters = params_lio
+                self._lio_param_cli.call_async(req_lio)
+
+            if self._cloud_param_cli.service_is_ready():
+                req_cf = SetParameters.Request()
+                p_carry = Parameter()
+                p_carry.name = 'carrying_block'
+                p_carry.value = ParameterValue(type=ParameterType.PARAMETER_BOOL, bool_value=bool(carrying))
+                params_cf = [p_carry]
+                if box is not None:
+                    p_box = Parameter()
+                    p_box.name = 'block_box'
+                    p_box.value = ParameterValue(
+                        type=ParameterType.PARAMETER_DOUBLE_ARRAY,
+                        double_array_value=box,
+                    )
+                    params_cf.append(p_box)
+                req_cf.parameters = params_cf
+                self._cloud_param_cli.call_async(req_cf)
+
+        def _sync_cloud_filter(
+            self,
+            carrying: bool,
+            lift_m: float,
+            prev_lift_m: float | None = None,
+        ) -> None:
+            """兼容别名：统一同步 FAST-LIO2 与 STVL 两端包络盒。"""
+            self._sync_envelope_boxes(carrying, lift_m, prev_lift_m=prev_lift_m)
 
         def _sleep_spin(self, sec: float) -> None:
             end_t = time.monotonic() + float(sec)
@@ -659,10 +703,13 @@ def main() -> None:
                 )
             else:
                 target_lift = clamp(float(req.get('lift_m', LIFT_STOW_M)), LIFT_MIN_M, LIFT_MAX_M)
+            prev_lift = self._target_lift
             self._target_lift = target_lift
             if self._held_block:
-                self._sync_cloud_filter(True, self._target_lift)
+                self._sync_envelope_boxes(True, self._target_lift, prev_lift_m=prev_lift)
             self._sleep_spin(1.2)
+            if self._held_block:
+                self._sync_envelope_boxes(True, self._target_lift)
             audit = {
                 'target_lift_m': round(target_lift, 4),
                 'held_block': self._held_block,
@@ -720,10 +767,12 @@ def main() -> None:
             _, _, bz_body = world_point_in_robot_body(self._robot_pose, (bpose.x, bpose.y, bpose.z))
             self._attach_dz_body = bz_body - (CLAW_GRASP_OFFSET_BODY[2] + self._target_lift)
 
-            # 4. 抬升至巡航抱石高度并联动点云自裁盒
+            # 4. 抬升至巡航抱石高度并联动 FAST-LIO2 与 STVL 包络盒（过渡期覆盖起止 Z 并集，到位后收紧）
+            prev_lift = self._target_lift
             self._target_lift = clamp(cruise_lift, LIFT_MIN_M, LIFT_MAX_M)
-            self._sync_cloud_filter(True, self._target_lift)
+            self._sync_envelope_boxes(True, self._target_lift, prev_lift_m=prev_lift)
             self._sleep_spin(0.8)
+            self._sync_envelope_boxes(True, self._target_lift)
 
             after_pose = self._block_poses[target]
             audit = {
@@ -768,10 +817,12 @@ def main() -> None:
                 support_top_z=support_top,
             )
 
-            # 1. 升降到目标层落放高度并热更新抱石自裁盒
+            # 1. 升降到目标层落放高度并热更新抱石包络盒（过渡期覆盖起止 Z 并集，到位后收紧）
+            prev_lift = self._target_lift
             self._target_lift = place_lift
-            self._sync_cloud_filter(True, self._target_lift)
+            self._sync_envelope_boxes(True, self._target_lift, prev_lift_m=prev_lift)
             self._sleep_spin(1.2)
+            self._sync_envelope_boxes(True, self._target_lift)
 
             # 2. 触发 DetachableJoint 释放，让地石在真实重力下平稳落放到台面/下层石顶
             self._desired_attach = ''
@@ -782,11 +833,11 @@ def main() -> None:
                 self._send_response(req_id, False, f'DetachableJoint 释放 {target} 超时')
                 return
 
-            # 3. 张开夹指并先等待落稳，再将夹爪抬高避让防止退车蹭倒石塔
+            # 3. 张开夹指等待落稳后关闭抱石包络盒（恢复已落石塔可见），再抬爪避让防止退车蹭倒石塔
             self._target_finger = FINGER_OPEN_M
             self._sleep_spin(0.9)
             self._target_lift = clamp(max(LIFT_STOW_M, place_lift + 0.14), LIFT_MIN_M, LIFT_MAX_M)
-            self._sync_cloud_filter(False, self._target_lift)
+            self._sync_envelope_boxes(False, self._target_lift)
             self._sleep_spin(0.7)
 
             settled = evaluate_block_settled(
