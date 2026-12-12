@@ -11,9 +11,13 @@
 #   bash ~/r2_sim_ws/scripts/run_mission.sh --no-rviz                                      # 仅开 Gazebo 窗口，不开 RViz2
 #   bash ~/r2_sim_ws/scripts/run_mission.sh --headless                                     # SSH 无窗口自动验收并输出 JSON
 #   bash ~/r2_sim_ws/scripts/run_mission.sh --mid-hold 2.0                                 # 临时覆写爬坡中段驻停 2 秒测溜坡
+#   bash ~/r2_sim_ws/scripts/run_mission.sh --prior-fastlio                                # 临时覆写为冻结先验图 Prior-Map FAST-LIO2（新默认）
+#   bash ~/r2_sim_ws/scripts/run_mission.sh --legacy-reloc                                 # 临时切回旧双层 FAST-LIO2 + pcd_localizer 对照
 #   bash ~/r2_sim_ws/scripts/run_mission.sh --open-loop-lio                                # 临时覆写为开环纯 FAST-LIO2 对照
 #   bash ~/r2_sim_ws/scripts/run_mission.sh --ideal-odom                                   # 临时覆写为理想定位对照
 #   bash ~/r2_sim_ws/scripts/run_mission.sh --front-climb                                  # 临时覆写为干净边正爬 (yaw=-90°) 对照
+#   bash ~/r2_sim_ws/scripts/run_mission.sh --front-lidar                                  # 临时切回旧前装雷达 (40cm/15°) 对照
+#   bash ~/r2_sim_ws/scripts/run_mission.sh --lidar-mount center|front|front_45            # 临时覆写雷达位姿预设
 
 set -euo pipefail
 
@@ -27,6 +31,7 @@ KEEP_OPEN="false"
 OVERRIDE_LOC=""
 OVERRIDE_MID_HOLD=""
 OVERRIDE_RAMP_YAW=""
+OVERRIDE_LIDAR_MOUNT=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -51,6 +56,14 @@ while [[ $# -gt 0 ]]; do
       KEEP_OPEN="true"
       shift
       ;;
+    --prior-fastlio)
+      OVERRIDE_LOC="prior_fastlio"
+      shift
+      ;;
+    --legacy-reloc)
+      OVERRIDE_LOC="prior_pcd_reloc"
+      shift
+      ;;
     --ideal-odom)
       OVERRIDE_LOC="ideal_odom"
       shift
@@ -63,8 +76,16 @@ while [[ $# -gt 0 ]]; do
       OVERRIDE_RAMP_YAW="-90.0"
       shift
       ;;
+    --front-lidar)
+      OVERRIDE_LIDAR_MOUNT="front"
+      shift
+      ;;
+    --lidar-mount)
+      OVERRIDE_LIDAR_MOUNT="${2:-}"
+      shift 2
+      ;;
     -h|--help)
-      sed -n '2,15p' "$0"
+      sed -n '2,18p' "$0"
       exit 0
       ;;
     *)
@@ -87,6 +108,7 @@ RUNNER_ARGS=(--mission "${MISSION_FILE}" --sim-ws "${SIM_WS}")
 [[ -n "${OVERRIDE_LOC}" ]] && RUNNER_ARGS+=(--override-localization "${OVERRIDE_LOC}")
 [[ -n "${OVERRIDE_MID_HOLD}" ]] && RUNNER_ARGS+=(--override-mid-hold-sec "${OVERRIDE_MID_HOLD}")
 [[ -n "${OVERRIDE_RAMP_YAW}" ]] && RUNNER_ARGS+=(--override-ramp-yaw-deg "${OVERRIDE_RAMP_YAW}")
+[[ -n "${OVERRIDE_LIDAR_MOUNT}" ]] && RUNNER_ARGS+=(--override-lidar-mount "${OVERRIDE_LIDAR_MOUNT}")
 
 MISSION_ENV_OUT="$(python3 "${SIM_WS}/tools/mission_runner.py" "${RUNNER_ARGS[@]}" --dump-launch-env)"
 eval "${MISSION_ENV_OUT}"
@@ -106,7 +128,7 @@ CLEANUP_DONE="false"
 
 kill_stale_sim_nodes() {
   # 清理上一次异常关窗或连按 Ctrl+C 遗留的仿真/Nav2 僵尸进程，防止旧 active 节点抢答卡死 [2/4]
-  local stale_pat="r2_sim_ws/tools/(mission_runner|ramp_entry_smoke|lio_odom_bridge|pcd_localizer|sim_swerve_drive|sim_ideal_odom)\.py|r2_nav/config/nav2_l1\.yaml|ros2 launch r2_nav nav2\.launch\.py|r2_sim_ws/worlds/nvwa_v3\.sdf|r2_sim_ws/config/sim_lio_nav\.rviz"
+  local stale_pat="r2_sim_ws/tools/(mission_runner|ramp_entry_smoke|lio_odom_bridge|pcd_localizer|sim_swerve_drive|sim_ideal_odom|sim_manipulator)\.py|r2_nav/config/nav2_l1\.yaml|ros2 launch r2_nav nav2\.launch\.py|r2_sim_ws/worlds/nvwa_v3\.sdf|r2_sim_ws/config/sim_lio_nav\.rviz"
   if pgrep -f "${stale_pat}" >/dev/null 2>&1; then
     echo "[0/4] 检测到上次遗留的仿真/Nav2 残留进程，正在自动清理..."
     pkill -INT -f "${stale_pat}" 2>/dev/null || true
@@ -136,18 +158,23 @@ trap cleanup EXIT INT TERM HUP
 
 kill_stale_sim_nodes
 
-if [[ "${MISSION_LOCALIZATION}" == "prior_pcd_reloc" ]]; then
-  LOC_ARGS=(lio:=true lio_odom_bridge:=true prior_pcd_reloc:=true "prior_pcd:=${MISSION_PRIOR_PCD}" ideal_odom:=false)
+if [[ "${MISSION_LOCALIZATION}" == "prior_fastlio" ]]; then
+  LOC_ARGS=(lio:=true lio_odom_bridge:=true prior_fastlio:=true prior_pcd_reloc:=false "prior_pcd:=${MISSION_PRIOR_PCD}" ideal_odom:=false)
   ODOM_TOPIC="/localization/odom"
   RVIZ_CFG="${SIM_WS}/config/sim_lio_nav.rviz"
-  LOC_DESC="FAST-LIO2 + 先验 PCD 闭环重定位（动态 map->odom 纠偏）"
+  LOC_DESC="冻结先验图 Prior-Map FAST-LIO2 单系统闭环（sq_dist=0.64，零外挂后端）"
+elif [[ "${MISSION_LOCALIZATION}" == "prior_pcd_reloc" ]]; then
+  LOC_ARGS=(lio:=true lio_odom_bridge:=true prior_fastlio:=false prior_pcd_reloc:=true "prior_pcd:=${MISSION_PRIOR_PCD}" ideal_odom:=false)
+  ODOM_TOPIC="/localization/odom"
+  RVIZ_CFG="${SIM_WS}/config/sim_lio_nav.rviz"
+  LOC_DESC="旧双层方案：FAST-LIO2 + 外挂 pcd_localizer 重定位对照"
 elif [[ "${MISSION_LOCALIZATION}" == "open_loop_lio" ]]; then
-  LOC_ARGS=(lio:=true lio_odom_bridge:=true prior_pcd_reloc:=false ideal_odom:=false)
+  LOC_ARGS=(lio:=true lio_odom_bridge:=true prior_fastlio:=false prior_pcd_reloc:=false ideal_odom:=false)
   ODOM_TOPIC="/odom"
   RVIZ_CFG="${SIM_WS}/config/sim_lio_nav.rviz"
   LOC_DESC="开环纯 FAST-LIO2 点云定位对照模式（无先验 PCD 纠偏）"
 else
-  LOC_ARGS=(lio:=false lio_odom_bridge:=false prior_pcd_reloc:=false ideal_odom:=true)
+  LOC_ARGS=(lio:=false lio_odom_bridge:=false prior_fastlio:=false prior_pcd_reloc:=false ideal_odom:=true)
   ODOM_TOPIC="/sim/chassis/odom"
   RVIZ_CFG="$(ros2 pkg prefix --share r2_nav)/config/nav2.rviz"
   LOC_DESC="3D 理想定位对照模式"
@@ -163,6 +190,7 @@ setsid ros2 launch "${SIM_WS}/launch/field.launch.py" \
   "lidar_height:=${MISSION_LIDAR_HEIGHT}" "lidar_pitch_deg:=${MISSION_LIDAR_PITCH_DEG}" \
   "arm_folded:=${MISSION_ARM_FOLDED}" "with_block:=${MISSION_WITH_BLOCK}" \
   "caster_collision:=${MISSION_CASTER_COLLISION}" \
+  "blocks_json:=${MISSION_BLOCKS_JSON}" \
   "spawn_x:=${MISSION_SPAWN_X}" "spawn_y:=${MISSION_SPAWN_Y}" \
   "surface_z:=${MISSION_SURFACE_Z}" "spawn_yaw:=${MISSION_SPAWN_YAW_RAD}" \
   > "${FIELD_LOG}" 2>&1 < /dev/null &

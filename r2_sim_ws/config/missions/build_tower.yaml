@@ -1,0 +1,246 @@
+# ==============================================================================
+# 任务名称：build_tower.yaml — 3D 物理地石双轮取石 + L1 公共建造区叠 2 层红石塔
+#
+# 功能说明：
+#   在真实 DART 重力、独立 350 mm 物理地石（实时进入 MID-360 点云）、可升降/开合夹爪、
+#   FAST-LIO2 + 先验 field.pcd 闭环重定位（彻底关闭理想定位）下，完整演练：
+#   1. 启动区离框 -> 地面绕西坡底 -> 锁 yaw=0° 四舵轮侧爬 9.73° 西坡 -> 过窄口入 L1；
+#   2. 切封口地图 L1.yaml 降速 0.50 m/s，驶至交接区外准备位并贴边伸爪，经 McuAction(GRAB)
+#      锁 STOP 抓起交接区东缘的 earth_block_1，抬高离地 6 cm 巡航；
+#   3. 经西南角望 L2 中央柱拉回定位，驶至 L1 南侧公共建造区绿框 l1_spot_shared_south (0, -2.70)
+#      放稳第 1 层（审计中心与倾角）；
+#   4. 模拟 R1 将第 2 块地石 earth_block_2 递送至交接区东缘，R2 折返抓取第 2 块；
+#   5. 驶回公共建造区外围先预升夹爪越过第 1 层塔顶（防撞翻石塔），再平移至绿框正上方
+#      自动叠放第 2 层（塔顶 z ≈ 1.30 m），最后退离并输出两块地石 3D 真值落塔审计。
+#
+# 运行：
+#   bash ~/r2_sim_ws/scripts/run_mission.sh --mission ~/r2_sim_ws/config/missions/build_tower.yaml --keep-open
+# ==============================================================================
+
+name: "红方3D物理抓石与双层叠塔全流程"
+description: "FAST-LIO2 + 先验 field.pcd 闭环重定位 + 350mm 物理刚体地石 + 可动夹爪双轮取石叠 2 层红石塔"
+version: 1
+
+sim:
+  robot_model: r2_real_3d
+  localization: prior_fastlio
+  prior_pcd: maps/field.pcd
+  initial_map: maps/ground.yaml
+  use_stvl: false
+  spawn:
+    x: -4.35
+    y: -5.15
+    surface_z: 0.0
+    yaw_deg: 90.0
+  lidar:
+    x: 0.0
+    y: 0.0
+    height: 0.44
+    pitch_deg: 10.0
+  chassis:
+    arm_folded: true
+    with_block: false
+    caster_collision: true
+  blocks:
+    # 开局场景不提前出现地石（spawn_on_start: false）；
+    # 待 R2 爬坡进入 L1 站稳后，由 deliver_block 动态在交接区东缘 (-3.20, -1.30) 分批生成。
+    - name: earth_block_1
+      spawn_on_start: false
+      color: red
+    - name: earth_block_2
+      spawn_on_start: false
+      color: red
+
+control:
+  settle_sec: 1.0
+  default_timeout_sec: 60.0
+  climb_speed: 0.32
+  shift_speed: 0.25
+
+steps:
+  - type: leave_box
+    name: "1_启动区直线离框"
+    target_y: -4.75
+    timeout_sec: 12.0
+
+  - type: nav_to
+    name: "2_地面绕行至西坡底并转正yaw=0°"
+    x: -3.50
+    y: 3.30
+    yaw_deg: 0.0
+
+  - type: climb_ramp
+    name: "3_锁yaw=0°四舵轮侧爬西坡至传递区"
+    target_x: -3.50
+    target_y: -1.30
+    yaw_deg: 0.0
+    speed: 0.32
+    mid_hold_sec: 0.0
+
+  - type: shift_to
+    name: "4_过1.00m窄口进入L1"
+    target_x: -2.25
+    target_y: -1.30
+    yaw_deg: 0.0
+    speed: 0.25
+
+  - type: switch_map
+    name: "5_切封口L1地图并清代价地图"
+    map: maps/L1.yaml
+
+  - type: set_speed
+    name: "6_台上降速至0.50m/s"
+    max_vel_xy: 0.50
+    max_vel_theta: 1.10
+
+  # ---- 第一轮：模拟 R1 递送第 1 块 -> R2 柔和转向 -75° 抓取 -> 南侧公共绿框 (0.00, -2.70) 建第 1 层 ----
+  - type: deliver_block
+    name: "7_模拟R1递送第1块地石至交接区东缘"
+    block: earth_block_1
+    x: -3.20
+    y: -1.30
+    z: 0.78
+    yaw_deg: 0.0
+
+  - type: shift_to
+    name: "8_交接区外柔和转至-75°(保留东南L2特征)"
+    target_x: -2.35
+    target_y: -1.18
+    yaw_deg: -75.0
+    speed: 0.22
+
+  - type: shift_to
+    name: "9_贴边伸爪对准第1块地石"
+    target_x: -2.74
+    target_y: -1.18
+    yaw_deg: -75.0
+    speed: 0.16
+
+  - type: grab_block
+    name: "10_抓取第1块地石并抬升巡航"
+    block: earth_block_1
+    tol_xy_m: 0.18
+    tol_yaw_deg: 22.0
+    cruise_lift_m: -0.085
+
+  - type: shift_to
+    name: "11_抱石退回L1安全走廊"
+    target_x: -2.30
+    target_y: -1.25
+    yaw_deg: -75.0
+    speed: 0.20
+
+  - type: nav_to
+    name: "12_经西南角望L2中央柱拉回定位"
+    x: -2.25
+    y: -2.25
+    yaw_deg: 45.0
+
+  - type: nav_to
+    name: "13_公共建造区外围接近位"
+    x: -0.80
+    y: -2.25
+    yaw_deg: 45.0
+
+  - type: shift_to
+    name: "14_右爪对准南侧公共绿框安全内侧(0,-2.60)"
+    target_x: -0.34
+    target_y: -2.26
+    yaw_deg: 45.0
+    speed: 0.16
+
+  - type: place_block
+    name: "15_落放第1层红地石并审计稳态"
+    layer: 1
+    target_x: 0.0
+    target_y: -2.60
+    clearance_m: 0.025
+    auto_stack: true
+
+  - type: shift_to
+    name: "16_退离第1层石塔至南廊中线"
+    target_x: -0.80
+    target_y: -2.25
+    yaw_deg: 45.0
+    speed: 0.18
+
+  # ---- 第二轮：模拟 R1 递送第 2 块 -> 折返取石 -> 外围预升叠放第 2 层 ----
+  - type: deliver_block
+    name: "17_模拟R1递送第2块地石至交接区东缘"
+    block: earth_block_2
+    x: -3.20
+    y: -1.30
+    z: 0.78
+    yaw_deg: 0.0
+
+  - type: nav_to
+    name: "18_折返西南角过渡"
+    x: -2.25
+    y: -2.25
+    yaw_deg: 45.0
+
+  - type: nav_to
+    name: "19_返回交接区外准备位(朝东望L2稳态校准)"
+    x: -2.30
+    y: -1.18
+    yaw_deg: 0.0
+
+  - type: shift_to
+    name: "20_柔和转至-75°并贴边伸爪对准第2块地石"
+    target_x: -2.74
+    target_y: -1.18
+    yaw_deg: -75.0
+    speed: 0.16
+
+  - type: grab_block
+    name: "21_抓取第2块地石并抬升巡航"
+    block: earth_block_2
+    tol_xy_m: 0.18
+    tol_yaw_deg: 22.0
+    cruise_lift_m: -0.085
+
+  - type: shift_to
+    name: "22_抱石退回L1安全走廊"
+    target_x: -2.30
+    target_y: -1.25
+    yaw_deg: -75.0
+    speed: 0.20
+
+  - type: nav_to
+    name: "23_经西南角望L2中央柱拉回定位"
+    x: -2.25
+    y: -2.25
+    yaw_deg: 45.0
+
+  - type: nav_to
+    name: "24_公共建造区外围预升位(离塔安全净空)"
+    x: -0.80
+    y: -2.25
+    yaw_deg: 45.0
+
+  - type: lift_claw
+    name: "25_外围预升夹爪越过第1层塔顶防撞塔"
+    layer: 2
+    clearance_m: 0.08
+
+  - type: shift_to
+    name: "26_高位平移至第1层正上方(0,-2.60)"
+    target_x: -0.34
+    target_y: -2.26
+    yaw_deg: 45.0
+    speed: 0.14
+
+  - type: place_block
+    name: "27_叠放第2层红地石并审计双层塔稳态"
+    layer: 2
+    target_x: 0.0
+    target_y: -2.60
+    clearance_m: 0.025
+    auto_stack: true
+
+  - type: shift_to
+    name: "28_退回南廊中线观察双层石塔"
+    target_x: -0.80
+    target_y: -2.25
+    yaw_deg: 45.0
+    speed: 0.18

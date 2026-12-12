@@ -15,7 +15,7 @@ SIM_WS="$(cd "${SCRIPT_DIR}/.." && pwd)"
 PORT="8788"
 NO_OPEN="0"
 FORCE_RESTART="0"
-REQUIRED_VERSION="2"
+REQUIRED_VERSION="3"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in

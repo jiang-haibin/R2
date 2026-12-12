@@ -77,6 +77,23 @@ bash ~/r2_ws/scripts/build_ros.sh
 ### 场景 4｜在 Gazebo 仿真中运行 `r2_nav` 全向导航
 直接按 `~/r2_sim_ws/README.md` 的 **「功能 1｜Nav2 鼠标指点导航」** 或 **「功能 2｜Nav2 一键自动验收」** 启动；`r2_nav` 的参数、动态切图、清残影和抱石自裁说明见 [`src/r2_nav/README.md`](src/r2_nav/README.md)。
 
+### 场景 5｜实车 / 仿真 10 秒点云活动包络盒标定（`tool/`）
+**什么时候用**：真车装好 MID-360 后，或夹爪/机械臂改版后，需要精确标定 `base_link` 下的车体与活动机构 3D 自裁盒（供 `r2_nav` `/cloud_filter` 与 `FAST-LIO2` `preprocess.cpp` 去除自家机构点云）。
+- 车停平地静止并启动雷达驱动（实机域 `81` 发 `/livox/lidar`），任意新终端无需先手动 `source`，直接一条命令运行：
+  ```bash
+  # 最推荐：前 3 秒静底建背景，后 10 秒单测某一个会动的机构（抗实验室杂物干扰）
+  bash ~/r2_ws/tool/run_measure_envelope.sh --mode diff --name claw   # 只动右侧夹爪（升降+开合+抱石）
+  bash ~/r2_ws/tool/run_measure_envelope.sh --mode diff --name arm    # 只动左侧机械臂（全行程摆动）
+
+  # 一次 10 秒录全车（同时活动夹爪与机械臂，自动拆出 body_box / claw_block_box / arm_box）
+  bash ~/r2_ws/tool/run_measure_envelope.sh
+
+  # 仿真域 87 联调 / 离线演示自测
+  bash ~/r2_ws/tool/run_measure_envelope.sh --sim
+  bash ~/r2_ws/tool/run_measure_envelope.sh --demo
+  ```
+- 默认采用居中 `44 cm / 10°` 外参（支持 `--lidar-mount front` 或 `--lidar-x/--lidar-height/--lidar-pitch-deg` 覆盖），自动兼容 `CustomMsg` / `PointCloud2`，经 26-邻域体素去噪与地板保护（`z_min ≥ 0.03 m`）后打印推荐裁剪盒、`ros2 param set` 命令、`preprocess.cpp` 参考片段，并自动保存 JSON 报告到 `~/robot_data/calibration/`。离线单测：`python3 -m unittest ~/r2_ws/tests/test_measure_envelope.py -v`。
+
 ---
 
 ## 三、核心 ROS 2 接口约定（默认根命名空间 `/`）

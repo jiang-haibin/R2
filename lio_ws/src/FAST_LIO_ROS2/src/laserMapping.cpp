@@ -121,6 +121,13 @@ pcl::VoxelGrid<PointType> downSizeFilterSurf;
 pcl::VoxelGrid<PointType> downSizeFilterMap;
 
 KD_TREE<PointType> ikdtree;
+string prior_map_path = "";
+bool freeze_prior_map = false;
+double prior_voxel_size = 0.06;
+double prior_max_match_sq_dist = 5.0;
+vector<double> prior_init_pos(3, 0.0);
+vector<double> prior_init_quat = {0.0, 0.0, 0.0, 1.0};
+
 
 V3F XAxisPoint_body(LIDAR_SP_LEN, 0.0, 0.0);
 V3F XAxisPoint_world(LIDAR_SP_LEN, 0.0, 0.0);
@@ -713,7 +720,7 @@ void h_share_model(state_ikfom &s, esekfom::dyn_share_datastruct<double> &ekfom_
         {
             /** Find the closest surfaces in the map **/
             ikdtree.Nearest_Search(point_world, NUM_MATCH_POINTS, points_near, pointSearchSqDis);
-            point_selected_surf[i] = points_near.size() < NUM_MATCH_POINTS ? false : pointSearchSqDis[NUM_MATCH_POINTS - 1] > 5 ? false : true;
+            point_selected_surf[i] = points_near.size() < NUM_MATCH_POINTS ? false : pointSearchSqDis[NUM_MATCH_POINTS - 1] > prior_max_match_sq_dist ? false : true;
         }
 
         if (!point_selected_surf[i]) continue;
@@ -839,6 +846,12 @@ public:
         this->declare_parameter<int>("pcd_save.interval", -1);
         this->declare_parameter<vector<double>>("mapping.extrinsic_T", vector<double>());
         this->declare_parameter<vector<double>>("mapping.extrinsic_R", vector<double>());
+        this->declare_parameter<string>("prior.map_path", "");
+        this->declare_parameter<bool>("prior.freeze_map", false);
+        this->declare_parameter<double>("prior.voxel_size", 0.06);
+        this->declare_parameter<double>("prior.max_match_sq_dist", 5.0);
+        this->declare_parameter<vector<double>>("prior.init_pos", vector<double>{0.0, 0.0, 0.0});
+        this->declare_parameter<vector<double>>("prior.init_quat", vector<double>{0.0, 0.0, 0.0, 1.0});
 
         this->get_parameter_or<bool>("publish.path_en", path_en, true);
         this->get_parameter_or<bool>("publish.effect_map_en", effect_pub_en, false);
@@ -875,6 +888,12 @@ public:
         this->get_parameter_or<int>("pcd_save.interval", pcd_save_interval, -1);
         this->get_parameter_or<vector<double>>("mapping.extrinsic_T", extrinT, vector<double>());
         this->get_parameter_or<vector<double>>("mapping.extrinsic_R", extrinR, vector<double>());
+        this->get_parameter_or<string>("prior.map_path", prior_map_path, "");
+        this->get_parameter_or<bool>("prior.freeze_map", freeze_prior_map, false);
+        this->get_parameter_or<double>("prior.voxel_size", prior_voxel_size, 0.06);
+        this->get_parameter_or<double>("prior.max_match_sq_dist", prior_max_match_sq_dist, 5.0);
+        this->get_parameter_or<vector<double>>("prior.init_pos", prior_init_pos, vector<double>{0.0, 0.0, 0.0});
+        this->get_parameter_or<vector<double>>("prior.init_quat", prior_init_quat, vector<double>{0.0, 0.0, 0.0, 1.0});
 
         RCLCPP_INFO(this->get_logger(), "p_pre->lidar_type %d", p_pre->lidar_type);
 
@@ -995,7 +1014,7 @@ private:
             flg_EKF_inited = (Measures.lidar_beg_time - first_lidar_time) < INIT_TIME ? \
                             false : true;
             /*** Segment the map in lidar FOV ***/
-            lasermap_fov_segment();
+            if (!freeze_prior_map) lasermap_fov_segment();
 
             /*** downsample the feature points in a scan ***/
             downSizeFilterSurf.setInputCloud(feats_undistort);
@@ -1005,6 +1024,48 @@ private:
             /*** initialize the map kdtree ***/
             if(ikdtree.Root_Node == nullptr)
             {
+                if (freeze_prior_map && !prior_map_path.empty())
+                {
+                    pcl::PointCloud<pcl::PointXYZI>::Ptr raw_prior(new pcl::PointCloud<pcl::PointXYZI>());
+                    if (pcl::io::loadPCDFile<pcl::PointXYZI>(prior_map_path, *raw_prior) != 0 || raw_prior->empty())
+                    {
+                        RCLCPP_ERROR(this->get_logger(), "Failed to load prior PCD map: %s", prior_map_path.c_str());
+                        return;
+                    }
+                    Eigen::Vector3d t_mc(0.0, 0.0, 0.0);
+                    Eigen::Quaterniond q_mc(1.0, 0.0, 0.0, 0.0);
+                    if (prior_init_pos.size() == 3)
+                        t_mc = Eigen::Vector3d(prior_init_pos[0], prior_init_pos[1], prior_init_pos[2]);
+                    if (prior_init_quat.size() == 4)
+                    {
+                        q_mc = Eigen::Quaterniond(prior_init_quat[3], prior_init_quat[0], prior_init_quat[1], prior_init_quat[2]);
+                        q_mc.normalize();
+                    }
+                    Eigen::Matrix3d R_cm = q_mc.toRotationMatrix().transpose();
+                    PointCloudXYZI::Ptr prior_cam(new PointCloudXYZI());
+                    prior_cam->points.reserve(raw_prior->points.size());
+                    for (const auto &pt : raw_prior->points)
+                    {
+                        if (!std::isfinite(pt.x) || !std::isfinite(pt.y) || !std::isfinite(pt.z)) continue;
+                        Eigen::Vector3d p_c = R_cm * (Eigen::Vector3d(pt.x, pt.y, pt.z) - t_mc);
+                        PointType dst;
+                        dst.x = static_cast<float>(p_c.x());
+                        dst.y = static_cast<float>(p_c.y());
+                        dst.z = static_cast<float>(p_c.z());
+                        dst.intensity = pt.intensity;
+                        prior_cam->points.push_back(dst);
+                    }
+                    PointCloudXYZI::Ptr prior_down(new PointCloudXYZI());
+                    pcl::VoxelGrid<PointType> vg;
+                    vg.setLeafSize(prior_voxel_size, prior_voxel_size, prior_voxel_size);
+                    vg.setInputCloud(prior_cam);
+                    vg.filter(*prior_down);
+                    ikdtree.set_downsample_param(prior_voxel_size);
+                    ikdtree.Build(prior_down->points);
+                    RCLCPP_INFO(this->get_logger(), "Initialize the map kdtree (FROZEN PRIOR: %zu -> %zu pts from %s)",
+                                raw_prior->points.size(), prior_down->points.size(), prior_map_path.c_str());
+                    return;
+                }
                 RCLCPP_INFO(this->get_logger(), "Initialize the map kdtree");
                 if(feats_down_size > 5)
                 {
@@ -1071,7 +1132,7 @@ private:
 
             /*** add the feature points to map kdtree ***/
             t3 = omp_get_wtime();
-            map_incremental();
+            if (!freeze_prior_map) map_incremental();
             t5 = omp_get_wtime();
             
             /******* Publish points *******/

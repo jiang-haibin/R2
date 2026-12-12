@@ -94,7 +94,7 @@ ros2 launch ~/lio_ws/launch/scan.launch.py [algorithm:=fast|point] [save_pcd:=tr
 | **环境加载** | `source ~/lio_ws/scripts/activate_ros.sh` | 底层调用 `~/scripts/ros_env.sh --profile real`，一次性加载 Humble + `livox_ws` + `lio_ws`，默认锁实机域 `81`、`ROS_LOCALHOST_ONLY=1`（`~/livox_ws/scripts/activate_ros.sh` 只加载驱动不含定位包） |
 | **CustomMsg 驱动**（给算法用） | `ros2 launch livox_ros_driver2 msg_MID360_launch.py` | `xfer_format=1`，发 `livox_ros_driver2/msg/CustomMsg`，不启 RViz；FAST / Point 必须用这种格式 |
 | **PointCloud2 驱动**（单看原始点云） | `ros2 launch livox_ros_driver2 rviz_MID360_launch.py` | `xfer_format=0`，发标准 `PointCloud2`（`livox_frame`）并自带 RViz；**纯驱动不发 `/tf`**（RViz 提示 `No tf data` 属正常），且**不能与定位算法或 `scan.launch.py` 同时开** |
-| **FAST-LIO2 节点** | `ros2 run fast_lio fastlio_mapping --ros-args --params-file "$HOME/lio_ws/config/fastlio/mid360.yaml"` | `save_pcd:=true` 等价于追加 `-p publish.map_en:=true -p pcd_save.pcd_save_en:=true -p map_file_path:=<路径>` |
+| **FAST-LIO2 节点** | `ros2 run fast_lio fastlio_mapping --ros-args --params-file "$HOME/lio_ws/config/fastlio/mid360.yaml"` | `save_pcd:=true` 等价于追加 `-p publish.map_en:=true -p pcd_save.pcd_save_en:=true -p map_file_path:=<路径>`；支持 `prior.freeze_map:=true` 冻结先验图定位（默认 `false` 不影响扫图） |
 | **Point-LIO 节点** | `ros2 run point_lio pointlio_mapping --ros-args --params-file "$HOME/lio_ws/config/pointlio/mid360.yaml"` | `save_pcd:=true` 等价于追加 `-p pcd_save.pcd_save_en:=true`（退出写到 `~/lio_ws/src/Point-LIO/PCD/scans.pcd`） |
 | **RViz 界面** | `rviz2 -d "$HOME/lio_ws/config/scan.rviz"` | 兼容两套算法的 `/cloud_registered` 与 `/path`（勿用 `point_lio` 自带的 ROS 1 旧版 `loam_livox.rviz`） |
 

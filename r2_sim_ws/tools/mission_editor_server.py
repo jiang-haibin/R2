@@ -16,6 +16,7 @@ import argparse
 from datetime import datetime
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import importlib
 import json
 import os
 from pathlib import Path
@@ -29,15 +30,32 @@ from typing import Any, Callable
 from urllib.parse import parse_qs, urlparse
 import webbrowser
 
-SERVER_VERSION = 2
+SERVER_VERSION = 3
 TOOLS_DIR = Path(__file__).resolve().parent
 SIM_WS_DIR = TOOLS_DIR.parent
 DEFAULT_EXPORT_DIR = SIM_WS_DIR / 'config/missions'
 EDITOR_HTML_PATH = TOOLS_DIR / 'mission_editor.html'
 DEFAULT_HISTORY_PATH = Path.home() / '.cache/r2_mission_editor_history.json'
+_MISSION_RUNNER_MTIME: float | None = None
 
 if str(TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(TOOLS_DIR))
+
+
+def _get_mission_runner():
+    """加载 mission_runner；若磁盘源码更新则自动热重载，避免常驻进程沿用旧校验器。"""
+    global _MISSION_RUNNER_MTIME
+    import mission_runner
+    runner_file = Path(getattr(mission_runner, '__file__', TOOLS_DIR / 'mission_runner.py'))
+    try:
+        mtime = runner_file.stat().st_mtime
+    except OSError:
+        mtime = None
+    if mtime is not None and _MISSION_RUNNER_MTIME is not None and mtime != _MISSION_RUNNER_MTIME:
+        mission_runner = importlib.reload(mission_runner)
+    if mtime is not None:
+        _MISSION_RUNNER_MTIME = mtime
+    return mission_runner
 
 
 def _build_gui_env() -> dict[str, str]:
@@ -374,7 +392,7 @@ class MissionFileStore:
         step_count = None
         validation_warning = ''
         try:
-            import mission_runner
+            mission_runner = _get_mission_runner()
             with tempfile.NamedTemporaryFile('w', suffix='.yaml', delete=False, encoding='utf-8') as tf:
                 tf.write(content.replace('\r\n', '\n'))
                 tmp_path = Path(tf.name)
@@ -424,7 +442,7 @@ class MissionFileStore:
         mission_name = ''
         step_count = None
         try:
-            import mission_runner
+            mission_runner = _get_mission_runner()
             parsed = mission_runner.load_mission_yaml(p)
             mission_name = str(parsed.get('name', ''))
             step_count = len(parsed.get('steps', []))

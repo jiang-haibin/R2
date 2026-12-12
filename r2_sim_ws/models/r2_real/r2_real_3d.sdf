@@ -2,10 +2,12 @@
 <sdf version="1.8">
   <!-- R2 真实 SolidWorks 装配体 3D 物理爬坡模型（带重力、简化四舵轮全向驱动与可选后万向轮碰撞）。
        坐标约定（右手系，轮底行驶面 Z=0，底盘主框中心 XY=0）：
-         +X = 干净无机构侧（雷达安装与前倾方向；侧爬 yaw=0° 时朝东直视 L1/L2 赛场中心）
+         +X = 干净无机构侧（车头朝向与雷达俯倾方向；侧爬 yaw=0° 时朝东直视 L1/L2 赛场中心）
          -X = 外伸两只万向轮侧（后沿 -0.379 m，轮底离地 +0.0061 m）
          +Y = 左侧 R2 机械臂（宇树关节位于 (+0.00155, +0.2219, +0.31475) m）
          -Y = 右侧地块夹爪（右沿 -0.408 m，可选 350 mm 抱持地石；侧爬 yaw=0° 时朝西坡顶）
+       默认 MID-360 安装（2026-12-12 确认）：正装居中 (0.0, 0.0, 0.44 m)、向 +X 俯倾 10°；
+       并可通过 lidar_mount:=front 一键切回前横梁 (+0.275, 0.0, 0.40 m, 15°) 兜底方案。
        驱动方案：简化 4 舵轮（4 个 Z 轴舵向关节 + 4 个 Y 轴纯橡胶滚轮，各向同性摩擦 mu=mu2=1.5），
        精确匹配 pillars.stl 实测四轮位 (±0.1865, ±0.178) m 与轮半径 0.050 m，由 sim_swerve_drive.py
        将全向 Twist (vx, vy, wz) 解算为 4 舵角 + 4 轮速，正爬、侧爬与全向巡航均具备满抓地力无滚子侧滑。
@@ -32,10 +34,10 @@
         </surface>
       </collision>
 
-      <!-- 右侧夹爪包络碰撞盒（底面 Z=0.23 m，贴合实测 claw Z_min=0.222 m） -->
+      <!-- 右侧夹爪导轨背板防穿模碰撞盒（收窄至 Y∈[-0.300,-0.276]，与 -Y 抱持地石留 5 mm 净空，避免 DetachableJoint 附着时父子碰撞） -->
       <collision name="claw_collision">
-        <pose>0.04 -0.34 0.32 0 0 0</pose>
-        <geometry><box><size>0.55 0.13 0.18</size></box></geometry>
+        <pose>0.0 -0.288 0.31 0 0 0</pose>
+        <geometry><box><size>0.26 0.024 0.16</size></box></geometry>
         <surface>
           <friction>
             <ode><mu>0.4</mu><mu2>0.4</mu2></ode>
@@ -96,15 +98,15 @@
         </material>
       </visual>
 
-      <!-- 3. 右侧 (-Y) 地块夹爪与齿条导轨（金属浅灰） -->
-      <visual name="r2_claw">
+      <!-- 3. 夹爪层底盘静铝管（固定在主车架，不随夹爪升降） -->
+      <visual name="r2_claw_frame">
         <pose>0 0 0 0 0 0</pose>
         <geometry>
-          <mesh><uri>__R2_MESH_DIR__/claw.stl</uri></mesh>
+          <mesh><uri>__R2_MESH_DIR__/claw_frame.stl</uri></mesh>
         </geometry>
         <material>
-          <ambient>0.55 0.58 0.62 1</ambient>
-          <diffuse>0.68 0.71 0.75 1</diffuse>
+          <ambient>0.62 0.66 0.70 1</ambient>
+          <diffuse>0.72 0.76 0.80 1</diffuse>
         </material>
       </visual>
 
@@ -144,10 +146,18 @@
         </material>
       </visual>
 
-      <!-- 7. 雷达刚性支架底座与立柱（生根于干净侧上层横梁顶面 z=0.2574 m，随 lidar_height 自动伸缩） -->
+      <!-- 7. 雷达刚性支架（居中安装时保留跨接左右主框纵梁的顶面横担，前装于前横梁时由 launch 自动移除；立柱随 lidar_height 自动伸缩） -->
+      <visual name="r2_lidar_center_crossbar">
+        <pose>__LIDAR_X__ 0.0 0.2624 0 0 0</pose>
+        <geometry><box><size>0.040 0.540 0.010</size></box></geometry>
+        <material>
+          <ambient>0.60 0.65 0.70 1</ambient>
+          <diffuse>0.72 0.77 0.82 1</diffuse>
+        </material>
+      </visual>
       <visual name="r2_lidar_bracket_base">
-        <pose>__LIDAR_X__ __LIDAR_Y__ 0.2624 0 0 0</pose>
-        <geometry><box><size>0.055 0.110 0.010</size></box></geometry>
+        <pose>__LIDAR_X__ __LIDAR_Y__ 0.2644 0 0 0</pose>
+        <geometry><box><size>0.055 0.110 0.014</size></box></geometry>
         <material>
           <ambient>0.06 0.55 0.42 1</ambient>
           <diffuse>0.10 0.72 0.54 1</diffuse>
@@ -374,6 +384,96 @@
       </axis>
     </joint>
 
+    <!-- 右侧 (-Y) 可升降、平行对开地块夹爪关节链（1 竖直升降 + 2 对称开合夹指） -->
+    <link name="claw_carriage_link">
+      <pose relative_to="chassis_link">0 0 0 0 0 0</pose>
+      <gravity>true</gravity>
+      <inertial>
+        <pose>0.0 -0.27 0.31 0 0 0</pose>
+        <mass>0.6</mass>
+        <inertia><ixx>0.005</ixx><iyy>0.005</iyy><izz>0.005</izz></inertia>
+      </inertial>
+      <visual name="r2_claw_base">
+        <pose>0 0 0 0 0 0</pose>
+        <geometry>
+          <mesh><uri>__R2_MESH_DIR__/claw_base.stl</uri></mesh>
+        </geometry>
+        <material>
+          <ambient>0.48 0.52 0.58 1</ambient>
+          <diffuse>0.60 0.64 0.70 1</diffuse>
+        </material>
+      </visual>
+    </link>
+    <joint name="claw_lift_joint" type="prismatic">
+      <parent>chassis_link</parent>
+      <child>claw_carriage_link</child>
+      <axis>
+        <xyz>0 0 1</xyz>
+        <limit><lower>-0.16</lower><upper>0.76</upper><effort>120.0</effort><velocity>0.8</velocity></limit>
+        <dynamics><damping>2.0</damping></dynamics>
+      </axis>
+    </joint>
+
+    <link name="claw_finger_pos_x_link">
+      <pose relative_to="claw_carriage_link">0 0 0 0 0 0</pose>
+      <gravity>true</gravity>
+      <inertial>
+        <pose>0.195 -0.37 0.32 0 0 0</pose>
+        <mass>0.15</mass>
+        <inertia><ixx>0.001</ixx><iyy>0.001</iyy><izz>0.001</izz></inertia>
+      </inertial>
+      <visual name="r2_claw_finger_pos_x">
+        <pose>0 0 0 0 0 0</pose>
+        <geometry>
+          <mesh><uri>__R2_MESH_DIR__/claw_finger_pos_x.stl</uri></mesh>
+        </geometry>
+        <material>
+          <ambient>0.70 0.74 0.78 1</ambient>
+          <diffuse>0.84 0.88 0.92 1</diffuse>
+          <specular>0.35 0.35 0.35 1</specular>
+        </material>
+      </visual>
+    </link>
+    <joint name="claw_finger_pos_x_joint" type="prismatic">
+      <parent>claw_carriage_link</parent>
+      <child>claw_finger_pos_x_link</child>
+      <axis>
+        <xyz>1 0 0</xyz>
+        <limit><lower>0.0</lower><upper>0.085</upper><effort>40.0</effort><velocity>0.4</velocity></limit>
+        <dynamics><damping>0.8</damping></dynamics>
+      </axis>
+    </joint>
+
+    <link name="claw_finger_neg_x_link">
+      <pose relative_to="claw_carriage_link">0 0 0 0 0 0</pose>
+      <gravity>true</gravity>
+      <inertial>
+        <pose>-0.195 -0.37 0.32 0 0 0</pose>
+        <mass>0.15</mass>
+        <inertia><ixx>0.001</ixx><iyy>0.001</iyy><izz>0.001</izz></inertia>
+      </inertial>
+      <visual name="r2_claw_finger_neg_x">
+        <pose>0 0 0 0 0 0</pose>
+        <geometry>
+          <mesh><uri>__R2_MESH_DIR__/claw_finger_neg_x.stl</uri></mesh>
+        </geometry>
+        <material>
+          <ambient>0.70 0.74 0.78 1</ambient>
+          <diffuse>0.84 0.88 0.92 1</diffuse>
+          <specular>0.35 0.35 0.35 1</specular>
+        </material>
+      </visual>
+    </link>
+    <joint name="claw_finger_neg_x_joint" type="prismatic">
+      <parent>claw_carriage_link</parent>
+      <child>claw_finger_neg_x_link</child>
+      <axis>
+        <xyz>-1 0 0</xyz>
+        <limit><lower>0.0</lower><upper>0.085</upper><effort>40.0</effort><velocity>0.4</velocity></limit>
+        <dynamics><damping>0.8</damping></dynamics>
+      </axis>
+    </joint>
+
     <!-- 刚性前倾雷达子 link：原点位于 MID-360 光学中心，绕车体 +Y 轴正旋向车头 (+X 干净边) 俯倾。 -->
     <link name="mid360_link">
       <pose relative_to="chassis_link">__LIDAR_X__ __LIDAR_Y__ __LIDAR_Z__ 0 __MID360_PITCH_RAD__ 0</pose>
@@ -466,6 +566,35 @@
       <joint_name>rear_right_wheel_joint</joint_name>
       <topic>/sim/swerve/rr/wheel_cmd</topic>
     </plugin>
+
+    <!-- 右侧地块夹爪升降与双指对称开合位置闭环控制 -->
+    <plugin filename="libignition-gazebo-joint-position-controller-system.so"
+            name="ignition::gazebo::systems::JointPositionController">
+      <joint_name>claw_lift_joint</joint_name>
+      <topic>/sim/claw/lift_cmd</topic>
+      <use_velocity_commands>true</use_velocity_commands>
+      <cmd_max>0.6</cmd_max>
+      <p_gain>12.0</p_gain>
+    </plugin>
+    <plugin filename="libignition-gazebo-joint-position-controller-system.so"
+            name="ignition::gazebo::systems::JointPositionController">
+      <joint_name>claw_finger_pos_x_joint</joint_name>
+      <topic>/sim/claw/finger_pos_cmd</topic>
+      <use_velocity_commands>true</use_velocity_commands>
+      <cmd_max>0.35</cmd_max>
+      <p_gain>15.0</p_gain>
+    </plugin>
+    <plugin filename="libignition-gazebo-joint-position-controller-system.so"
+            name="ignition::gazebo::systems::JointPositionController">
+      <joint_name>claw_finger_neg_x_joint</joint_name>
+      <topic>/sim/claw/finger_neg_cmd</topic>
+      <use_velocity_commands>true</use_velocity_commands>
+      <cmd_max>0.35</cmd_max>
+      <p_gain>15.0</p_gain>
+    </plugin>
+
+    <!-- 可选：仿真多地石 DetachableJoint 动态注入位（由 field.launch.py 按 blocks 配置渲染） -->
+    __DETACHABLE_JOINTS__
 
     <!-- 完整 3D 里程计发布器（仅用于第三方误差审计，真雷达闭环模式不作为定位输入） -->
     <plugin filename="libignition-gazebo-odometry-publisher-system.so"

@@ -197,7 +197,7 @@ def generate_launch_description():
         ),
         DeclareLaunchArgument(
             'carrying_block', default_value='false', choices=['true', 'false'],
-            description='是否启用前方 350 mm 抱石 Self-CropBox 自裁盒',
+            description='是否启用右侧（-Y）350 mm 抱石 Self-CropBox 自裁盒',
         ),
         DeclareLaunchArgument('autostart', default_value='true', choices=['true', 'false']),
         DeclareLaunchArgument(

@@ -150,6 +150,18 @@ def main() -> None:
                 group = 'arm_open'
         elif '地块夹爪' in name or '夹爪' in name:
             group = 'claw'
+            # 同步拆出 r2_real_3d 可动夹爪分件（不影响旧版整体 claw.stl）
+            if '地块夹爪.STEP-1' in name:
+                # 注意前导空格避免误匹配父装配体前缀 "地块夹爪.STEP-1"
+                moving_keys = (' 夹爪.STEP-', 'M3X80铝柱', '夹爪连接板', '齿条3', '桥架螺母.STEP-3',
+                               '桥架螺母.STEP-4', '桥架螺母.STEP-5', '桥架螺母.STEP-6')
+                if any(k in name for k in moving_keys):
+                    sub = 'claw_finger_neg_x' if ctr[0] < 0.0 else 'claw_finger_pos_x'
+                else:
+                    sub = 'claw_base'
+            else:
+                sub = 'claw_frame'
+            buckets.setdefault(sub, []).append(vb)
         elif '万向轮' in name or 'H型加固腿' in name:
             group = 'casters'
         elif '带滑车升降' in name or '下层固定滑车' in name:
@@ -163,13 +175,17 @@ def main() -> None:
 
     # Gazebo 视觉渲染抽稀参数（约 6–10 mm 精度，肉眼清晰锐利，总文件约 1.5–2.5 MB）
     plan = {
-        'chassis':    (0.010, 1.5e-5),
-        'pillars':    (0.011, 1.5e-5),
-        'claw':       (0.008, 1.0e-5),
-        'arm_base':   (0.008, 1.0e-5),
-        'arm_open':   (0.007, 1.0e-5),
-        'arm_folded': (0.007, 1.0e-5),
-        'casters':    (0.007, 1.0e-5),
+        'chassis':           (0.010, 1.5e-5),
+        'pillars':           (0.011, 1.5e-5),
+        'claw':              (0.008, 1.0e-5),
+        'claw_frame':        (0.008, 1.0e-5),
+        'claw_base':         (0.007, 1.0e-5),
+        'claw_finger_neg_x': (0.006, 1.0e-5),
+        'claw_finger_pos_x': (0.006, 1.0e-5),
+        'arm_base':          (0.008, 1.0e-5),
+        'arm_open':          (0.007, 1.0e-5),
+        'arm_folded':        (0.007, 1.0e-5),
+        'casters':           (0.007, 1.0e-5),
     }
 
     print(f'输入零件: {len(stls)} 个（跳过车外散件 {skipped_outlier} 个、碎螺丝 {skipped_small} 个）')

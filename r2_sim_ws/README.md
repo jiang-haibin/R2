@@ -18,6 +18,7 @@ bash ~/r2_sim_ws/scripts/run_mission.sh
 bash ~/r2_sim_ws/scripts/run_mission.sh --keep-open
 
 # 切换其他预设任务（打开对应 YAML 顶部注释可查看详细路线说明）
+bash ~/r2_sim_ws/scripts/run_mission.sh --mission ~/r2_sim_ws/config/missions/build_tower.yaml --keep-open  # 3D 物理抓石 + 双层红石塔建造
 bash ~/r2_sim_ws/scripts/run_mission.sh --mission ~/r2_sim_ws/config/missions/build.yaml --keep-open
 bash ~/r2_sim_ws/scripts/run_mission.sh --mission ~/r2_sim_ws/config/missions/quick.yaml --keep-open
 bash ~/r2_sim_ws/scripts/run_mission.sh --mission ~/r2_sim_ws/config/missions/stress.yaml --keep-open
@@ -37,11 +38,12 @@ bash ~/r2_sim_ws/scripts/run_mission.sh --mission ~/r2_sim_ws/config/missions/st
 | **功能 4｜手动扫图与 FAST-LIO2 建图** | 不开 MCU/Nav2，键盘移动虚拟 MID-360，看 FAST-LIO2 误差并存 `.pcd` | 3～4 | Gazebo + FAST-LIO2 + 误差工具 + 键盘 | [前往功能 4](#功能-4手动扫图与-fast-lio2-定位误差测试) |
 | **功能 5｜先验 `.pcd` 闭环重定位 3D 侧爬与 L1 全流程一键演示** | **1 条命令**，FAST-LIO2 + 先验 `.pcd` 动态纠偏 + 四舵轮侧爬西坡 + 红方 L1 环巡（RViz2 看 3D 点云） | **1** | `r2_real_3d`（四舵轮）+ **FAST-LIO2** + **`pcd_localizer`** + `r2_nav` + 3D 点云 RViz2 | [前往功能 5](#功能-53d-重力爬坡与红方-l1-一键全流程) |
 
-> **关键区别**：功能 1、2 用的是**理想定位**（`ideal_odom:=true lio:=false`，独立测试 Nav2）；功能 4、5 用的是 **FAST-LIO2 雷达点云定位**（`lio:=true ideal_odom:=false`，功能 5 默认同时开启 `lio_odom_bridge:=true prior_pcd_reloc:=true` 形成“FAST-LIO2 连续里程计 + 先验 `maps/field.pcd` 动态 `map→odom` 重定位”闭环）。`field.launch.py` 会**强制拦截**同时开启理想定位与 LIO，避免争抢 TF。
+> **关键区别**：功能 1、2 用的是**理想定位**（`ideal_odom:=true lio:=false`，独立测试 Nav2）；功能 4、5 用的是 **FAST-LIO2 雷达点云定位**（`lio:=true ideal_odom:=false`）。自 2026-12-12 起，功能 5（`run_mission.sh` 及全部官方预设任务 YAML）默认启用**单系统冻结先验图 `Prior-Map FAST-LIO2`**（`prior_fastlio:=true`，前端启动载入冻结 `maps/field.pcd` 到 `ikd-Tree`，`sq_dist=0.64`，零外挂后端）；同时完整保留 `--legacy-reloc`（旧双层 `FAST-LIO2 + pcd_localizer`）、`--open-loop-lio`（开环对照）与 `--ideal-odom`（理想定位对照）一键切换。`field.launch.py` 会**强制拦截**互斥定位开关，避免争抢 TF。
 >
-> **真车 STL 与 3D 四舵轮爬坡模型切换（2026-12-09 新增，12-10 升级四舵轮）**：在功能 1～4 的终端 1 命令末尾加上 `robot_model:=r2_real`（无重力平面）或 `robot_model:=r2_real_3d`（带重力 + 简化四舵轮全向驱动 + 真实轮位与弹性后万向轮碰撞），即可切换到真实 SolidWorks 分色车体（干净无机构边为 `+X`、右夹爪 `-Y`、左机械臂 `+Y`、后万向轮 `-X`，默认雷达在干净边横梁 `x=+0.275 m`、高度 `lidar_height:=0.40`、外倾 `lidar_pitch_deg:=15.0`，大臂折叠 `arm_folded:=true`）：
-> - 切换 **40 cm / 15°** 方案：`robot_model:=r2_real lidar_height:=0.40 lidar_pitch_deg:=15.0`
-> - 切换 **45 cm / 15°** 方案：`robot_model:=r2_real lidar_height:=0.45 lidar_pitch_deg:=15.0`
+> **真车 STL 与 3D 四舵轮爬坡模型切换（2026-12-09 新增，12-10 升级四舵轮，12-12 默认切至正装居中 `44 cm / 10°`）**：在功能 1～4 的终端 1 命令末尾加上 `robot_model:=r2_real`（无重力平面）或 `robot_model:=r2_real_3d`（带重力 + 简化四舵轮全向驱动 + 真实轮位与弹性后万向轮碰撞），即可切换到真实 SolidWorks 分色车体（干净无机构边为 `+X`、右夹爪 `-Y`、左机械臂 `+Y`、后万向轮 `-X`，默认雷达**正装居中 `x=0.0 m, y=0.0 m`、光心高 `lidar_height:=0.44`、前倾 `lidar_pitch_deg:=10.0`**，附带顶面跨接横担 visual，大臂折叠 `arm_folded:=true`）：
+> - 默认 **居中 `44 cm / 10°`（`M5`）**：`robot_model:=r2_real_3d`（等价显式传 `lidar_mount:=center`）
+> - 一键切回旧 **前装 `40 cm / 15°`（`M1` 兜底）**：`robot_model:=r2_real_3d lidar_mount:=front`（或在 `run_mission.sh` 后加 `--front-lidar`，前装时跨接横担自动隐藏）
+> - 一键切换 **前装 `45 cm / 15°`**：`robot_model:=r2_real_3d lidar_mount:=front_45`（任意显式传入的 `lidar_x`/`lidar_y`/`lidar_height`/`lidar_pitch_deg` 始终优先覆盖预设）
 > - 附加工况开关：`arm_folded:=false`（大臂斜伸作业态）、`with_block:=true`（右侧夹爪显示 `350 mm` 抱持地石）、`caster_collision:=true|false`（仅 `r2_real_3d` 有效，开关车尾万向轮碰撞）。
 > - 要直接演示 3D 重力爬坡与红方 L1 全流程，请直接使用 [功能 5](#功能-53d-重力爬坡与红方-l1-一键全流程)。
 
@@ -292,7 +294,7 @@ python3 ~/r2_sim_ws/tools/ramp_entry_smoke.py --stage ramp --odom-topic /odom --
 
 ### 1. 更换出生位置与测试层（适用于功能 1～4 及功能 5 方式 B 的终端 1）
 
-雷达光心默认位于本次轮下水平行驶面上方 **`0.60 m`**（`r2_real` / `r2_real_3d` 默认 `0.40 m`），换层时同时传该层的平面坐标和 `surface_z`（绝对高度仍可用 `spawn_z` 覆盖）：
+雷达光心默认位于本次轮下水平行驶面上方 **`0.60 m`**（`r2_real` / `r2_real_3d` 默认居中 **`0.44 m / 10°`**，`lidar_mount:=front` 为前装 `0.40 m / 15°`），换层时同时传该层的平面坐标和 `surface_z`（绝对高度仍可用 `spawn_z` 覆盖）：
 
 | 目标层 | 终端 1 追加参数 | 对应雷达光心场地 Z（`mid360` 默认） | 功能 1/2 终端 2 配套地图 |
 | --- | --- | :---: | --- |
@@ -334,8 +336,9 @@ ros2 service call /map_server/load_map nav2_msgs/srv/LoadMap "{map_url: '$HOME/r
 ros2 service call /global_costmap/clear_entirely_global_costmap nav2_msgs/srv/ClearEntireCostmap '{}'
 ros2 service call /local_costmap/clear_entirely_local_costmap nav2_msgs/srv/ClearEntireCostmap '{}'
 
-# 开关前方 350 mm 抱石 Self-CropBox 点云自裁盒（use_stvl:=true 时有效）
+# 开关右侧（-Y）350 mm 抱石 Self-CropBox 点云自裁盒（use_stvl:=true 时有效；抬升叠塔可热调 block_box Z 区间）
 ros2 param set /cloud_filter carrying_block true
+ros2 param set /cloud_filter block_box "[-0.21, 0.21, -0.69, -0.27, 0.35, 0.82]"
 ```
 
 ### 4. 高频报错排障表
@@ -359,16 +362,16 @@ ros2 param set /cloud_filter carrying_block true
 | 相对路径 | 职责 |
 | --- | --- |
 | [`worlds/nvwa_v3.sdf`](worlds/nvwa_v3.sdf) | 女娲补天竞技赛 V3 固定几何与地面标识（原点在场地中心，X 东、Y 北、Z 上） |
-| [`models/`](models/README.md) | 简化模型 `mid360.sdf` 与真车 SW 分色轻量化模型 `r2_real/{r2_real.sdf, r2_real_3d.sdf, meshes/*.stl}` |
-| [`config/field_bridge.yaml`](config/field_bridge.yaml) | Gazebo ↔ ROS 2 话题桥接（`/clock`、`/livox/imu`、速度、`/sim/chassis/odom` 及四舵轮 8 个关节命令） |
+| [`models/`](models/README.md) | 简化模型 `mid360.sdf`、标准 350 mm 物理刚体地石 `earth_block.sdf` 与真车 SW 分色模型 `r2_real/{r2_real.sdf, r2_real_3d.sdf, meshes/*.stl}`（含 3 关节可动夹爪） |
+| [`config/field_bridge.yaml`](config/field_bridge.yaml) | Gazebo ↔ ROS 2 基础话题桥接（含地石时由 `field.launch.py` 自动追加夹爪 3 关节与各块地石 `odom/state/attach/detach` 桥接） |
 | [`config/mid360_fastlio.yaml`](config/mid360_fastlio.yaml) | 功能 4 / 5 中 FAST-LIO2 的话题、点云滤波与零外参配置 |
 | [`config/sim_lio_nav.rviz`](config/sim_lio_nav.rviz) / [`config/pcd_viewer.rviz`](config/pcd_viewer.rviz) | 3D 点云导航综合视图（`/prior_pcd_map` + `/Laser_map` + `/cloud_registered` + `/map`） / `view_pcd.py` 回看视图 |
-| [`launch/field.launch.py`](launch/field.launch.py) | 统一仿真启动入口（按参数切换功能 1～5、支持 `lio_odom_bridge:=true`、`prior_pcd_reloc:=true`、四舵轮驱动与域隔离） |
-| [`scripts/activate_ros.sh`](scripts/activate_ros.sh) / [`scripts/build_ros.sh`](scripts/build_ros.sh) / [`scripts/run_mission.sh`](scripts/run_mission.sh) / [`scripts/edit_mission.sh`](scripts/edit_mission.sh) | 环境加载 / 插件隔离构建 / 统一 YAML 任务一键运行 / 可视化任务工作台启动 |
+| [`launch/field.launch.py`](launch/field.launch.py) | 统一仿真启动入口（按参数切换功能 1～5、支持 `lidar_mount:=center\|front\|front_45`、`lio_odom_bridge:=true`、`prior_fastlio:=true`、`prior_pcd_reloc:=true`、四舵轮驱动与域隔离） |
+| [`scripts/activate_ros.sh`](scripts/activate_ros.sh) / [`scripts/build_ros.sh`](scripts/build_ros.sh) / [`scripts/run_mission.sh`](scripts/run_mission.sh) / [`scripts/edit_mission.sh`](scripts/edit_mission.sh) | 环境加载 / 插件隔离构建 / 统一 YAML 任务一键运行（支持 `--front-lidar` / `--legacy-reloc` 对照切换） / 可视化任务工作台启动 |
 | [`tools/gen_2d_maps.py`](tools/gen_2d_maps.py) / [`tools/gen_field_pcd.py`](tools/gen_field_pcd.py) / `maps/` | 从 `nvwa_v3.sdf` 导出 `ground`/`L1`/`L2`/`L1_open` 二维占据图、`waypoints.yaml` 与标准先验点云 `maps/field.pcd` |
-| [`tools/sim_ideal_odom.py`](tools/sim_ideal_odom.py) / [`tools/lio_odom_bridge.py`](tools/lio_odom_bridge.py) / [`tools/pcd_localizer.py`](tools/pcd_localizer.py) / [`tools/sim_swerve_drive.py`](tools/sim_swerve_drive.py) | 理想定位适配 / FAST-LIO2 6-DoF 里程计桥接 / 先验 `field.pcd` 退化感知 4-DoF 重定位 / 简化四舵轮逆运动学 |
-| [`tools/mission_runner.py`](tools/mission_runner.py) / [`tools/mission_editor_server.py`](tools/mission_editor_server.py) / [`tools/mission_editor.html`](tools/mission_editor.html) | 统一 YAML 任务执行器、本机回环工作台服务与单页可视化场地任务编辑器 |
-| `config/missions/{demo,quick,build,stress}.yaml` | 预设仿真任务配置文件（顶部注释详述目标、路线与参数） |
+| [`tools/sim_ideal_odom.py`](tools/sim_ideal_odom.py) / [`tools/lio_odom_bridge.py`](tools/lio_odom_bridge.py) / [`tools/pcd_localizer.py`](tools/pcd_localizer.py) / [`tools/sim_swerve_drive.py`](tools/sim_swerve_drive.py) / [`tools/sim_manipulator.py`](tools/sim_manipulator.py) | 理想定位适配 / FAST-LIO2 6-DoF 里程计桥接（含 `/localization/odom` 与 `/prior_pcd_map` 可视化） / 旧双层先验 `field.pcd` 4-DoF 重定位 / 简化四舵轮逆运动学 / 右侧夹爪与 3D 地石抓放、500 mm 绿框四顶角得分与叠塔稳态审计节点 |
+| [`tools/mission_runner.py`](tools/mission_runner.py) / [`tools/mission_editor_server.py`](tools/mission_editor_server.py) / [`tools/mission_editor.html`](tools/mission_editor.html) | 统一 YAML 任务执行器（支持 `grab_block`/`place_block`/`lift_claw`/`deliver_block` 与精对位 `tol_xy_m`/`tol_yaw_deg`）、本机回环工作台服务与单页可视化场地任务编辑器 |
+| `config/missions/{demo,quick,build,build_tower,dual_shared_place,stress}.yaml` | 预设仿真任务配置文件（默认居中 `44 cm / 10°` + 冻结先验图 `prior_fastlio`；顶部注释详述目标、路线与参数） |
 | [`tools/nav_ab_smoke.py`](tools/nav_ab_smoke.py) / [`tools/ramp_entry_smoke.py`](tools/ramp_entry_smoke.py) / [`tools/teleop.py`](tools/teleop.py) / [`tools/lio_error.py`](tools/lio_error.py) / [`tools/view_pcd.py`](tools/view_pcd.py) | 自动验收脚本、键盘控制、SE(3) 实时误差统计与 PCD 回看工具 |
 
 上位机 MID-360 扫描插件构建于 `~/r2_sim_ws/install/`（重编命令：`bash ~/r2_sim_ws/scripts/build_ros.sh --packages-select livox_mid360_gz_sim`）；FAST-LIO2 独立构建于 `~/lio_ws/install/`；`r2_nav` / `r2_mcu` 等业务包构建于 `~/r2_ws/install/`。
@@ -378,8 +381,8 @@ ros2 param set /cloud_filter carrying_block true
 1. **非重复扫描模拟**：使用固定版本 [`livox_mid360_gz_sim`](https://github.com/jongbob1918/livox_mid360_gz_sim_ros2/tree/f098433a5d662041392d45dee75df1a6b05c74b9)，按 `mid360-real-centr.csv`（800,000 条射线图案）以 10 Hz、每帧采 10,000 条射线与 SDF 碰撞体求交，直接发布 `livox_ros_driver2/msg/CustomMsg`（`/livox/lidar`）、`PointCloud2`（`/livox/lidar/points`）和真值 `/sim/ground_truth/odometry`。
 2. **速度与定位数据流**：
    - **功能 1 / 2（Nav2 理想定位）**：`controller_server → /cmd_vel_nav_raw → velocity_smoother → /cmd_vel_nav → r2_mcu → /sim/chassis/cmd_vel → Gazebo`；反馈由 `/sim/chassis/odom → sim_ideal_odom.py → /odom + TF` 闭环。
-   - **功能 5（FAST-LIO2 + 先验 `field.pcd` 闭环重定位 + 四舵轮侧爬）**：`r2_real_3d` 经 `r2_mcu → /sim/chassis/cmd_vel → sim_swerve_drive.py → /sim/swerve/{fl,fr,rl,rr}/{steer,wheel}_cmd → Gazebo` 驱动四舵轮；定位完全不消费真值，由 `FAST-LIO2 (/Odometry) → lio_odom_bridge.py → /odom + TF (odom→base_link)` 与 `pcd_localizer.py`（消费 `/cloud_registered_body` 与 `maps/field.pcd`，唯一发布动态 `map→odom` 与 `/localization/odom`）闭环。
-   - **功能 4（FAST-LIO2 扫图）**：`teleop.py → /sim/mid360/cmd_vel → Gazebo`；FAST-LIO2 消费 `/livox/lidar` 与 `/livox/imu` 发布 `/Odometry`，`lio_error.py` 独立对齐真值统计误差。
+   - **功能 5（默认：单系统冻结先验图 `Prior-Map FAST-LIO2` + 居中 `44 cm / 10°` 雷达 + 四舵轮侧爬）**：`r2_real_3d` 经 `r2_mcu → /sim/chassis/cmd_vel → sim_swerve_drive.py → /sim/swerve/{fl,fr,rl,rr}/{steer,wheel}_cmd → Gazebo` 驱动四舵轮；定位完全不消费真值，`fastlio_mapping` 启动一次将 `maps/field.pcd` 变换至 `camera_init` 构建并冻结 `ikd-Tree`（`prior.freeze_map:=true`、`prior.voxel_size:=0.05`、`prior.max_match_sq_dist:=0.64`，零外挂后端），`lio_odom_bridge.py` 转换发布静态 `map→odom`、动态 `odom→base_link`、`/odom`、`/localization/odom` 及一次性 `/prior_pcd_map` 可视化；追加 `--legacy-reloc` 可一键切回旧双层 `FAST-LIO2 + pcd_localizer` 对照。
+   - **功能 4（FAST-LIO2 扫图）**：`teleop.py → /sim/mid360/cmd_vel → Gazebo`；`prior.freeze_map` 默认 `false` 保持标准建图，FAST-LIO2 消费 `/livox/lidar` 与 `/livox/imu` 发布 `/Odometry`，`lio_error.py` 独立对齐真值统计误差。
 3. **当前已验证基线与已知边界**：
-   - **已验证**：`demo.yaml`（启动区 → 侧爬西坡 → L1 全域 9 点，111.51 s，先验重定位均值 4.86 ms / RMSE 1.83 cm，终点真值误差 6.23 cm / 0.65°）、`quick.yaml`（6 步 45.37 s，误差 1.22–4.22 cm）与 `build.yaml`（上坡 → 交接区抓石 → 南侧公共建造区停稳，65.68 s，终点误差 2.02 cm / 0.32°）。
-   - **待优化项**：无场馆外墙仿真中，交接区外朝正南 `yaw=-90°` 时缺乏 Y 向大立墙导致退化保护短暂冻结 Y 轴更新（局部偏移约 12 cm，转向看见 L2 立即自愈至 1.01 cm）；此外动态障碍物、机构故障注入与真实舵轮转舵动力学待后续补齐。
+   - **已验证（2026-12-12 居中 `44 cm / 10°` + 冻结先验图 `Prior-Map FAST-LIO2` 新默认）**：`dual_shared_place.yaml`（37 步 `138.11 s` 全通关）：出生点 → 侧爬西坡 → 两次交接区朝南 `-90°` 正交抓石定位真值误差 **`0.55 / 0.57 cm`**（抓偏 `3.8 / 4.5 mm`），**南公共区**红方无越线落放 `(-0.005, -2.692)`（`0.0°` 稳立，**`[绿框内得分 余量 +2.12 cm]`**），**北公共区**对位定位 **`0.39 cm / 0.01°`**、落放 `(-0.015, +2.695)`（`0.0°` 稳立，**`[绿框内得分 余量 +4.19 cm]`**）；旧方案并存回归 `quick.yaml --legacy-reloc`（`44.90 s`、终点 `1.46 cm`）与 `--front-lidar`（`44.69 s`）均通过且零残留。历史基线另含 `demo.yaml`、`build.yaml` 及 `build_tower.yaml`（28 步双层红石塔顶高 `0.950 / 1.300 m`、倾角 `0.00°`）。
+   - **待推进项**：实机落地冻结先验图前须补齐开机静置粗对齐（消除人工摆车 `5–10 cm / 3–5°` 初值偏置）与赛前扫图去人墙/动态物/调平流程；另当前 115° 估算折臂 `arm_folded.stl` 穿过车体中心 `z ∈ [0.382, 0.482] m` 与居中雷达视觉重叠（`arm_open.stl` 完全净空），待与机械组核对实车折臂空间；STVL 绕塔避障、`r2_task` 动作超时重试与真实舵轮转舵动力学待后续补齐。

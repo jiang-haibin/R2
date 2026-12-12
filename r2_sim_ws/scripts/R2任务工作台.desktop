@@ -1,0 +1,9 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=R2任务工作台
+Comment=按需启动本机直写服务并打开 R2 仿真任务可视化工作台（支持指定目录导出与最近打开联动）
+Exec=/home/rc/r2_sim_ws/scripts/edit_mission.sh
+Icon=applications-engineering
+Terminal=false
+Categories=Development;

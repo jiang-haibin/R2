@@ -592,8 +592,12 @@
       "tasks/r2_workspace/README.md"
     ],
     "mcu-protocol": [
-      "R2 串口电控评审稿与样帧",
+      "串口协议可编辑原稿与样帧",
       "tasks/r2_workspace/serial_protocol_v1.md"
+    ],
+    "mcu-review": [
+      "R2 串口联合评审稿 · PDF 与确认单",
+      "tasks/r2_workspace/output/pdf/R2-serial-review.pdf"
     ],
     "mcu-explorer": [
       "串口实验室 · 逐字节拆包与机构演示",
@@ -698,12 +702,65 @@
     "sim-pickup-build-qa": [
       "上坡抓石到公共建造区实测与漂移记录 (12-11)",
       "tasks/simulation_environment_setup/qa/2026-12-11-pickup-to-shared-build.json"
+    ],
+    "sim-build-tower-qa": [
+      "3D 物理地石抓取与双层红石塔全流程验收 (12-11)",
+      "tasks/simulation_environment_setup/qa/2026-12-11-earth-block-build-tower.json"
+    ],
+    "sim-loc-ablation-20261212": [
+      "60 组 MID-360 定位算法与位姿消融总报告 (12-12)",
+      "tasks/simulation_environment_setup/experiments/loc_ablation_20261212/REPORT.md"
+    ],
+    "sim-loc-full24-20261212": [
+      "24 组真车自遮挡全流程双公共区落石报告 (12-12)",
+      "tasks/simulation_environment_setup/experiments/loc_ablation_20261212/REPORT_FULL_24.md"
+    ],
+    "r2-envelope-tool": [
+      "实车 10 秒点云活动包络标定脚本 (12-12)",
+      "tasks/r2_workspace/r2_ws/tool/measure_envelope.py"
     ]
   },
   "history": [
     {
+      "date": "2026-12-12",
+      "changes": [
+        {
+          "task": "loc-mount",
+          "text": "新增实车/仿真 10 秒点云活动包络盒标定工具 r2_ws/tool/measure_envelope.py 与一键入口 run_measure_envelope.sh（支持 all 三区拆分、diff 3 秒静底减法精准抠夹爪/机械臂活动包络、26-邻域体素去噪与地板保护，自动兼容 CustomMsg/PointCloud2，直出 r2_nav 参数命令与 preprocess.cpp 片段并存 JSON）并同步至上位机3；双端 SHA-256 一致、5/5 单元测试全绿，实机环境 CustomMsg/PointCloud2 导入校验通过。"
+        },
+        {
+          "task": "sim-lio",
+          "text": "将冻结先验图 Prior-Map FAST-LIO2 正式合入 /home/rc/lio_ws（prior.freeze_map 默认 false 不影响扫图，build_ros.sh 40.7 s 编译通过）与 r2_sim_ws（prior_fastlio 为新默认，保留 --legacy-reloc 切回旧双层 pcd_localizer）；同步新增 500 mm 绿框真实旋转四顶角审计、收紧 shift_to 精对位容差并新增红方不越线双公共区任务 dual_shared_place.yaml（备份于 /home/rc/robot_data/deployment/prior-fastlio-merge-20261212/ 与 r2-place-fix-20261212/）。上位机3 域 87 实跑 37 步通关（138.11 s）：两次交接区朝南 -90° 抓石误差 0.55 / 0.57 cm（抓偏 3.8 / 4.5 mm），南公共区 [绿框内得分 余量 +2.12 cm]（0.0°），北公共区对位误差 0.39 cm / 0.01°、[绿框内得分 余量 +4.19 cm]（0.0°）；--legacy-reloc 旧方案回归 6/6 通过，零残留。"
+        },
+        {
+          "task": "comm-protocol",
+          "text": "整理 16 页 R2 串口联合评审稿与确认单。只读核对上位机3的 Nav2 控制器、平滑器均配 20 Hz，比较 20/40/50 Hz 下发间隔，首轮建议试发 50 Hz、回 20 Hz。本机 C 与 Python 交叉核验 23 条样帧，检出 2,128 个单比特错误。实测频率、超时、驻停与扩展约定待双方评审。"
+        },
+        {
+          "task": "sim-model",
+          "text": "按用户授权将正装居中 MID-360（44 cm / 10°）正式合入 r2_sim_ws 仿真模型与预设任务并设为默认（新增居中顶面跨接横担 visual、field.launch.py lidar_mount:=center|front|front_45、run_mission.sh --front-lidar、任务工作台预设与动态雷达预览顶点；备份于 /home/rc/robot_data/deployment/r2-center-lidar-20261212/）。本机 21/21 单测与 JS 语法全绿，上位机3 ign sdf -k 四组合 Valid.，域 87 实跑 quick.yaml 居中新默认 41.37 s 通关（127/127 重定位 100%，终点误差 0.39 cm / 0.94°）、--front-lidar 并存 44.69 s 通关（5.97 cm / 0.82°）、零残留；另提示 115° 估算折臂 arm_folded.stl 穿过中心 z=0.382–0.482 m 与居中雷达重叠，待机械核对实车折臂空间。"
+        },
+        {
+          "task": "loc-match",
+          "text": "在上位机3 隔离域 89 完成 60 组定位算法与雷达安装位姿排列组合实测（零修改正式工作空间，SHA-256 核对一致、零残留）：单系统冻结先验图 Prior-Map FAST-LIO2（prior_only，prior_max_match_sq_dist=0.64，无外挂后端）全面胜出，包揽 24 组真车 9-STL 自遮挡全流程双公共区落石前 4 名；叠加异步 5 Hz Python 轮速后端反劣化精度，edge_p2p 关键帧子图易误配动态地石击穿退化保护；不改 C++ 前端时纯净轮速 MAP 可将开环峰值漂移砍半。"
+        },
+        {
+          "task": "loc-mount",
+          "text": "24 组全流程双公共区落石（含真实 9-STL + 抱石自遮挡）确认位姿排序：62 cm 倒装 0°（1.18–1.27 cm）> 正装居中 44 cm / 10°（1.55 cm，南北落石 2.9 / 4.3 cm）> 现默认前 40 cm / 15°（1.79 cm，3.3 / 4.0 cm）> 中 60 cm / 10°（3.76 cm）>> 前 60 cm / 20°（背对 L2 盲区发散失败）。因倒装仅优 0.28 cm，用户确认优选正装居中 44 cm / 10°（光心距轮底 440 mm、底座 404.1 mm、机身顶 468.8 mm），净空受限时以前 40 cm / 15° 兜底，待机械核对中心净空与实车复测。"
+        },
+        {
+          "task": "sim-lio",
+          "text": "完成从出生点→西坡侧爬→交接区 -90° 抓石→南公共区落石→北公共区 +135° 背对 L2 落石的 28 步极限背向空旷测试：现状基线（M1）峰值漂移 45.33 cm、北落石 35.9 cm 出框骑栏；冻结先验图 Prior-Map FAST-LIO2 在 M5 / M1 上均实现 28/28 通关、L1 峰值 4.84 / 6.93 cm、南北落石 2.9–4.3 cm 全部 0.0° 稳立。当前仍留存于隔离实验目录，待后续正式迁入 lio_ws / r2_sim_ws。"
+        }
+      ]
+    },
+    {
       "date": "2026-12-11",
       "changes": [
+        {
+          "task": "sim-fault",
+          "text": "上线 Gazebo 3D 物理地石抓取与双层叠塔仿真，并修复 r2_nav Self-CropBox 坐标系偏差：将 body_box/block_box 对齐 r2_real 实测外廓与右侧(-Y)抱石并支持运行期热更新；拆分 SW 夹爪为 3 关节可动机构，新建 earth_block.sdf、sim_manipulator.py（开局零地石、R2 上 L1 后动态 create 生成、抓取容差抓空判定、叠塔外围预升防撞塔、倾角防倒塔审计与 McuAction STOP 互锁）及 build_tower.yaml。本机与上位机3 20/20 单测全绿、ign sdf -k Valid.，上位机3 域 87 全程先验 field.pcd 闭环重定位实跑 28/28 步通关（122.64 s、324/324 配准通过、第 1/2 层塔顶 0.950/1.300 m、倾角 0.00°、零仿真残留）。"
+        },
         {
           "task": "nav-layers",
           "text": "修复上位机3 仿真任务可视化工作台导入/导出目录联动并落地桌面按需启动器：升级 mission_editor_server.py（server_version=2，新增 /api/pick-file、/api/pick-dir、/api/select-dir，调用 zenity 原生文件/目录弹窗并自动补齐 X11 会话、加同源 Origin 校验与防重入锁）、sim_mission_editor.html（顶栏常驻直写/离线状态条、浏览目录按钮与原生导入自动联动目标导出目录与最近记录）及 open_mission_editor.sh（版本自动升级与无终端按需拉起），在上位机3 备份同步并创建受信任桌面启动器 ~/桌面/R2任务工作台.desktop（未改系统自启）。本机 18/18 单测与 JS 语法全绿，上位机3 实测 127.0.0.1:8788 /api/info、zenity 3.42.1 连通、select-dir→export→load 闭环及远端单测全通过。"
@@ -927,14 +984,15 @@
               "id": "comm-protocol",
               "state": "verify",
               "title": "与电控确认 RC 双向协议",
-              "note": "首轮只评审速度命令（15 字节）、底盘状态（19 字节）和失联停车。交互页的机构消息仅为讨论示例。",
-              "record": "2026-12-10 本机 Windows 核对 8 个样帧，CRC 覆盖区的 864 个单比特错误均检出。Chrome 核对逐字节交互及机构流程。上位机3同步静态资料。",
-              "wait": "双方确认类型、接线、限速、实速来源、故障与驻停、周期和超时。重启后序号可能重复，旧帧和恢复条件待台架验证。",
-              "next": "按 15 / 19 字节样帧分别编解码并与电控对拍，再接入真实串口。机构动作另行确认。",
+              "note": "首轮评审 15 字节速度命令、19 字节底盘状态与失联停车。PDF 第 5–6 页说明 NAV 频率和超时，第 16 页为确认单。动作、输入和跨台定位均为提案。",
+              "record": "2026-12-12 核对上位机3的 NAV 控制器和平滑器均配 20 Hz。本机 Windows 核对 10 条底盘样帧、11 条扩展和 2 条反例，C 与 Python 校验一致，2,128 个单比特错误均检出。",
+              "wait": "双方确定接线、限速、实速、驻停、重新接管和频率。平滑器超时 1.0 s，需独立验证原始与平滑后两处断流，实测满载间隔、旧帧与最坏停距。",
+              "next": "与电控填写确认单。按第 14 页双端独立编解码，确认周期与保护阈值后再接入真实串口。",
               "depends": [
                 "comm-mock"
               ],
               "sources": [
+                "mcu-review",
                 "mcu-explorer",
                 "mcu-protocol",
                 "mcu",
@@ -1070,16 +1128,18 @@
               "id": "loc-mount",
               "state": "verify",
               "title": "MID-360 安装选型与外参实测",
-              "note": "前上方 20°／60 cm 与居中 10°／44 cm 两套仿真候选并列保留。",
-              "record": "2026-12-02 用户确认按两套各自的模型假设保留。正式安装参数待实车评估。",
-              "wait": "机械组整车结构图、实际抱石和升降包络。",
-              "next": "用相同车体几何和路线复算两套候选，再做遮挡、配准和动态定位对照。",
+              "note": "正装居中 44 cm／10°（光心距轮底 440 mm，底座 404.1 mm）已合入仿真默认，前装 40 cm／15° 保留兜底，实车 10 秒机构包络标定工具已备妥。",
+              "record": "2026-12-02 并列保留前 60 cm／20° 与中 44 cm／10° 两套静态候选。2026-12-12 在上位机3 隔离域 89 完成 6 位姿 × 4 算法共 24 组真车 9-STL 自遮挡＋抱石全流程双公共区落石实测，确认优选正装居中 44 cm／10°（1.55 cm，机身顶 468.8 mm、盖板压 320 mm 以下；中心受限时回退前 40 cm／15°），并已正式合入仿真默认（保留 lidar_mount:=front 并存）；同日在 r2_ws/tool/ 上线 10 秒点云活动包络标定脚本 measure_envelope.py + run_measure_envelope.sh（双端 5/5 单测与实机 CustomMsg 导入通过），备用于实车装机后标定车体、升降夹爪与左臂自裁盒。",
+              "wait": "机械组确认车体中心 (x≈0, y≈0) 升降立柱与折臂净空、实际支架加工及实车外参标定。",
+              "next": "与机械组核对 440 mm 光心（上层铝管上方支架净高 146.7 mm）与折臂净空；实车装好雷达后用 r2_ws/tool/run_measure_envelope.sh --mode diff 实测标定夹爪与大臂自裁盒。",
               "depends": [
                 "loc-scan"
               ],
               "sources": [
                 "mount",
-                "hardware"
+                "hardware",
+                "sim-loc-full24-20261212",
+                "r2-envelope-tool"
               ]
             },
             {
@@ -1134,9 +1194,9 @@
               "id": "loc-match",
               "state": "verify",
               "title": "连续里程计＋赛前旧图匹配",
-              "note": "用旧图校正 map → odom，首轮对照 NDT 与只用里程计。",
-              "record": "2026-11-28 初步定位方案。匹配质量、正确初始化和场地动态误差待验证。 2026-12-11 已在仿真验证基于 nvwa_v3_field.pcd 的退化感知 4-DoF Point-to-Plane ICP 在线重定位（pcd_localizer.py，3 Hz、均值 4.86 ms、点到面 RMSE 1.83 cm，平滑发布 map→odom 动态 TF，将无外墙全流程终末漂移压至 6.23 cm）；实车真实扫图 .pcd 与 NDT/ICP 对照及任意初值粗搜索仍待实机验证。",
-              "next": "在同一路线上记录冷启动、位姿跳变、遮挡和失定位后的恢复结果。",
+              "note": "单系统冻结先验图 Prior-Map FAST-LIO2 已正式合入 lio_ws 与 r2_sim_ws 并通过双公共区落石验收，待实车验证。",
+              "record": "2026-11-28 初步定位方案。2026-12-11 仿真验证外挂 4-DoF 后端 pcd_localizer.py。2026-12-12 上位机3 隔离域 89 完成 60 组消融与 24 组真车自遮挡双公共区落石闭环，证实单系统冻结先验图 Prior-Map FAST-LIO2（sq_dist=0.64，零外挂后端）全面胜出；同日获授权正式合入 /home/rc/lio_ws（prior.freeze_map 默认 false 兼容扫图）与 r2_sim_ws（prior_fastlio 新默认、保留 --legacy-reloc 并存），域 87 实跑 37 步双公共区落石将交接区 -90° 抓石压至 0.55–0.57 cm、北公共区压至 0.39 cm / 0.01°、南北双块全四角得分。实机开机静置粗对齐与赛前实测扫图去动态物/调平仍待实车验证。",
+              "next": "补齐实机开机静置粗对齐、赛前扫图清理流程，并在实车同路线验证冻结先验图精度与恢复表现。",
               "depends": [
                 "loc-odom",
                 "loc-map"
@@ -1144,7 +1204,9 @@
               "sources": [
                 "localization",
                 "sim",
-                "sim-prior-reloc-qa"
+                "sim-prior-reloc-qa",
+                "sim-loc-ablation-20261212",
+                "sim-loc-full24-20261212"
               ]
             },
             {
@@ -1655,9 +1717,9 @@
               "id": "sim-lio",
               "state": "verify",
               "title": "接 MID-360 与 LIO 做同路线对照",
-              "note": "Nav2 改用估计位姿，Gazebo 真值用于独立评分。",
-              "record": "2026-12-10 至 2026-12-11 在上位机3 域 87 完成 FAST-LIO2 开环对照与先验 nvwa_v3_field.pcd 闭环重定位（pcd_localizer.py + lio_odom_bridge.py）同路线全流程对照：全程关闭理想定位、以 Gazebo 真值作独立旁路审计，终点平面误差由开环 0.77 m（归中优化后 0.389 m）降至先验闭环 6.23 cm（L1 走廊均值 3~4 cm、航向 0.65°、297 次配准均值 4.86 ms / 100% 通过、总耗时 111.51 s、L1 零告警）；run_l1_full_demo.sh 默认启用先验 .pcd 闭环并保留 --open-loop-lio 与 --ideal-odom 一键对照组。",
-              "next": "补充开启 STVL 动态避障与失定位/遮挡降级停车用例，并将同套先验重定位链迁移至实车实测 .pcd 验证。",
+              "note": "Nav2 改用估计位姿，Gazebo 真值用于独立评分；已正式合入 Prior-Map FAST-LIO2 并跑通双公共区落石得分。",
+              "record": "2026-12-10 至 2026-12-11 完成 FAST-LIO2 开环与外挂 pcd_localizer.py 对照。2026-12-12 隔离域 89 完成 60 组消融与 24 组真车自遮挡双公共区落石；同日正式合入居中 44 cm / 10° 雷达与冻结先验图 Prior-Map FAST-LIO2 至正式 /home/rc/lio_ws 与 r2_sim_ws（保留 --front-lidar 与 --legacy-reloc 并存），域 87 实跑 37 步 dual_shared_place.yaml：交接区 -90° 抓石误差 0.55 / 0.57 cm（抓偏 3.8 / 4.5 mm）、南公共区落石 +2.12 cm 余量得分、北公共区对位 0.39 cm / 0.01° 且 +4.19 cm 余量得分，旧方案回归通过、零残留。",
+              "next": "补充 STVL 动态避障、开机初值误差粗对齐注入与实车实测 .pcd 同路线复验。",
               "depends": [
                 "sim-route",
                 "sim-scan",
@@ -1667,33 +1729,36 @@
                 "sim",
                 "sim-scan",
                 "localization",
-                "sim-prior-reloc-qa"
+                "sim-prior-reloc-qa",
+                "sim-loc-ablation-20261212",
+                "sim-loc-full24-20261212"
               ]
             },
             {
               "id": "sim-fault",
-              "state": "todo",
+              "state": "verify",
               "title": "任务仿真的动作反馈与故障注入",
               "note": "用模拟机构串入成功、失败、取消和超时反馈。",
-              "record": "r2_mcu 已有模拟 Action。场景与任务层的故障演练待接入。",
-              "next": "先给最小任务注入动作超时与空抓，留存状态、实速和时间线。",
+              "record": "2026-12-11 在 r2_sim_ws 接通 McuAction(GRAB/RELEASE/LIFT) STOP 互锁与 3D 物理地石抓放节点 sim_manipulator.py，实现超差模拟抓空拦截与释放后倒塔倾角审计，并在上位机3 域 87 实测验证超差抓空、骑南围栏倒塔拦截与 28 步双层红石塔闭环通关（122.64 s，倾角 0.00°）；r2_task 层的动作超时、取消重试与故障恢复仍待接入。",
+              "next": "接通 r2_task 顶层状态机，注入动作超时与空抓重试用例并留存完整恢复时间线。",
               "depends": [
                 "task-cycle",
                 "sim-drive"
               ],
               "sources": [
                 "sim",
-                "task"
+                "task",
+                "sim-build-tower-qa"
               ]
             },
             {
               "id": "sim-model",
               "state": "todo",
               "title": "换入真实底盘几何、运动学与传感器外参",
-              "note": "按舵轮全向底盘的实车外廓、抱石足迹、重力及转舵特性替换理想模型，复跑台面与爬坡路线。",
-              "record": "2026-12-02 确认平面理想底盘；2026-12-04 确认舵轮全向底盘方向。2026-12-09 导入机械组 1,263 零件真实 SW 装配体为 r2_real（平面）与带重力四轮简化全向关节模型 r2_real_3d（按实测四舵轮位 ±0.1865/±0.178 m、可选后万向轮 6.1 mm 碰撞与 3D 里程计），上位机3 域 87 通过 ign sdf -k、L1/L2 双高度 FAST-LIO2 建图（3D RMSE 0.052–0.086 m）、以及带重力 9.73° 西坡直爬+坡中零溜坡驻停+传递区横移入 L1+切图降速全流程验收；真实舵轮 8 关节转舵延迟、轮胎真实摩擦打滑与 Nav2 非对称足迹待后续补齐。",
-              "wait": "机械组确认最终雷达支架高度/倾角、整车质量/惯量与电控转舵约束。",
-              "next": "排查 FAST-LIO2 3D 爬坡段漂移，待机械定型支架后更新 hardware.md、Nav2 非对称足迹与舵轮转舵动力学。",
+              "note": "按舵轮全向底盘的实车外廓、抱石足迹、重力及转舵特性替换理想模型，复跑台面与爬坡路线；已默认切至正装居中 44 cm / 10° 雷达。",
+              "record": "2026-12-02 确认平面理想底盘；2026-12-04 确认舵轮全向底盘方向。2026-12-09 导入机械组 1,263 零件真实 SW 装配体为 r2_real 与 r2_real_3d 并通过四舵轮爬坡验收。2026-12-12 将正装居中 MID-360（0.0, 0.0, 0.44 m, 10°）合入 r2_real / r2_real_3d、field.launch.py（lidar_mount:=center 默认、并存 front 前装 40 cm / 15°）、任务引擎、预设 YAML 与 mission_editor.html，上位机3 四组合 ign sdf -k Valid. 且域 87 实跑居中默认 quick.yaml 终点误差 0.39 cm / 0.94°（前装并存 5.97 cm / 0.82°）、零残留；实车机械折臂与中心净空、真实舵轮转舵延迟与 Nav2 非对称足迹待机械定型后补齐。",
+              "wait": "机械组确认车体中心雷达与折臂净空（当前 115° 估算折臂 arm_folded.stl 与居中 44 cm 雷达视觉重叠）、整车质量/惯量与电控转舵约束。",
+              "next": "待机械定型中心支架与折臂包络后复核真车外参，并补齐舵轮转舵动力学与 Nav2 非对称足迹。",
               "depends": [
                 "sim-drive",
                 "loc-mount"
@@ -1717,7 +1782,7 @@
       "title": "无外墙仿真中交接区外朝南(-90°)存在短暂 Y 向漂移 (~12 cm)",
       "task": "sim-lio",
       "impact": "右夹爪(-Y)对准西侧交接区需车头(+X)朝正南 -90°，无场馆外墙时雷达面对南侧虚空与 5 cm 矮木边，垂直于 Y 的立墙极少导致退化保护冻结 Y 轴更新，实测该步 XY 误差 12.25 cm（X 仅 3.0 cm、Y 偏 11.8 cm）；转向 +45° 看到 L2 后立刻自愈至 1.01 cm。",
-      "action": "记录待后续专项优化：实车带场馆外墙复测 Y 向约束；仿真/弱特征工况尝试放缓原地转 90° 角速、微调抓石朝向 (-80°~-75°)，或结合末端双近距激光/视觉精对位补齐。"
+      "action": "2026-12-12 仿真侧已正式合入单系统冻结先验图 Prior-Map FAST-LIO2（prior_fastlio，sq_dist=0.64）与居中 44 cm / 10° 雷达彻底根治：上位机3 域 87 实跑 37 步 dual_shared_place.yaml，交接区朝南 -90° 抓石真值误差由 ~12 cm 压至 0.55 / 0.57 cm（抓偏 3.8 / 4.5 mm），北公共区压至 0.39 cm / 0.01°，南/北双块均 0.0° 稳落 500 mm 绿框得分（余量 +2.12 / +4.19 cm）；实车侧待补开机静置粗对齐与实测扫图复验后完全闭环。"
     }
   ]
 }

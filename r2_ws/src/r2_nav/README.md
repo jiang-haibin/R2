@@ -39,7 +39,7 @@ ros2 launch r2_nav nav2.launch.py \
 | `use_sim_time` | `true` | 仿真用 `true`，上实车改为 `false` |
 | `use_stvl` | `false` | 设为 `true` 叠加 `nav2_stvl_override.yaml` 并拉起 `cloud_filter` |
 | `lidar_points_topic` | `/livox/lidar/points` | `cloud_filter` 订阅的输入 `PointCloud2` 话题 |
-| `carrying_block` | `false` | 是否默认开启前方 `350 mm` 抱石 `Self-CropBox` 自裁盒 |
+| `carrying_block` | `false` | 是否默认开启右侧（`-Y`）`350 mm` 抱石 `Self-CropBox` 自裁盒 |
 | `autostart` | `true` | 是否由 `lifecycle_manager_navigation` 自动配置并激活全部 5 个节点 |
 
 ## 3. 常用运行操作
@@ -56,9 +56,10 @@ ros2 service call /map_server/load_map nav2_msgs/srv/LoadMap "{map_url: '$HOME/r
 ros2 service call /global_costmap/clear_entirely_global_costmap nav2_msgs/srv/ClearEntireCostmap '{}'
 ros2 service call /local_costmap/clear_entirely_local_costmap nav2_msgs/srv/ClearEntireCostmap '{}'
 
-# 4. 运行中动态切换空爪 / 抱石点云自裁盒（use_stvl:=true 时有效）
+# 4. 运行中动态切换空爪 / 抱石点云自裁盒（use_stvl:=true 时有效；抬升叠塔时可热调 block_box 的 Z 区间）
 ros2 param set /cloud_filter carrying_block true
 ros2 param set /cloud_filter carrying_block false
+ros2 param set /cloud_filter block_box "[-0.21, 0.21, -0.69, -0.27, 0.35, 0.82]"
 ```
 
 ## 4. 离线自检与常见问题排查

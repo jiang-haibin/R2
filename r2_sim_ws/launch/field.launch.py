@@ -1,6 +1,7 @@
 """启动国赛场地、虚拟雷达，可选择 MCU 控制和 FAST-LIO2。"""
 
 from datetime import datetime
+import json
 import math
 import os
 from pathlib import Path
@@ -8,6 +9,8 @@ import re
 import sys
 import xml.etree.ElementTree as ET
 from xml.sax.saxutils import escape
+
+import yaml
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
@@ -19,9 +22,16 @@ from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
 SIM_LIDAR_HEIGHT_M = 0.60
-R2_REAL_DEFAULT_LIDAR_X_M = 0.275
-R2_REAL_DEFAULT_LIDAR_HEIGHT_M = 0.40
-R2_REAL_DEFAULT_PITCH_DEG = 15.0
+# R2 真车雷达安装位姿预设：(lidar_x, lidar_y, lidar_height, lidar_pitch_deg)，高度为光心距轮底行驶面 (m)
+R2_REAL_LIDAR_MOUNTS = {
+    'center': (0.0, 0.0, 0.44, 10.0),      # 2026-12-12 优选默认：正装居中 44 cm / 10° (M5)
+    'front': (0.275, 0.0, 0.40, 15.0),     # 旧默认兜底并存：前横梁 40 cm / 15° (M1)
+    'front_45': (0.275, 0.0, 0.45, 15.0),  # 历史高支架对照：前横梁 45 cm / 15°
+}
+R2_REAL_DEFAULT_MOUNT = 'center'
+R2_REAL_DEFAULT_LIDAR_X_M = 0.0
+R2_REAL_DEFAULT_LIDAR_HEIGHT_M = 0.44
+R2_REAL_DEFAULT_PITCH_DEG = 10.0
 R2_CHASSIS_TOP_Z_M = 0.2574
 MID360_OPTIC_FROM_BASE_M = 0.0365
 DEFAULT_SIM_DOMAIN = '87'
@@ -115,8 +125,9 @@ def _build_r2_real_xml(
     arm_folded: bool,
     with_block: bool,
     caster_collision: bool = True,
+    detachable_joints_xml: str = '',
 ) -> str:
-    """渲染参数化的真实 R2 车体 SDF：联动支架高度、雷达外参、大臂折展、抱石与万向轮碰撞开关。"""
+    """渲染参数化的真实 R2 车体 SDF：联动支架高度、雷达外参、大臂折展、抱石、万向轮与地石吸附插件。"""
     base_z = lidar_z - MID360_OPTIC_FROM_BASE_M * math.cos(pitch_rad)
     bracket_len = max(0.015, base_z - R2_CHASSIS_TOP_Z_M)
     bracket_mid_z = R2_CHASSIS_TOP_Z_M + 0.5 * bracket_len
@@ -132,11 +143,14 @@ def _build_r2_real_xml(
         '__MID360_PITCH_RAD__': f'{pitch_rad:.9f}',
         '__BRACKET_MID_Z__': f'{bracket_mid_z:.6f}',
         '__BRACKET_LEN__': f'{bracket_len:.6f}',
+        '__DETACHABLE_JOINTS__': detachable_joints_xml,
     }
     model_xml = sdf_text
     for key, val in replacements.items():
         model_xml = model_xml.replace(key, val)
-    if with_block and caster_collision:
+    # 雷达不在前后主框横梁上（|x| < 0.22 m）时保留跨接左右纵梁的横担；前装于横梁时自动移除
+    need_crossbar = abs(lidar_x) < 0.22
+    if with_block and caster_collision and need_crossbar:
         return model_xml
     # 保留 ignition XML 命名空间前缀，避免重序列化后破坏 ignition:expressed_in 属性。
     ET.register_namespace('ignition', 'http://ignitionrobotics.org/schema')
@@ -145,6 +159,10 @@ def _build_r2_real_xml(
         if not with_block:
             for visual in list(link.findall('visual')):
                 if visual.get('name', '') == 'r2_earth_block':
+                    link.remove(visual)
+        if not need_crossbar:
+            for visual in list(link.findall('visual')):
+                if visual.get('name', '') == 'r2_lidar_center_crossbar':
                     link.remove(visual)
         if not caster_collision:
             for col in list(link.findall('collision')):
@@ -179,7 +197,14 @@ def start_field(context):
     use_lio = LaunchConfiguration('lio').perform(context) == 'true'
     use_ideal_odom = LaunchConfiguration('ideal_odom').perform(context) == 'true'
     use_lio_odom_bridge = LaunchConfiguration('lio_odom_bridge').perform(context) == 'true'
+    use_prior_fastlio = LaunchConfiguration('prior_fastlio').perform(context) == 'true'
     use_prior_pcd_reloc = LaunchConfiguration('prior_pcd_reloc').perform(context) == 'true'
+    prior_voxel_size = _parse_optional_float(
+        LaunchConfiguration('prior_voxel_size').perform(context), 0.05, 'prior_voxel_size', 0.02, 0.30
+    )
+    prior_max_match_sq_dist = _parse_optional_float(
+        LaunchConfiguration('prior_max_match_sq_dist').perform(context), 0.64, 'prior_max_match_sq_dist', 0.04, 25.0
+    )
     show_chassis = LaunchConfiguration('chassis').perform(context) == 'true'
     arm_folded = LaunchConfiguration('arm_folded').perform(context) == 'true'
     with_block = LaunchConfiguration('with_block').perform(context) == 'true'
@@ -188,12 +213,17 @@ def start_field(context):
         LaunchConfiguration('spawn_yaw').perform(context), 0.0, 'spawn_yaw', -math.pi * 2.0, math.pi * 2.0
     )
 
-    default_pitch = R2_REAL_DEFAULT_PITCH_DEG if is_r2_real else 0.0
+    lidar_mount = LaunchConfiguration('lidar_mount').perform(context).strip() or R2_REAL_DEFAULT_MOUNT
+    if lidar_mount not in R2_REAL_LIDAR_MOUNTS:
+        raise ValueError(f"无效的 lidar_mount='{lidar_mount}'：仅支持 {sorted(R2_REAL_LIDAR_MOUNTS)}")
+    mount_x, mount_y, mount_h, mount_pitch = R2_REAL_LIDAR_MOUNTS[lidar_mount]
+
+    default_pitch = mount_pitch if is_r2_real else 0.0
     raw_pitch = LaunchConfiguration('lidar_pitch_deg').perform(context).strip()
     pitch_deg = _parse_pitch_deg(raw_pitch if raw_pitch != '' else str(default_pitch))
     pitch_rad = math.radians(pitch_deg)
 
-    default_h = R2_REAL_DEFAULT_LIDAR_HEIGHT_M if is_r2_real else SIM_LIDAR_HEIGHT_M
+    default_h = mount_h if is_r2_real else SIM_LIDAR_HEIGHT_M
     lidar_height = _parse_optional_float(
         LaunchConfiguration('lidar_height').perform(context),
         default_h,
@@ -201,12 +231,13 @@ def start_field(context):
         0.25 if is_r2_real else 0.10,
         1.20,
     )
-    default_lx = R2_REAL_DEFAULT_LIDAR_X_M if is_r2_real else 0.0
+    default_lx = mount_x if is_r2_real else 0.0
     lidar_x = _parse_optional_float(
         LaunchConfiguration('lidar_x').perform(context), default_lx, 'lidar_x', -0.35, 0.35
     )
+    default_ly = mount_y if is_r2_real else 0.0
     lidar_y = _parse_optional_float(
-        LaunchConfiguration('lidar_y').perform(context), 0.0, 'lidar_y', -0.35, 0.35
+        LaunchConfiguration('lidar_y').perform(context), default_ly, 'lidar_y', -0.35, 0.35
     )
 
     if use_lio and use_ideal_odom:
@@ -218,6 +249,12 @@ def start_field(context):
         raise ValueError('lio_odom_bridge:=true 必须配合 lio:=true 使用')
     if use_lio_odom_bridge and use_ideal_odom:
         raise ValueError('禁止同时启用 lio_odom_bridge:=true 与 ideal_odom:=true')
+    if use_prior_fastlio and not (use_lio and use_lio_odom_bridge):
+        raise ValueError('prior_fastlio:=true 必须配合 lio:=true 与 lio_odom_bridge:=true 使用')
+    if use_prior_fastlio and use_ideal_odom:
+        raise ValueError('禁止同时启用 prior_fastlio:=true 与 ideal_odom:=true')
+    if use_prior_fastlio and use_prior_pcd_reloc:
+        raise ValueError('禁止同时启用 prior_fastlio:=true 与 prior_pcd_reloc:=true：冻结先验前端与外挂重定位后端请二选一')
     if use_prior_pcd_reloc and not (use_lio and use_lio_odom_bridge):
         raise ValueError('prior_pcd_reloc:=true 必须配合 lio:=true 与 lio_odom_bridge:=true 使用')
     if use_prior_pcd_reloc and use_ideal_odom:
@@ -238,6 +275,39 @@ def start_field(context):
     if not pattern.is_file():
         raise FileNotFoundError(pattern)
 
+    raw_blocks_json = LaunchConfiguration('blocks_json').perform(context).strip()
+    blocks_spec: list[dict] = json.loads(raw_blocks_json) if raw_blocks_json else []
+    if not isinstance(blocks_spec, list):
+        raise ValueError('blocks_json 必须是 JSON 数组')
+    block_names: list[str] = []
+    for item in blocks_spec:
+        bname = str(item.get('name', '')).strip()
+        if not re.match(r'^[A-Za-z0-9_]+\Z', bname):
+            raise ValueError(f'无效的地石名称 "{bname}"（仅允许字母/数字/下划线）')
+        if bname in block_names:
+            raise ValueError(f'存在重复地石名称：{bname}')
+        block_names.append(bname)
+
+    detachable_xml = ''
+    bridge_config_path = workspace / 'config/field_bridge.yaml'
+    if block_names:
+        tools_dir = str(workspace / 'tools')
+        if tools_dir not in sys.path:
+            sys.path.insert(0, tools_dir)
+        from sim_manipulator import (
+            build_blocks_bridge_entries,
+            render_detachable_joints_xml,
+            render_earth_block_sdf,
+        )
+        if is_3d_physics:
+            detachable_xml = render_detachable_joints_xml(block_names)
+        base_bridge = yaml.safe_load(bridge_config_path.read_text(encoding='utf-8')) or []
+        merged_bridge = list(base_bridge) + build_blocks_bridge_entries(block_names)
+        resolved_dom = LaunchConfiguration('domain_id').perform(context)
+        dyn_bridge = Path(f'/tmp/r2_sim_field_bridge_{resolved_dom}.yaml')
+        dyn_bridge.write_text(yaml.safe_dump(merged_bridge, sort_keys=False), encoding='utf-8')
+        bridge_config_path = dyn_bridge
+
     if is_r2_real:
         sdf_filename = 'r2_real_3d.sdf' if is_3d_physics else 'r2_real.sdf'
         r2_sdf_path = workspace / f'models/r2_real/{sdf_filename}'
@@ -255,6 +325,7 @@ def start_field(context):
             arm_folded=arm_folded,
             with_block=with_block,
             caster_collision=caster_collision,
+            detachable_joints_xml=detachable_xml,
         )
         # 带重力模型出生微抬 5 mm，避免第 0 帧轮底与地面穿透弹跳
         spawn_model_z = chassis_spawn_z + (0.005 if is_3d_physics else 0.0)
@@ -271,9 +342,20 @@ def start_field(context):
             pitch_rad=pitch_rad,
         )
         spawn_model_z = lidar_world_z
+    effective_mount = 'custom'
+    for m_name, (mx, my, mh, mp) in R2_REAL_LIDAR_MOUNTS.items():
+        if (
+            abs(lidar_x - mx) < 1e-4
+            and abs(lidar_y - my) < 1e-4
+            and abs(lidar_height - mh) < 1e-4
+            and abs(pitch_deg - mp) < 1e-3
+        ):
+            effective_mount = m_name
+            break
+    mount_tag = f'mount={effective_mount}，' if is_r2_real else ''
     print(
-        f'MID-360 仿真外参：xyz=({lidar_x:.3f}, {lidar_y:.3f}, {lidar_height:.3f}) m，'
-        f'lidar_pitch_deg={pitch_deg:.2f}° ({pitch_rad:.6f} rad)，轮底面={chassis_spawn_z:.2f} m',
+        f'MID-360 仿真外参（{mount_tag}xyz=({lidar_x:.3f}, {lidar_y:.3f}, {lidar_height:.3f}) m，'
+        f'lidar_pitch_deg={pitch_deg:.2f}° ({pitch_rad:.6f} rad)，轮底面={chassis_spawn_z:.2f} m）',
         flush=True,
     )
     gazebo_command = ['ign', 'gazebo', '-r', '-v', '3']
@@ -290,7 +372,7 @@ def start_field(context):
         Node(
             package='ros_gz_bridge',
             executable='parameter_bridge',
-            parameters=[{'config_file': str(workspace / 'config/field_bridge.yaml')}],
+            parameters=[{'config_file': str(bridge_config_path)}],
             # MCU 模式只桥接仲裁出口，原扫图键盘话题不会绕过 STOP。
             remappings=[('/sim/mid360/cmd_vel', '/sim/chassis/cmd_vel')] if use_mcu else [],
             output='screen',
@@ -309,6 +391,47 @@ def start_field(context):
             output='screen',
         ),
     ]
+    if block_names:
+        block_tpl = (workspace / 'models/earth_block.sdf').read_text(encoding='utf-8')
+        spawned_on_start: list[str] = []
+        for item in blocks_spec:
+            if not bool(item.get('spawn_on_start', False)):
+                continue
+            bname = str(item['name']).strip()
+            bcolor = str(item.get('color', 'red')).strip()
+            bx = float(item['x'])
+            by = float(item['y'])
+            bz = float(item.get('z', 0.778))
+            byaw = math.radians(float(item.get('yaw_deg', 0.0)))
+            bxml = render_earth_block_sdf(block_tpl, bname, color=bcolor)
+            spawned_on_start.append(bname)
+            processes.append(Node(
+                package='ros_gz_sim',
+                executable='create',
+                arguments=[
+                    '-world', 'nvwa_v3', '-string', bxml, '-name', bname,
+                    '-x', f'{bx:.4f}', '-y', f'{by:.4f}', '-z', f'{bz:.4f}', '-Y', f'{byaw:.6f}',
+                ],
+                output='screen',
+            ))
+        if is_3d_physics:
+            manip_script = workspace / 'tools/sim_manipulator.py'
+            resolved_dom = LaunchConfiguration('domain_id').perform(context)
+            blocks_file = Path(f'/tmp/r2_sim_blocks_{resolved_dom}.json')
+            blocks_file.write_text(json.dumps(blocks_spec, ensure_ascii=False, indent=2), encoding='utf-8')
+            print(
+                f'已启用 3D 物理地石抓放仿真：托管 {block_names}（开局生成={spawned_on_start}，其余按任务延迟生成）',
+                flush=True,
+            )
+            processes.append(ExecuteProcess(
+                cmd=[
+                    sys.executable, str(manip_script), '--ros-args',
+                    '-p', 'use_sim_time:=true',
+                    '-p', f'blocks_spec_file:={blocks_file}',
+                    '-p', f'block_sdf_template:={workspace / "models/earth_block.sdf"}',
+                ],
+                output='screen',
+            ))
     if use_mcu:
         comm_launch = Path(get_package_share_directory('r2_start')) / 'launch/comm.launch.py'
         processes.append(IncludeLaunchDescription(
@@ -360,6 +483,41 @@ def start_field(context):
                 raise FileNotFoundError(f'FAST-LIO2 配置文件不存在：{fastlio_cfg}')
         else:
             fastlio_cfg = workspace / 'config/mid360_fastlio.yaml'
+        raw_prior_pcd = LaunchConfiguration('prior_pcd').perform(context).strip()
+        prior_pcd_path = (
+            Path(raw_prior_pcd).expanduser()
+            if raw_prior_pcd else (workspace / 'maps/field.pcd')
+        )
+        fastlio_overrides: dict = {'use_sim_time': True, 'map_file_path': str(map_path)}
+        if use_prior_fastlio:
+            if not prior_pcd_path.is_file():
+                raise FileNotFoundError(f'冻结先验 PCD 地图不存在：{prior_pcd_path}')
+            tools_dir = str(workspace / 'tools')
+            if tools_dir not in sys.path:
+                sys.path.insert(0, tools_dir)
+            from lio_odom_bridge import RigidTransform3D
+            from sim_ideal_odom import quaternion_from_rpy
+
+            sp_x = float(LaunchConfiguration('spawn_x').perform(context))
+            sp_y = float(LaunchConfiguration('spawn_y').perform(context))
+            sp_z = chassis_spawn_z if is_3d_physics else 0.0
+            t_map_base0 = RigidTransform3D((sp_x, sp_y, sp_z), quaternion_from_rpy(0.0, 0.0, spawn_yaw))
+            t_base_lidar = RigidTransform3D((lidar_x, lidar_y, lidar_height), quaternion_from_rpy(0.0, pitch_rad, 0.0))
+            t_mc = t_map_base0.compose(t_base_lidar)
+            fastlio_overrides.update({
+                'pcd_save.pcd_save_en': False,
+                'prior.map_path': str(prior_pcd_path),
+                'prior.freeze_map': True,
+                'prior.voxel_size': float(prior_voxel_size),
+                'prior.max_match_sq_dist': float(prior_max_match_sq_dist),
+                'prior.init_pos': [float(t_mc.pos[0]), float(t_mc.pos[1]), float(t_mc.pos[2])],
+                'prior.init_quat': [float(t_mc.quat[0]), float(t_mc.quat[1]), float(t_mc.quat[2]), float(t_mc.quat[3])],
+            })
+            print(
+                f'已启用冻结先验图 Prior-Map FAST-LIO2：{prior_pcd_path} '
+                f'(voxel={prior_voxel_size:.3f} m, sq_dist={prior_max_match_sq_dist:.2f})',
+                flush=True,
+            )
         print(f'FAST-LIO2 参数文件：{fastlio_cfg}', flush=True)
         print(f'/map_save 保存路径：{map_path}', flush=True)
         processes.append(Node(
@@ -367,38 +525,34 @@ def start_field(context):
             executable='fastlio_mapping',
             parameters=[
                 str(fastlio_cfg),
-                {'use_sim_time': True, 'map_file_path': str(map_path)},
+                fastlio_overrides,
             ],
             output='screen',
         ))
         if use_lio_odom_bridge:
             lio_bridge_script = workspace / 'tools/lio_odom_bridge.py'
-            processes.append(ExecuteProcess(
-                cmd=[
-                    sys.executable, str(lio_bridge_script), '--ros-args',
-                    '-p', 'use_sim_time:=true',
-                    '-p', f"spawn_x:={float(LaunchConfiguration('spawn_x').perform(context))}",
-                    '-p', f"spawn_y:={float(LaunchConfiguration('spawn_y').perform(context))}",
-                    '-p', f'spawn_z:={chassis_spawn_z if is_3d_physics else 0.0}',
-                    '-p', f'spawn_yaw:={spawn_yaw}',
-                    '-p', f'lidar_x:={lidar_x}',
-                    '-p', f'lidar_y:={lidar_y}',
-                    '-p', f'lidar_height:={lidar_height}',
-                    '-p', f'lidar_pitch:={pitch_rad}',
-                    '-p', f'publish_map_odom_tf:={"false" if use_prior_pcd_reloc else "true"}',
-                ],
-                output='screen',
-            ))
+            bridge_cmd = [
+                sys.executable, str(lio_bridge_script), '--ros-args',
+                '-p', 'use_sim_time:=true',
+                '-p', f"spawn_x:={float(LaunchConfiguration('spawn_x').perform(context))}",
+                '-p', f"spawn_y:={float(LaunchConfiguration('spawn_y').perform(context))}",
+                '-p', f'spawn_z:={chassis_spawn_z if is_3d_physics else 0.0}',
+                '-p', f'spawn_yaw:={spawn_yaw}',
+                '-p', f'lidar_x:={lidar_x}',
+                '-p', f'lidar_y:={lidar_y}',
+                '-p', f'lidar_height:={lidar_height}',
+                '-p', f'lidar_pitch:={pitch_rad}',
+                '-p', f'publish_map_odom_tf:={"false" if use_prior_pcd_reloc else "true"}',
+                '-p', f'publish_localized_odom:={"true" if use_prior_fastlio else "false"}',
+            ]
+            if use_prior_fastlio:
+                bridge_cmd.extend(['-p', f'prior_pcd_viz_path:={prior_pcd_path}'])
+            processes.append(ExecuteProcess(cmd=bridge_cmd, output='screen'))
         if use_prior_pcd_reloc:
-            raw_prior_pcd = LaunchConfiguration('prior_pcd').perform(context).strip()
-            prior_pcd_path = (
-                Path(raw_prior_pcd).expanduser()
-                if raw_prior_pcd else (workspace / 'maps/field.pcd')
-            )
             if not prior_pcd_path.is_file():
                 raise FileNotFoundError(f'先验 PCD 地图不存在：{prior_pcd_path}')
             reloc_script = workspace / 'tools/pcd_localizer.py'
-            print(f'先验 PCD 重定位地图：{prior_pcd_path}', flush=True)
+            print(f'先验 PCD 重定位地图（旧双层后端）：{prior_pcd_path}', flush=True)
             processes.append(ExecuteProcess(
                 cmd=[
                     sys.executable, str(reloc_script), '--ros-args',
@@ -437,11 +591,19 @@ def generate_launch_description():
                               description='仅 r2_real / r2_real_3d 时生效：是否在右侧夹爪显示 350 mm 抱持地石'),
         DeclareLaunchArgument('caster_collision', default_value='true', choices=['true', 'false'],
                               description='仅 robot_model:=r2_real_3d 时生效：是否启用车尾离地 6.1 mm 万向轮碰撞体'),
+        DeclareLaunchArgument('blocks_json', default_value='[]',
+                              description='可选 3D 物理地石 JSON 列表，例如 [{"name":"earth_block_1","x":-3.2,"y":-1.3,"z":0.778,"color":"red"}]'),
         DeclareLaunchArgument('lio', default_value='true', choices=['true', 'false']),
         DeclareLaunchArgument('lio_odom_bridge', default_value='false', choices=['true', 'false'],
                               description='与 lio:=true 配合启用：把 FAST-LIO2 /Odometry 转为标准 odom→base_link/base_footprint、odom→camera_init 与 /odom 供 Nav2 闭环'),
+        DeclareLaunchArgument('prior_fastlio', default_value='false', choices=['true', 'false'],
+                              description='与 lio:=true lio_odom_bridge:=true 配合启用：单系统冻结先验图 Prior-Map FAST-LIO2（零外挂后端，与 prior_pcd_reloc 互斥）'),
+        DeclareLaunchArgument('prior_voxel_size', default_value='0.05',
+                              description='仅 prior_fastlio:=true 时生效：冻结先验 ikd-Tree 体素分辨率（m）'),
+        DeclareLaunchArgument('prior_max_match_sq_dist', default_value='0.64',
+                              description='仅 prior_fastlio:=true 时生效：IESKF 平面近邻最大平方距离门限（m^2，默认 0.64 即 0.8 m）'),
         DeclareLaunchArgument('prior_pcd_reloc', default_value='false', choices=['true', 'false'],
-                              description='与 lio:=true lio_odom_bridge:=true 配合启用：在线用先验 .pcd 地图匹配校正 map→odom 动态 TF，消除开环漂移'),
+                              description='与 lio:=true lio_odom_bridge:=true 配合启用（旧双层后端并存）：在线用 pcd_localizer 校正 map→odom 动态 TF'),
         DeclareLaunchArgument('prior_pcd', default_value='',
                               description='先验重定位 .pcd 路径，留空默认 maps/field.pcd'),
         DeclareLaunchArgument('mcu', default_value='false', choices=['true', 'false'],
@@ -455,14 +617,17 @@ def generate_launch_description():
                               description='本次轮下水平行驶面的场地 Z（m），地面 0、L1 0.60、L2 0.90'),
         DeclareLaunchArgument('spawn_z', default_value='',
                               description='可选的光心绝对场地 Z（m），留空时按 surface_z + lidar_height 计算'),
+        DeclareLaunchArgument('lidar_mount', default_value=R2_REAL_DEFAULT_MOUNT,
+                              choices=['center', 'front', 'front_45'],
+                              description='仅 r2_real / r2_real_3d 时生效的雷达预设：center=居中 44cm/10°(默认)、front=前装 40cm/15°(旧默认兜底)、front_45=前装 45cm/15°；显式传 lidar_x/y/height/pitch_deg 优先覆盖'),
         DeclareLaunchArgument('lidar_x', default_value='',
-                              description='可选雷达光心车体 X 偏置（m），留空时 mid360=0.0、r2_real=0.275'),
-        DeclareLaunchArgument('lidar_y', default_value='0.0',
-                              description='雷达光心车体 Y 偏置（m）'),
+                              description='可选雷达光心车体 X 偏置（m），留空时按 lidar_mount（center=0.0、front=0.275）'),
+        DeclareLaunchArgument('lidar_y', default_value='',
+                              description='可选雷达光心车体 Y 偏置（m），留空时按 lidar_mount（0.0）'),
         DeclareLaunchArgument('lidar_height', default_value='',
-                              description='雷达光心离轮底行驶面高度（m），留空时 mid360=0.60、r2_real=0.40（可传 0.45 切至 45 cm 方案）'),
+                              description='雷达光心离轮底行驶面高度（m），留空时 mid360=0.60、r2_real 按 lidar_mount（center=0.44、front=0.40）'),
         DeclareLaunchArgument('lidar_pitch_deg', default_value='',
-                              description='雷达绕车体 +Y 轴向车头俯倾角（度），留空时 mid360=0.0、r2_real=15.0'),
+                              description='雷达绕车体 +Y 轴向车头俯倾角（度），留空时 mid360=0.0、r2_real 按 lidar_mount（center=10.0、front=15.0）'),
         DeclareLaunchArgument('map_save_path', default_value='',
                               description='可选 /map_save 输出 .pcd 路径，留空按时间戳自动生成'),
         DeclareLaunchArgument('fastlio_config', default_value='',

@@ -21,7 +21,7 @@ version: 1
 
 sim:
   robot_model: r2_real_3d           # r2_real_3d | r2_real | mid360
-  localization: prior_pcd_reloc     # prior_pcd_reloc | open_loop_lio | ideal_odom
+  localization: prior_fastlio       # prior_fastlio | prior_pcd_reloc | open_loop_lio | ideal_odom
   prior_pcd: maps/field.pcd
   initial_map: maps/ground.yaml     # maps/ground.yaml | maps/L1.yaml | maps/L2.yaml
   use_stvl: false
@@ -31,10 +31,10 @@ sim:
     surface_z: 0.0                  # 地面=0.0, L1=0.60, L2=0.90
     yaw_deg: 90.0                   # 角度制：0°=+X东, 90°=+Y北, -90°=-Y南, 180°=-X西
   lidar:
-    x: 0.275
+    x: 0.0
     y: 0.0
-    height: 0.40                    # 轮底行驶面上方高度 (m)
-    pitch_deg: 15.0                 # 向车头俯倾角 (度)
+    height: 0.44                    # 轮底行驶面上方光心高度 (m，2026-12-12 确认居中默认)
+    pitch_deg: 10.0                 # 向车头俯倾角 (度)
   chassis:
     arm_folded: true
     with_block: false

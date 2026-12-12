@@ -28,7 +28,7 @@ import yaml
 
 
 VALID_ROBOT_MODELS = ('r2_real_3d', 'r2_real', 'mid360')
-VALID_LOCALIZATIONS = ('prior_pcd_reloc', 'open_loop_lio', 'ideal_odom')
+VALID_LOCALIZATIONS = ('prior_fastlio', 'prior_pcd_reloc', 'open_loop_lio', 'ideal_odom')
 VALID_STEP_TYPES = (
     'leave_box',
     'nav_to',
@@ -37,6 +37,10 @@ VALID_STEP_TYPES = (
     'switch_map',
     'set_speed',
     'wait',
+    'grab_block',
+    'place_block',
+    'lift_claw',
+    'deliver_block',
     'loop',
 )
 
@@ -152,6 +156,8 @@ def _expand_steps(
             step['speed'] = _finite_float(
                 item.get('speed', control_defaults['shift_speed']), f'{label}.speed', 0.08, 0.60
             )
+            step['tol_xy_m'] = _finite_float(item.get('tol_xy_m', 0.020), f'{label}.tol_xy_m', 0.005, 0.15)
+            step['tol_yaw_deg'] = _finite_float(item.get('tol_yaw_deg', 1.5), f'{label}.tol_yaw_deg', 0.3, 15.0)
             step['timeout_sec'] = _finite_float(
                 item.get('timeout_sec', control_defaults['default_timeout_sec']),
                 f'{label}.timeout_sec', 3.0, 300.0,
@@ -168,9 +174,53 @@ def _expand_steps(
             )
         elif stype == 'wait':
             step['sec'] = _finite_float(item.get('sec', 1.0), f'{label}.sec', 0.0, 60.0)
+        elif stype == 'grab_block':
+            step['block'] = str(item.get('block', '')).strip()
+            step['tol_xy_m'] = _finite_float(item.get('tol_xy_m', 0.16), f'{label}.tol_xy_m', 0.02, 0.50)
+            step['tol_yaw_deg'] = _finite_float(item.get('tol_yaw_deg', 22.0), f'{label}.tol_yaw_deg', 2.0, 45.0)
+            step['cruise_lift_m'] = _finite_float(
+                item.get('cruise_lift_m', -0.085), f'{label}.cruise_lift_m', -0.16, 0.76
+            )
+            step['timeout_sec'] = _finite_float(item.get('timeout_sec', 12.0), f'{label}.timeout_sec', 2.0, 60.0)
+        elif stype == 'place_block':
+            step['layer'] = int(item.get('layer', 1))
+            if step['layer'] < 1 or step['layer'] > 4:
+                raise ValueError(f'place_block "{label}" 的 layer={step["layer"]} 须在 [1, 4] 内')
+            step['clearance_m'] = _finite_float(item.get('clearance_m', 0.025), f'{label}.clearance_m', 0.005, 0.15)
+            step['auto_stack'] = bool(item.get('auto_stack', True))
+            if 'target_x' in item and 'target_y' in item:
+                step['target_x'] = _finite_float(item['target_x'], f'{label}.target_x', -6.0, 6.0)
+                step['target_y'] = _finite_float(item['target_y'], f'{label}.target_y', -6.0, 6.0)
+            step['timeout_sec'] = _finite_float(item.get('timeout_sec', 12.0), f'{label}.timeout_sec', 2.0, 60.0)
+        elif stype == 'lift_claw':
+            if 'layer' in item and item['layer'] is not None:
+                step['layer'] = int(item['layer'])
+                if step['layer'] < 1 or step['layer'] > 4:
+                    raise ValueError(f'lift_claw "{label}" 的 layer={step["layer"]} 须在 [1, 4] 内')
+                step['clearance_m'] = _finite_float(item.get('clearance_m', 0.08), f'{label}.clearance_m', 0.01, 0.25)
+            else:
+                step['lift_m'] = _finite_float(item.get('lift_m', 0.0), f'{label}.lift_m', -0.16, 0.76)
+            step['timeout_sec'] = _finite_float(item.get('timeout_sec', 10.0), f'{label}.timeout_sec', 2.0, 60.0)
+        elif stype == 'deliver_block':
+            bname = str(item.get('block', '')).strip()
+            if not bname:
+                raise ValueError(f'deliver_block "{label}" 缺少 block 名称')
+            step['block'] = bname
+            step['x'] = _finite_float(item['x'], f'{label}.x', -6.0, 6.0)
+            step['y'] = _finite_float(item['y'], f'{label}.y', -6.0, 6.0)
+            step['z'] = _finite_float(item.get('z', 0.78), f'{label}.z', 0.10, 2.0)
+            step['yaw_deg'] = _finite_float(item.get('yaw_deg', 0.0), f'{label}.yaw_deg', -360.0, 360.0)
+            step['timeout_sec'] = _finite_float(item.get('timeout_sec', 10.0), f'{label}.timeout_sec', 2.0, 60.0)
 
         expanded.append(step)
     return expanded
+
+
+LIDAR_MOUNT_PRESETS: dict[str, dict[str, float]] = {
+    'center': {'x': 0.0, 'y': 0.0, 'height': 0.44, 'pitch_deg': 10.0},
+    'front': {'x': 0.275, 'y': 0.0, 'height': 0.40, 'pitch_deg': 15.0},
+    'front_45': {'x': 0.275, 'y': 0.0, 'height': 0.45, 'pitch_deg': 15.0},
+}
 
 
 def load_mission_yaml(
@@ -178,6 +228,7 @@ def load_mission_yaml(
     override_localization: str = '',
     override_mid_hold_sec: float | None = None,
     override_ramp_yaw_deg: float | None = None,
+    override_lidar_mount: str = '',
 ) -> dict[str, Any]:
     """加载、校验并规范化统一仿真任务 YAML，支持命令行临时覆写。"""
     path = Path(mission_path).expanduser()
@@ -195,7 +246,7 @@ def load_mission_yaml(
     if robot_model not in VALID_ROBOT_MODELS:
         raise ValueError(f'无效 robot_model="{robot_model}"，可选：{VALID_ROBOT_MODELS}')
 
-    loc_mode = str(override_localization or sim_raw.get('localization', 'prior_pcd_reloc')).strip()
+    loc_mode = str(override_localization or sim_raw.get('localization', 'prior_fastlio')).strip()
     if loc_mode not in VALID_LOCALIZATIONS:
         raise ValueError(f'无效 localization="{loc_mode}"，可选：{VALID_LOCALIZATIONS}')
 
@@ -204,12 +255,38 @@ def load_mission_yaml(
     chassis_raw = sim_raw.get('chassis', {}) or {}
     ctrl_raw = raw.get('control', {}) or {}
 
+    blocks_raw = sim_raw.get('blocks', []) or []
+    if not isinstance(blocks_raw, list):
+        raise ValueError('sim.blocks 必须是 YAML 列表')
+    blocks: list[dict[str, Any]] = []
+    seen_blocks: set[str] = set()
+    for bidx, bitem in enumerate(blocks_raw):
+        if not isinstance(bitem, dict):
+            raise ValueError(f'sim.blocks 第 {bidx + 1} 项必须是键值对象')
+        bname = str(bitem.get('name', f'earth_block_{bidx + 1}')).strip()
+        if not bname or bname in seen_blocks:
+            raise ValueError(f'sim.blocks 名称无效或重复：{bname}')
+        seen_blocks.add(bname)
+        spawn_on_start = bool(bitem.get('spawn_on_start', False))
+        bentry: dict[str, Any] = {
+            'name': bname,
+            'spawn_on_start': spawn_on_start,
+            'color': str(bitem.get('color', 'red')).strip() or 'red',
+        }
+        if spawn_on_start or ('x' in bitem and 'y' in bitem):
+            bentry['x'] = _finite_float(bitem['x'], f'sim.blocks.{bname}.x', -6.0, 6.0)
+            bentry['y'] = _finite_float(bitem['y'], f'sim.blocks.{bname}.y', -6.0, 6.0)
+            bentry['z'] = _finite_float(bitem.get('z', 0.778), f'sim.blocks.{bname}.z', 0.10, 2.5)
+            bentry['yaw_deg'] = _finite_float(bitem.get('yaw_deg', 0.0), f'sim.blocks.{bname}.yaw_deg', -360.0, 360.0)
+        blocks.append(bentry)
+
     sim = {
         'robot_model': robot_model,
         'localization': loc_mode,
         'prior_pcd': str(sim_raw.get('prior_pcd', 'maps/field.pcd')).strip(),
         'initial_map': str(sim_raw.get('initial_map', 'maps/ground.yaml')).strip(),
         'use_stvl': bool(sim_raw.get('use_stvl', False)),
+        'blocks': blocks,
         'spawn': {
             'x': _finite_float(spawn_raw.get('x', -4.35), 'sim.spawn.x', -6.0, 6.0),
             'y': _finite_float(spawn_raw.get('y', -5.15), 'sim.spawn.y', -6.0, 6.0),
@@ -217,10 +294,10 @@ def load_mission_yaml(
             'yaw_deg': _finite_float(spawn_raw.get('yaw_deg', 90.0), 'sim.spawn.yaw_deg', -360.0, 360.0),
         },
         'lidar': {
-            'x': _finite_float(lidar_raw.get('x', 0.275), 'sim.lidar.x', -0.35, 0.35),
+            'x': _finite_float(lidar_raw.get('x', 0.0), 'sim.lidar.x', -0.35, 0.35),
             'y': _finite_float(lidar_raw.get('y', 0.0), 'sim.lidar.y', -0.35, 0.35),
-            'height': _finite_float(lidar_raw.get('height', 0.40), 'sim.lidar.height', 0.10, 1.20),
-            'pitch_deg': _finite_float(lidar_raw.get('pitch_deg', 15.0), 'sim.lidar.pitch_deg', -45.0, 45.0),
+            'height': _finite_float(lidar_raw.get('height', 0.44), 'sim.lidar.height', 0.10, 1.20),
+            'pitch_deg': _finite_float(lidar_raw.get('pitch_deg', 10.0), 'sim.lidar.pitch_deg', -45.0, 45.0),
         },
         'chassis': {
             'arm_folded': bool(chassis_raw.get('arm_folded', True)),
@@ -228,6 +305,11 @@ def load_mission_yaml(
             'caster_collision': bool(chassis_raw.get('caster_collision', True)),
         },
     }
+    mount_ov = str(override_lidar_mount or '').strip()
+    if mount_ov:
+        if mount_ov not in LIDAR_MOUNT_PRESETS:
+            raise ValueError(f'无效 override_lidar_mount="{mount_ov}"，可选：{sorted(LIDAR_MOUNT_PRESETS)}')
+        sim['lidar'] = dict(LIDAR_MOUNT_PRESETS[mount_ov])
 
     control = {
         'settle_sec': _finite_float(ctrl_raw.get('settle_sec', 1.0), 'control.settle_sec', 0.0, 15.0),
@@ -293,6 +375,7 @@ def emit_shell_vars(mission: dict[str, Any], sim_ws: Path) -> str:
         'MISSION_ARM_FOLDED': 'true' if ch['arm_folded'] else 'false',
         'MISSION_WITH_BLOCK': 'true' if ch['with_block'] else 'false',
         'MISSION_CASTER_COLLISION': 'true' if ch['caster_collision'] else 'false',
+        'MISSION_BLOCKS_JSON': json.dumps(sim.get('blocks', []), ensure_ascii=False, separators=(',', ':')),
         'MISSION_STEP_COUNT': str(len(mission['steps'])),
     }
     return '\n'.join(f'{k}={shlex.quote(v)}' for k, v in kv.items())
@@ -307,15 +390,21 @@ def execute_mission_ros(mission: dict[str, Any], sim_ws: Path, odom_topic: str) 
     from nav_msgs.msg import Odometry
     from nav2_msgs.action import NavigateToPose
     from nav2_msgs.srv import ClearEntireCostmap, LoadMap
+    from r2_msgs.action import McuAction
     from r2_msgs.srv import SetMode
     from rcl_interfaces.msg import Parameter, ParameterType, ParameterValue
     from rcl_interfaces.srv import GetParameters, SetParameters
+    from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
     from std_msgs.msg import String
 
     step_types = {s['type'] for s in mission['steps']}
     needs_nav2 = 'nav_to' in step_types
     needs_map_switch = 'switch_map' in step_types
     needs_speed_set = 'set_speed' in step_types
+    needs_manipulator = bool(
+        mission['sim'].get('blocks')
+        or step_types.intersection({'grab_block', 'place_block', 'lift_claw', 'deliver_block'})
+    )
 
     class MissionRunnerNode(Node):
         def __init__(self) -> None:
@@ -358,6 +447,18 @@ def execute_mission_ros(mission: dict[str, Any], sim_ws: Path, odom_topic: str) 
                 self.create_client(GetParameters, '/velocity_smoother/get_parameters')
                 if needs_speed_set else None
             )
+            self._mcu_action_cli = ActionClient(self, McuAction, '/mcu_action') if needs_manipulator else None
+            self._manip_req_pub = self.create_publisher(String, '/sim/manipulator/request', 10) if needs_manipulator else None
+            self._manip_state: dict[str, Any] | None = None
+            self._manip_responses: dict[str, dict[str, Any]] = {}
+            self._manip_seq = 0
+            if needs_manipulator:
+                latched_qos = QoSProfile(
+                    depth=1, reliability=ReliabilityPolicy.RELIABLE,
+                    durability=DurabilityPolicy.TRANSIENT_LOCAL,
+                )
+                self.create_subscription(String, '/sim/manipulator/state', self._on_manip_state, latched_qos)
+                self.create_subscription(String, '/sim/manipulator/response', self._on_manip_response, latched_qos)
 
         def _on_odom(self, msg: Odometry) -> None:
             self._last_odom = msg
@@ -368,6 +469,21 @@ def execute_mission_ros(mission: dict[str, Any], sim_ws: Path, odom_topic: str) 
         def _on_reloc_status(self, msg: String) -> None:
             try:
                 self._reloc_samples.append(json.loads(msg.data))
+            except Exception:
+                pass
+
+        def _on_manip_state(self, msg: String) -> None:
+            try:
+                self._manip_state = json.loads(msg.data)
+            except Exception:
+                pass
+
+        def _on_manip_response(self, msg: String) -> None:
+            try:
+                data = json.loads(msg.data)
+                rid = str(data.get('req_id', ''))
+                if rid:
+                    self._manip_responses[rid] = data
             except Exception:
                 pass
 
@@ -416,6 +532,20 @@ def execute_mission_ros(mission: dict[str, Any], sim_ws: Path, odom_topic: str) 
                 rclpy.spin_once(self, timeout_sec=0.05)
             if self._last_odom is None:
                 raise RuntimeError(f'未收到定位话题 {self._odom_topic}')
+            if needs_manipulator:
+                assert self._mcu_action_cli is not None
+                if not self._mcu_action_cli.wait_for_server(timeout_sec=timeout_sec):
+                    raise RuntimeError('等待 /mcu_action 超时')
+                m_deadline = time.monotonic() + timeout_sec
+                while time.monotonic() < m_deadline:
+                    rclpy.spin_once(self, timeout_sec=0.05)
+                    st = self._manip_state
+                    if st and st.get('ready'):
+                        att = st.get('attached_states', {})
+                        if all(v != 'attached' for v in att.values()):
+                            break
+                if not (self._manip_state and self._manip_state.get('ready')):
+                    raise RuntimeError(f'等待 sim_manipulator 就绪超时：{self._manip_state}')
 
         def set_mode(self, mode: int) -> None:
             req = SetMode.Request()
@@ -628,6 +758,8 @@ def execute_mission_ros(mission: dict[str, Any], sim_ws: Path, odom_topic: str) 
             target_y = step['target_y']
             target_yaw = math.radians(step['yaw_deg'])
             speed = step['speed']
+            tol_xy = float(step.get('tol_xy_m', 0.020))
+            tol_yaw = math.radians(float(step.get('tol_yaw_deg', 1.5)))
             self.set_mode(2)
             t0 = time.monotonic()
             while True:
@@ -636,20 +768,23 @@ def execute_mission_ros(mission: dict[str, Any], sim_ws: Path, odom_topic: str) 
                 err_x = target_x - st['x']
                 err_y = target_y - st['y']
                 yaw_err = wrap_angle(target_yaw - st['yaw'])
-                if abs(err_x) <= 0.04 and abs(err_y) <= 0.05 and abs(yaw_err) <= 0.06:
+                dist = math.hypot(err_x, err_y)
+                if dist <= tol_xy and abs(yaw_err) <= tol_yaw:
                     break
                 if time.monotonic() - t0 > step['timeout_sec']:
                     self.publish_twist(0.0, 0.0, 0.0)
                     self.set_mode(0)
                     raise TimeoutError(f'平移 "{step["name"]}" 超时：{self.round_state(st)}')
-                dist = math.hypot(err_x, err_y)
                 if dist > 1e-6:
-                    v_mag = clamp(1.1 * dist, 0.08, speed)
+                    # 柔和低速下限（0.025 m/s）确保精对位收敛至 1~2 cm 内而不来回过冲
+                    v_mag = clamp(1.4 * dist, 0.025, speed)
                     wx = v_mag * (err_x / dist)
                     wy = v_mag * (err_y / dist)
                 else:
                     wx, wy = 0.0, 0.0
-                wz = clamp(1.6 * yaw_err, -0.30, 0.30)
+                wz = clamp(1.8 * yaw_err, -0.35, 0.35)
+                if abs(yaw_err) > tol_yaw * 0.5 and abs(wz) < 0.05:
+                    wz = math.copysign(0.05, yaw_err)
                 self.publish_world_twist(st['yaw'], wx, wy, wz)
             self.publish_twist(0.0, 0.0, 0.0)
             self.set_mode(0)
@@ -739,6 +874,128 @@ def execute_mission_ros(mission: dict[str, Any], sim_ws: Path, odom_topic: str) 
                 'verified_smoother_max_velocity': [round(v, 4) for v in g2.result().values[0].double_array_value],
             }
 
+        def _call_mcu_action(self, command: int, timeout_sec: float = 4.0) -> dict[str, Any]:
+            """调用 r2_mcu 的 McuAction 走真实机构安全互锁（受理即锁 MODE_STOP）。"""
+            assert self._mcu_action_cli is not None
+            goal = McuAction.Goal()
+            goal.command = int(command)
+            goal.timeout_sec = float(timeout_sec)
+            send_fut = self._mcu_action_cli.send_goal_async(goal)
+            rclpy.spin_until_future_complete(self, send_fut, timeout_sec=5.0)
+            handle = send_fut.result()
+            if handle is None or not handle.accepted:
+                raise RuntimeError(f'McuAction(command={command}) 被拒绝')
+            res_fut = handle.get_result_async()
+            rclpy.spin_until_future_complete(self, res_fut, timeout_sec=timeout_sec + 3.0)
+            wrapped = res_fut.result()
+            if wrapped is None or not wrapped.result.success:
+                raise RuntimeError(f'McuAction(command={command}) 执行失败：{wrapped}')
+            return {'action_id': int(wrapped.result.action_id), 'code': int(wrapped.result.code)}
+
+        def _call_manipulator(self, payload: dict[str, Any], timeout_sec: float = 12.0) -> dict[str, Any]:
+            assert self._manip_req_pub is not None
+            self._manip_seq += 1
+            req_id = f'req_{self._manip_seq}_{int(time.monotonic() * 1000)}'
+            body = dict(payload)
+            body['req_id'] = req_id
+            msg = String()
+            msg.data = json.dumps(body, ensure_ascii=False)
+            self._manip_req_pub.publish(msg)
+            deadline = time.monotonic() + float(timeout_sec)
+            while time.monotonic() < deadline:
+                rclpy.spin_once(self, timeout_sec=0.04)
+                if req_id in self._manip_responses:
+                    resp = self._manip_responses.pop(req_id)
+                    if not resp.get('ok'):
+                        raise RuntimeError(f'仿真机构执行失败：{resp.get("message")} | audit={resp.get("audit")}')
+                    return resp
+            raise TimeoutError(f'等待 sim_manipulator 响应超时：{body}')
+
+        def do_grab_block(self, step: dict[str, Any]) -> dict[str, Any]:
+            self.set_mode(0)
+            self.wait_stopped(timeout_sec=2.0)
+            t0 = time.monotonic()
+            mcu_res = self._call_mcu_action(McuAction.Goal.GRAB)
+            resp = self._call_manipulator(
+                {
+                    'action': 'grab',
+                    'block': step['block'],
+                    'tol_xy_m': step['tol_xy_m'],
+                    'tol_yaw_deg': step['tol_yaw_deg'],
+                    'cruise_lift_m': step['cruise_lift_m'],
+                },
+                timeout_sec=step['timeout_sec'],
+            )
+            return {
+                'elapsed_sec': round(time.monotonic() - t0, 3),
+                'mcu_action': mcu_res,
+                'held_block': resp.get('held_block'),
+                'manipulator_audit': resp.get('audit'),
+                'truth_audit': self.truth_audit(),
+            }
+
+        def do_place_block(self, step: dict[str, Any]) -> dict[str, Any]:
+            self.set_mode(0)
+            self.wait_stopped(timeout_sec=2.0)
+            t0 = time.monotonic()
+            mcu_res = self._call_mcu_action(McuAction.Goal.RELEASE)
+            req: dict[str, Any] = {
+                'action': 'place',
+                'layer': step['layer'],
+                'clearance_m': step['clearance_m'],
+                'auto_stack': step['auto_stack'],
+            }
+            if 'target_x' in step and 'target_y' in step:
+                req['target_x'] = step['target_x']
+                req['target_y'] = step['target_y']
+            resp = self._call_manipulator(req, timeout_sec=step['timeout_sec'])
+            return {
+                'elapsed_sec': round(time.monotonic() - t0, 3),
+                'mcu_action': mcu_res,
+                'manipulator_audit': resp.get('audit'),
+                'truth_audit': self.truth_audit(),
+            }
+
+        def do_lift_claw(self, step: dict[str, Any]) -> dict[str, Any]:
+            self.set_mode(0)
+            self.wait_stopped(timeout_sec=2.0)
+            t0 = time.monotonic()
+            mcu_res = self._call_mcu_action(McuAction.Goal.LIFT)
+            req: dict[str, Any] = {'action': 'lift'}
+            if 'layer' in step:
+                req['layer'] = step['layer']
+                req['clearance_m'] = step['clearance_m']
+            else:
+                req['lift_m'] = step['lift_m']
+            resp = self._call_manipulator(req, timeout_sec=step['timeout_sec'])
+            return {
+                'elapsed_sec': round(time.monotonic() - t0, 3),
+                'mcu_action': mcu_res,
+                'manipulator_audit': resp.get('audit'),
+                'truth_audit': self.truth_audit(),
+            }
+
+        def do_deliver_block(self, step: dict[str, Any]) -> dict[str, Any]:
+            # 确保车体先停稳再动态生成地石，避免生成瞬间 DetachableJoint 秒解绑时发生牵扯
+            self.set_mode(0)
+            self.wait_stopped(timeout_sec=2.0)
+            t0 = time.monotonic()
+            resp = self._call_manipulator(
+                {
+                    'action': 'deliver',
+                    'block': step['block'],
+                    'x': step['x'],
+                    'y': step['y'],
+                    'z': step['z'],
+                    'yaw_deg': step['yaw_deg'],
+                },
+                timeout_sec=step['timeout_sec'],
+            )
+            return {
+                'elapsed_sec': round(time.monotonic() - t0, 3),
+                'manipulator_audit': resp.get('audit'),
+            }
+
         def do_wait(self, step: dict[str, Any]) -> dict[str, Any]:
             self.set_mode(0)
             self.wait_stopped(timeout_sec=2.0)
@@ -778,6 +1035,14 @@ def execute_mission_ros(mission: dict[str, Any], sim_ws: Path, odom_topic: str) 
                 r = node.do_set_speed(step)
             elif stype == 'wait':
                 r = node.do_wait(step)
+            elif stype == 'grab_block':
+                r = node.do_grab_block(step)
+            elif stype == 'place_block':
+                r = node.do_place_block(step)
+            elif stype == 'lift_claw':
+                r = node.do_lift_claw(step)
+            elif stype == 'deliver_block':
+                r = node.do_deliver_block(step)
             else:
                 raise ValueError(f'未处理的步骤类型：{stype}')
             ta = r.get('truth_audit')
@@ -785,8 +1050,15 @@ def execute_mission_ros(mission: dict[str, Any], sim_ws: Path, odom_topic: str) 
                 f'，真值误差 {ta["xy_err_m"]*100:.2f} cm / {ta["yaw_err_deg"]:.2f}°'
                 if isinstance(ta, dict) else ''
             )
+            box_txt = ''
+            ma = r.get('manipulator_audit')
+            if isinstance(ma, dict) and isinstance(ma.get('settled'), dict):
+                st_aud = ma['settled']
+                if st_aud.get('inside_green_box') is not None:
+                    flag = '绿框内得分' if st_aud['inside_green_box'] else '出绿框'
+                    box_txt = f'，[{flag} 余量 {st_aud["green_box_margin_cm"]:+.2f} cm]'
             el_txt = f'耗时 {r["elapsed_sec"]:.2f}s' if 'elapsed_sec' in r else '完成'
-            print(f'  -> {el_txt}{ta_txt}', file=sys.stderr, flush=True)
+            print(f'  -> {el_txt}{ta_txt}{box_txt}', file=sys.stderr, flush=True)
             results.append({'index': idx, 'type': stype, 'name': step['name'], 'result': r})
 
         node.set_mode(0)
@@ -794,11 +1066,15 @@ def execute_mission_ros(mission: dict[str, Any], sim_ws: Path, odom_topic: str) 
             'mission_name': mission['name'],
             'mission_file': mission['source_file'],
             'localization': mission['sim']['localization'],
+            'lidar': mission['sim']['lidar'],
             'odom_topic': odom_topic,
             'step_count': total_n,
             'steps': results,
             'final_stop_verified': node.wait_stopped(timeout_sec=2.0),
             'final_truth_audit': node.truth_audit(),
+            'final_blocks_state': (
+                node._manip_state.get('blocks') if isinstance(node._manip_state, dict) else None
+            ),
             'prior_pcd_reloc_summary': node.reloc_summary(),
             'total_elapsed_sec': round(time.monotonic() - t_all, 3),
         }
@@ -832,6 +1108,8 @@ def main() -> None:
     parser.add_argument('--override-localization', default='', help='可选临时覆写定位模式')
     parser.add_argument('--override-mid-hold-sec', type=float, default=None, help='可选临时覆写坡中驻停秒数')
     parser.add_argument('--override-ramp-yaw-deg', type=float, default=None, help='可选临时覆写爬坡/横移朝向(度)')
+    parser.add_argument('--override-lidar-mount', default='', choices=['', 'center', 'front', 'front_45'],
+                        help='可选临时覆写雷达安装位姿预设：center(居中44cm/10°)、front(前装40cm/15°)、front_45(前装45cm/15°)')
     parser.add_argument('--dump-launch-env', action='store_true', help='仅校验 YAML 并输出 shell 启动变量，不连 ROS')
     parser.add_argument('--validate-only', action='store_true', help='仅离线校验 YAML 格式并打印摘要')
     args = parser.parse_args()
@@ -842,6 +1120,7 @@ def main() -> None:
         override_localization=args.override_localization,
         override_mid_hold_sec=args.override_mid_hold_sec,
         override_ramp_yaw_deg=args.override_ramp_yaw_deg,
+        override_lidar_mount=args.override_lidar_mount,
     )
     if args.dump_launch_env:
         print(emit_shell_vars(mission, sim_ws))

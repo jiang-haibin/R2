@@ -1,0 +1,315 @@
+# ==============================================================================
+# 任务名称：dual_shared_place.yaml — 爬坡 -> L1 南/北双公共区红方无越线精准落石得分
+#
+# 功能说明（几何经全车 6 轮碰撞与 500 mm 绿框四顶角包络精确求解）：
+#   1. 启动区离框 -> 绕西坡 -> 锁 yaw=0° 侧爬 9.73° 西坡 -> 过 1.00 m 窄口入 L1；
+#   2. 切封口地图 L1.yaml、降速 0.50 m/s；
+#   3. 交接区改用 -75° 柔和朝向（车头斜望东南 L2 墙面，避免朝正南 -90° 抓偏）精对位抓取 earth_block_1，
+#      经西南角至南公共区红方侧 (-0.457, -2.552, yaw=+72°)：静止稳态精修后落放至绿框正中 (0.00, -2.70)
+#      （全车 6 轮距红蓝中线 ≥ 18 cm、距南围栏 +3.35 cm、理论绿框余量 +2.95 cm）；
+#   4. 折返交接区 -75° 精对位抓取 earth_block_2，沿西廊北上面东沿北廊抵门口 (-0.80, +2.25)，
+#      转至 yaw=+96° 静止精修平移至 (-0.477, +2.650, yaw=+96°)：全车 6 轮距红蓝中线 ≥ 22 cm、
+#      距北围栏 +4.91 cm，精准落放至北绿框正中 (0.00, +2.70)（理论绿框余量 +5.77 cm）并退离。
+#
+# 运行：
+#   bash ~/r2_sim_ws/scripts/run_mission.sh --mission ~/r2_sim_ws/config/missions/dual_shared_place.yaml --keep-open
+#   bash ~/r2_sim_ws/scripts/run_mission.sh --mission ~/r2_sim_ws/config/missions/dual_shared_place.yaml --front-lidar --keep-open
+# ==============================================================================
+
+name: "红方全流程：爬坡 -> L1南/北双公共区精准落石得分"
+description: "居中雷达 44cm/10° 实战闭环：-75°柔和取石防抓偏，全车不越红蓝中线，南(+72°)/北(+96°)静止精修落入 (0,±2.70) 绿框正中并审计四顶角得分"
+version: 1
+
+sim:
+  robot_model: r2_real_3d
+  localization: prior_fastlio
+  prior_pcd: maps/field.pcd
+  initial_map: maps/ground.yaml
+  use_stvl: false
+  spawn:
+    x: -4.35
+    y: -5.15
+    surface_z: 0.0
+    yaw_deg: 90.0
+  lidar:
+    x: 0.0
+    y: 0.0
+    height: 0.44
+    pitch_deg: 10.0
+  chassis:
+    arm_folded: true
+    with_block: false
+    caster_collision: true
+  blocks:
+    - name: earth_block_1
+      spawn_on_start: false
+      color: red
+    - name: earth_block_2
+      spawn_on_start: false
+      color: red
+
+control:
+  settle_sec: 1.0
+  default_timeout_sec: 60.0
+  climb_speed: 0.32
+  shift_speed: 0.25
+
+steps:
+  # ---- 阶段 1：地面启动区 -> 绕西坡 -> 9.73° 侧爬 -> 过 1m 窄口入 L1 ----
+  - type: leave_box
+    name: "1_启动区直线离框"
+    target_y: -4.75
+    timeout_sec: 12.0
+
+  - type: nav_to
+    name: "2_地面绕行至西坡底并转正yaw=0°"
+    x: -3.50
+    y: 3.30
+    yaw_deg: 0.0
+
+  - type: climb_ramp
+    name: "3_锁yaw=0°四舵轮侧爬9.73°西坡至传递区"
+    target_x: -3.50
+    target_y: -1.30
+    yaw_deg: 0.0
+    speed: 0.32
+    mid_hold_sec: 0.0
+
+  - type: shift_to
+    name: "4_锁yaw=0°过1.00m窄口进入L1"
+    target_x: -2.25
+    target_y: -1.30
+    yaw_deg: 0.0
+    speed: 0.25
+
+  - type: switch_map
+    name: "5_切封口L1地图并清空代价地图"
+    map: maps/L1.yaml
+
+  - type: set_speed
+    name: "6_台上降速至0.50m/s"
+    max_vel_xy: 0.50
+    max_vel_theta: 1.10
+
+  # ---- 阶段 2：交接区(-75°)柔和精对位抓 B1 -> 南公共区 +72° 静止精修落放 (0.00, -2.70) ----
+  - type: deliver_block
+    name: "7_递送第1块地石至交接区东缘"
+    block: earth_block_1
+    x: -3.20
+    y: -1.30
+    z: 0.78
+    yaw_deg: 0.0
+
+  - type: shift_to
+    name: "8_交接区外转正朝南(-90°正交对齐)"
+    target_x: -2.35
+    target_y: -1.30
+    yaw_deg: -90.0
+    speed: 0.22
+
+  - type: shift_to
+    name: "9_贴边正交伸爪对准第1块地石"
+    target_x: -2.72
+    target_y: -1.30
+    yaw_deg: -90.0
+    speed: 0.14
+    tol_xy_m: 0.015
+    tol_yaw_deg: 1.0
+
+  - type: wait
+    name: "10_停稳1.0s等待重定位收敛"
+    sec: 1.0
+
+  - type: shift_to
+    name: "11_抓前二次微精修对正地石中心"
+    target_x: -2.72
+    target_y: -1.30
+    yaw_deg: -90.0
+    speed: 0.10
+    tol_xy_m: 0.010
+    tol_yaw_deg: 0.8
+
+  - type: grab_block
+    name: "12_抓取第1块地石并抬升巡航"
+    block: earth_block_1
+    tol_xy_m: 0.16
+    tol_yaw_deg: 20.0
+    cruise_lift_m: -0.085
+
+  - type: shift_to
+    name: "13_抱石退回L1西廊"
+    target_x: -2.25
+    target_y: -1.30
+    yaw_deg: -90.0
+    speed: 0.22
+
+  - type: nav_to
+    name: "14_经西南角转向+45°望L2中央柱"
+    x: -2.25
+    y: -2.25
+    yaw_deg: 45.0
+
+  - type: nav_to
+    name: "15_南公共区外围接近位并转至+72°正视L2南壁"
+    x: -0.80
+    y: -2.25
+    yaw_deg: 72.0
+
+  - type: shift_to
+    name: "16_南公共区红方无越线接近对位"
+    target_x: -0.457
+    target_y: -2.545
+    yaw_deg: 72.0
+    speed: 0.14
+    tol_xy_m: 0.015
+    tol_yaw_deg: 1.0
+
+  - type: wait
+    name: "17_落前静止0.8s追平定位滞后"
+    sec: 0.8
+
+  - type: shift_to
+    name: "18_南公共区二次微精修(右爪正中0,-2.70)"
+    target_x: -0.457
+    target_y: -2.545
+    yaw_deg: 72.0
+    speed: 0.10
+    tol_xy_m: 0.010
+    tol_yaw_deg: 0.8
+
+  - type: place_block
+    name: "19_落放第1块红地石至南公共区正中(0,-2.70)并审计绿框得分"
+    layer: 1
+    target_x: 0.0
+    target_y: -2.70
+    clearance_m: 0.025
+    auto_stack: true
+
+  # ---- 阶段 3：折返交接区(-75°)精对位抓 B2 -> 沿北廊面东抵门口 -> +96° 静止精修落放 (0.00, +2.70) ----
+  - type: shift_to
+    name: "20_退离南公共区至南廊中线"
+    target_x: -0.85
+    target_y: -2.25
+    yaw_deg: 45.0
+    speed: 0.22
+
+  - type: nav_to
+    name: "21_返回西南角过渡"
+    x: -2.25
+    y: -2.25
+    yaw_deg: 0.0
+
+  - type: nav_to
+    name: "22_返回交接区外准备位(朝东望L2)"
+    x: -2.35
+    y: -1.30
+    yaw_deg: 0.0
+
+  - type: deliver_block
+    name: "23_递送第2块地石至交接区东缘"
+    block: earth_block_2
+    x: -3.20
+    y: -1.30
+    z: 0.78
+    yaw_deg: 0.0
+
+  - type: shift_to
+    name: "24_交接区外转正朝南(-90°正交对齐)"
+    target_x: -2.35
+    target_y: -1.30
+    yaw_deg: -90.0
+    speed: 0.22
+
+  - type: shift_to
+    name: "25_贴边正交伸爪对准第2块地石"
+    target_x: -2.72
+    target_y: -1.30
+    yaw_deg: -90.0
+    speed: 0.14
+    tol_xy_m: 0.015
+    tol_yaw_deg: 1.0
+
+  - type: wait
+    name: "26_停稳1.0s等待重定位收敛"
+    sec: 1.0
+
+  - type: shift_to
+    name: "27_抓前二次微精修对正第2块地石中心"
+    target_x: -2.72
+    target_y: -1.30
+    yaw_deg: -90.0
+    speed: 0.10
+    tol_xy_m: 0.010
+    tol_yaw_deg: 0.8
+
+  - type: grab_block
+    name: "28_抓取第2块地石并抬升巡航"
+    block: earth_block_2
+    tol_xy_m: 0.16
+    tol_yaw_deg: 20.0
+    cruise_lift_m: -0.085
+
+  - type: shift_to
+    name: "29_抱石退回L1西廊并转正朝东"
+    target_x: -2.25
+    target_y: -1.30
+    yaw_deg: 0.0
+    speed: 0.22
+
+  - type: nav_to
+    name: "30_沿西廊北上至西北角(朝东望L2)"
+    x: -2.25
+    y: 2.25
+    yaw_deg: 0.0
+
+  - type: nav_to
+    name: "31_面东沿北廊抵北公共区外围接近位(全程强特征校准)"
+    x: -0.80
+    y: 2.25
+    yaw_deg: 0.0
+
+  - type: shift_to
+    name: "32_北公共区门口转至+96°(右爪朝东对北绿框)"
+    target_x: -0.80
+    target_y: 2.25
+    yaw_deg: 96.0
+    speed: 0.20
+    tol_xy_m: 0.025
+    tol_yaw_deg: 1.5
+
+  - type: shift_to
+    name: "33_北公共区红方无越线接近对位"
+    target_x: -0.477
+    target_y: 2.650
+    yaw_deg: 96.0
+    speed: 0.14
+    tol_xy_m: 0.015
+    tol_yaw_deg: 1.0
+
+  - type: wait
+    name: "34_落前静止0.8s追平定位滞后"
+    sec: 0.8
+
+  - type: shift_to
+    name: "35_北公共区二次微精修(右爪正中0,+2.70)"
+    target_x: -0.477
+    target_y: 2.650
+    yaw_deg: 96.0
+    speed: 0.10
+    tol_xy_m: 0.010
+    tol_yaw_deg: 0.8
+
+  - type: place_block
+    name: "36_落放第2块红地石至北公共区正中(0,+2.70)并审计绿框得分"
+    layer: 1
+    target_x: 0.0
+    target_y: 2.70
+    clearance_m: 0.025
+    auto_stack: true
+
+  - type: shift_to
+    name: "37_退离北公共区收尾观察"
+    target_x: -0.90
+    target_y: 2.25
+    yaw_deg: 96.0
+    speed: 0.22

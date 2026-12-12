@@ -18,6 +18,7 @@ R2/
 │
 ├── r2_ws/                            # [核心业务] R2 上位机 ROS 2 业务包（实机域 81）
 │   ├── scripts/                      # activate_ros.sh / build_ros.sh（env -i 纯净隔离构建）
+│   ├── tool/                         # 实车/仿真 10 秒点云活动包络盒标定脚本（measure_envelope.py / run_measure_envelope.sh）
 │   ├── src/
 │   │   ├── r2_msgs/                  # 纯 rosidl 接口定义（McuState / McuAction / SetMode）
 │   │   ├── r2_mcu/                   # 唯一底层控制出口：模式互斥、单调时钟看门狗与 Action 服务端
@@ -29,26 +30,29 @@ R2/
 │   ├── worlds/nvwa_v3.sdf            # 女娲补天竞技赛 V3 场地几何模型
 │   ├── models/                       # 仿真车型（见 models/README.md）
 │   │   ├── mid360.sdf                # 简化平面底盘 + 虚拟 MID-360 与 200 Hz IMU
-│   │   └── r2_real/                  # 机械组 SW 装配体轻量化分色模型（r2_real.sdf / r2_real_3d.sdf + 7 组 STL）
+│   │   ├── earth_block.sdf           # 350 mm 物理刚体地石模型（1.2 kg，按需动态生成与抓放）
+│   │   └── r2_real/                  # 机械组 SW 装配体轻量化分色模型（r2_real.sdf / r2_real_3d.sdf + 11 组 STL，默认居中 44 cm / 10° 雷达 + 3 关节可动夹爪）
 │   ├── maps/                         # 分层 2D 占据图与三维先验点云
 │   │   ├── ground.{yaml,pgm}         # 地面进场 + 坡道连通图
 │   │   ├── L1.{yaml,pgm}             # L1 台面封口正式巡航图
 │   │   ├── L1_open.{yaml,pgm}        # L1 开放传递口窄口测试图
 │   │   ├── L2.{yaml,pgm}             # L2 (3×3 m) 台面巡航图
-│   │   ├── field.pcd                 # 场地标准三维先验点云（用于仿真在线重定位）
+│   │   ├── field.pcd                 # 场地标准三维先验点云（供冻结先验图 Prior-Map FAST-LIO2 与重定位使用）
 │   │   └── waypoints.yaml            # 标称作业点与测试航点表
 │   ├── config/
-│   │   ├── missions/                 # 统一仿真任务 YAML（文件顶部注释写明路线与目标）
+│   │   ├── missions/                 # 统一仿真任务 YAML（默认居中 44 cm/10° + 冻结先验图 prior_fastlio）
 │   │   │   ├── demo.yaml             # 默认全流程：启动区 -> 侧爬西坡 -> L1 全域 9 点环巡
-│   │   │   ├── quick.yaml            # L1 台上快速 4 点验证（约 30 s）
+│   │   │   ├── quick.yaml            # L1 台上快速 4 点验证（约 40 s）
 │   │   │   ├── build.yaml            # 上坡 -> 交接区外抓石对位 -> L1 公共建造区搭建对位
+│   │   │   ├── build_tower.yaml      # 3D 物理双轮取石并在南公共区叠 2 层红石塔
+│   │   │   ├── dual_shared_place.yaml# 3D 物理全流程：南/北双公共区红方无越线精准落石得分（37 步）
 │   │   │   └── stress.yaml           # 上坡入 L1 连续 2 圈重定位压测
 │   │   ├── field_bridge.yaml         # Gazebo <-> ROS 2 话题桥接
 │   │   ├── mid360_fastlio.yaml       # 仿真 FAST-LIO2 参数
 │   │   └── *.rviz                    # 3D 点云导航与 PCD 回看视图配置
-│   ├── launch/field.launch.py        # 场地、车型、MCU、理想定位 / FAST-LIO2 / 先验重定位统一入口
-│   ├── scripts/                      # activate_ros.sh / build_ros.sh / run_mission.sh / edit_mission.sh
-│   ├── tools/                        # 地图与点云生成、重定位、四舵轮逆运动学、任务引擎与 mission_editor.html
+│   ├── launch/field.launch.py        # 场地、车型（lidar_mount:=center|front）、MCU、理想定位 / prior_fastlio / 旧重定位统一入口
+│   ├── scripts/                      # activate_ros.sh / build_ros.sh / run_mission.sh / edit_mission.sh / 桌面启动器
+│   ├── tools/                        # 地图与点云生成、先验桥接、重定位、四舵轮、3D 抓放与绿框审计（sim_manipulator.py）、任务引擎与 mission_editor.html
 │   └── examples/                     # 独立传感器仿真教学场景
 │
 ├── lio_ws/                           # [三维定位] 实机 MID-360 里程计前端（FAST_LIO_ROS2 / Point-LIO）
@@ -92,18 +96,19 @@ R2/
 - **做什么**：基于 Livox MID-360（Odin1 保留备选）提供高频连续底盘里程计（`odom → base_link`），并通过赛前点云地图匹配实时校正场地全局位姿（`map → odom`）。
 - **已实现**：
   - 实机 MID-360 驱动取流与退出 `SIGBUS` 修复，支持单终端一键启动 FAST-LIO2 / Point-LIO 并在退出时自动落盘 `.pcd`；
-  - 仿真侧跑通 `lio_odom_bridge.py`（6-DoF 转 `base_link` + 局部差分 `/odom.twist`）与 `pcd_localizer.py`（基于先验 `field.pcd` 的退化感知 4-DoF Point-to-Plane ICP，动态发布 `map → odom` 与 `/localization/odom`）。
+  - 在 `lio_ws/src/FAST_LIO_ROS2` 合入**冻结先验图 `Prior-Map FAST-LIO2`** 模式（`prior.freeze_map` 默认 `false` 不影响原扫图；开启后一次载入先验 PCD 构建并冻结 `ikd-Tree`，`prior.max_match_sq_dist=0.64`，零外挂后端延迟）；
+  - 仿真默认切至**正装居中 `44 cm / 10°` 雷达 + `prior_fastlio` 单系统闭环**（同步保留 `--front-lidar` 与 `--legacy-reloc` 旧双层 `pcd_localizer` 一键并存对照），在 37 步双公共区落石中将朝南 `-90°` 抓石误差压至 `0.55–0.57 cm`、北公共区对位压至 `0.39 cm / 0.01°`。
 - **计划实现**：
-  - 沉淀实机 `lio_bringup` 薄适配包，统一车体 TF 与可信速度里程计输出；
-  - 建立赛前实地扫图 `.pcd` 到场地 `map` 坐标的标定对齐流程；
-  - 完善定位有效性判断、失定位降级停车与重初始化，优化弱特征朝向（如交接区外朝南）的 Y 向漂移抑制；
-  - 待机械结构定型后，实测复核最终雷达安装高度与前倾角。
+  - 沉淀实机 `lio_bringup` 薄适配包，补齐开机静置粗对齐（消化人工摆车 `5–10 cm / 3–5°` 初始偏置）与可信速度里程计输出；
+  - 建立赛前实地扫图 `.pcd` 去动态人墙/调平与场地 `map` 标定对齐流程；
+  - 完善定位有效性判断、失定位降级停车与重初始化；
+  - 与机械组核对实车中心折臂净空并实测复核最终雷达安装外参。
 
 ### 2.3 分层导航与跨台运动控制（`r2_nav`）
 - **做什么**：负责地面进场、斜坡上 L1、台面（L1/L2）全向自主避障巡航，以及末端作业前与台沿的厘米级精对位。
 - **已实现**：
   - 构建全向重度裁剪版 Nav2（单启 `map_server` 砍掉 AMCL、删除 `BackUp`/`Spin` 的极简行为树、矩形足迹、全向 DWB、`/cmd_vel_nav_raw → velocity_smoother → /cmd_vel_nav` 防绕过平滑器、按 `ground`/`L1`/`L2` 自动分档限速）；
-  - 集成 `STVL` 时间衰减层与 `cloud_filter` 点云切片及前方抱石 `Self-CropBox` 自裁节点；
+  - 集成 `STVL` 时间衰减层与 `cloud_filter` 点云切片及按真车实测外廓校准的右侧 `-Y` 抱石 `Self-CropBox` 自裁节点（支持运行期热更新 `body_box`/`block_box`）；
   - 仿真侧跑通“红方启动区 → 地面绕行 → 四舵轮锁 `yaw=0°` 侧爬西坡 → 过传递区入 L1 → 自动切封口 `L1.yaml` 降速 → L1 全域巡航”。
 - **计划实现**：
   - 验证动态障碍绕障、STVL 消鬼影与贴边转向的整车足迹余量（空爪与抱石态）；
@@ -131,9 +136,9 @@ R2/
 ### 2.6 3D 独立仿真验证平台（`r2_sim_ws`）
 - **做什么**：在实车组装定型前，提供独立通信域（`ROS_DOMAIN_ID=87`）的可重复三维物理、传感器、定位、导航与任务测试环境。
 - **已实现**：
-  - 搭建国赛 V3 实心斜坡场地、导入机械组 SolidWorks 装配体为轻量化分色 3D 四舵轮模型 `r2_real_3d`；
+  - 搭建国赛 V3 实心斜坡场地、导入机械组 SolidWorks 装配体为轻量化分色 3D 四舵轮模型 `r2_real_3d`（默认居中 `44 cm / 10°` 雷达 + 右侧 3 关节可动夹爪 + 独立 350 mm 物理刚体地石 `earth_block.sdf`，并存 `lidar_mount:=front` 前装）；
   - 提供从场地 SDF 自动导出 `ground`/`L1`/`L1_open`/`L2` 占据图与先验点云 `field.pcd` 的工具链；
-  - 上线统一 YAML 任务引擎（`mission_runner.py` + `demo`/`quick`/`build`/`stress` 预设）和网页可视化任务编辑器（`mission_editor.html`）。
+  - 上线 3D 物理抓放与 `500 mm` 绿框真实旋转四顶角得分审计节点 `sim_manipulator.py`、统一 YAML 任务引擎（`mission_runner.py` + `demo`/`quick`/`build`/`build_tower`/`dual_shared_place`/`stress` 预设，实测双公共区落石南 `+2.12 cm` / 北 `+4.19 cm` 均 `0.0°` 绿框内得分）及带系统原生选框的网页任务工作台（`mission_editor.html` + `mission_editor_server.py`）。
 - **计划实现**：
   - 补充动态障碍物与任务层机构超时/空抓故障注入用例；
   - 待机械与电控定型后，替换为实车整备质量、惯量、非对称足迹与真实舵轮转舵延迟模型。
@@ -245,11 +250,14 @@ bash ~/r2_ws/scripts/build_ros.sh
 # 1. 一键跑完默认全流程（demo.yaml：启动区 -> 侧爬西坡 -> L1 全域 9 点环巡），跑完保留窗口观察
 bash ~/r2_sim_ws/scripts/run_mission.sh --keep-open
 
-# 2. 打开可视化任务编辑器工作台（浏览器拖拽航点、切换预设并导出 YAML）
+# 2. 跑 3D 物理双公共区落石得分全流程（居中 44 cm/10° + 冻结先验图 Prior-Map FAST-LIO2）
+bash ~/r2_sim_ws/scripts/run_mission.sh --mission ~/r2_sim_ws/config/missions/dual_shared_place.yaml --keep-open
+
+# 3. 打开可视化任务编辑器工作台（浏览器拖拽航点、切换预设并导出 YAML）
 bash ~/r2_sim_ws/scripts/edit_mission.sh
 ```
 
-更多单步调试模式（RViz 鼠标指点导航、手动扫图、切换 `quick.yaml`/`build.yaml`/`stress.yaml` 等）详见 [`r2_sim_ws/README.md`](r2_sim_ws/README.md)。
+更多单步调试模式（RViz 鼠标指点导航、手动扫图、切换 `quick.yaml`/`build.yaml`/`build_tower.yaml`/`stress.yaml` 及 `--legacy-reloc` / `--front-lidar` 并存对照）详见 [`r2_sim_ws/README.md`](r2_sim_ws/README.md)。
 
 ### 常见问题排查
 

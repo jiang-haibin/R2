@@ -165,6 +165,10 @@ def main() -> None:
             super().__init__('lio_odom_bridge')
             self.declare_parameter('lio_topic', '/Odometry')
             self.declare_parameter('odom_topic', '/odom')
+            self.declare_parameter('localized_odom_topic', '/localization/odom')
+            self.declare_parameter('publish_localized_odom', False)
+            self.declare_parameter('prior_pcd_viz_path', '')
+            self.declare_parameter('prior_map_topic', '/prior_pcd_map')
             self.declare_parameter('map_frame', 'map')
             self.declare_parameter('odom_frame', 'odom')
             self.declare_parameter('camera_init_frame', 'camera_init')
@@ -175,10 +179,10 @@ def main() -> None:
             self.declare_parameter('spawn_y', -5.15)
             self.declare_parameter('spawn_z', 0.0)
             self.declare_parameter('spawn_yaw', 1.57079632679)
-            self.declare_parameter('lidar_x', 0.275)
+            self.declare_parameter('lidar_x', 0.0)
             self.declare_parameter('lidar_y', 0.0)
-            self.declare_parameter('lidar_height', 0.40)
-            self.declare_parameter('lidar_pitch', 0.2617993878)
+            self.declare_parameter('lidar_height', 0.44)
+            self.declare_parameter('lidar_pitch', 0.1745329252)
             # 启用外部先验 .pcd 重定位节点（pcd_localizer.py）时设为 false，避免多发布者争抢 map -> odom TF
             self.declare_parameter('publish_map_odom_tf', True)
 
@@ -189,6 +193,8 @@ def main() -> None:
             self._footprint_frame = str(self.get_parameter('footprint_frame').value)
             self._lidar_frame = str(self.get_parameter('lidar_frame').value)
             self._publish_map_odom_tf = bool(self.get_parameter('publish_map_odom_tf').value)
+            self._publish_localized_odom = bool(self.get_parameter('publish_localized_odom').value)
+            self._prior_pcd_viz_path = str(self.get_parameter('prior_pcd_viz_path').value).strip()
 
             self._converter = LioPoseConverter(
                 spawn_x=float(self.get_parameter('spawn_x').value),
@@ -204,8 +210,15 @@ def main() -> None:
             self._static_tf = StaticTransformBroadcaster(self)
             self._tf = TransformBroadcaster(self)
             self._odom_pub = self.create_publisher(Odometry, str(self.get_parameter('odom_topic').value), 20)
+            self._loc_odom_pub = (
+                self.create_publisher(Odometry, str(self.get_parameter('localized_odom_topic').value), 20)
+                if self._publish_localized_odom else None
+            )
+            self._prior_map_pub = None
             self._got_lio = False
             self._publish_static_tfs()
+            if self._prior_pcd_viz_path:
+                self._publish_prior_pcd_viz()
 
             lio_topic = str(self.get_parameter('lio_topic').value)
             self.create_subscription(Odometry, lio_topic, self._on_lio, 50)
@@ -264,6 +277,48 @@ def main() -> None:
 
             self._static_tf.sendTransform(tfs)
 
+        def _publish_prior_pcd_viz(self) -> None:
+            """冻结先验图模式下仅在启动时向 RViz2 发布一次静态先验点云 /prior_pcd_map（之后零开销）。"""
+            try:
+                from pathlib import Path
+                import numpy as np
+                from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
+                from sensor_msgs.msg import PointCloud2, PointField
+                from pcd_localizer import load_pcd_xyz, voxel_downsample
+
+                pcd_file = Path(self._prior_pcd_viz_path).expanduser()
+                if not pcd_file.is_file():
+                    self.get_logger().warning(f'先验可视化地图不存在，跳过发布：{pcd_file}')
+                    return
+                pts = voxel_downsample(load_pcd_xyz(pcd_file), 0.08).astype(np.float32)
+                qos = QoSProfile(
+                    depth=1,
+                    reliability=ReliabilityPolicy.RELIABLE,
+                    durability=DurabilityPolicy.TRANSIENT_LOCAL,
+                )
+                self._prior_map_pub = self.create_publisher(
+                    PointCloud2, str(self.get_parameter('prior_map_topic').value), qos,
+                )
+                msg = PointCloud2()
+                msg.header.stamp = self.get_clock().now().to_msg()
+                msg.header.frame_id = self._map_frame
+                msg.height = 1
+                msg.width = int(len(pts))
+                msg.is_bigendian = False
+                msg.is_dense = True
+                msg.point_step = 12
+                msg.row_step = 12 * int(len(pts))
+                msg.fields = [
+                    PointField(name='x', offset=0, datatype=PointField.FLOAT32, count=1),
+                    PointField(name='y', offset=4, datatype=PointField.FLOAT32, count=1),
+                    PointField(name='z', offset=8, datatype=PointField.FLOAT32, count=1),
+                ]
+                msg.data = pts.tobytes()
+                self._prior_map_pub.publish(msg)
+                self.get_logger().info(f'已发布冻结先验可视化点云：{len(pts)} 点 -> {self.get_parameter("prior_map_topic").value}')
+            except Exception as exc:
+                self.get_logger().warning(f'发布先验可视化点云失败（不影响定位）：{exc}')
+
         def _publish_dynamic(
             self,
             stamp_msg,
@@ -289,6 +344,14 @@ def main() -> None:
             odom.twist.twist.angular.y = ang_body[1]
             odom.twist.twist.angular.z = ang_body[2]
             self._odom_pub.publish(odom)
+            if self._loc_odom_pub is not None:
+                loc = Odometry()
+                loc.header.stamp = stamp_msg
+                loc.header.frame_id = self._map_frame
+                loc.child_frame_id = self._base_frame
+                loc.pose = odom.pose
+                loc.twist = odom.twist
+                self._loc_odom_pub.publish(loc)
 
             tf_ob = TransformStamped()
             tf_ob.header.stamp = stamp_msg

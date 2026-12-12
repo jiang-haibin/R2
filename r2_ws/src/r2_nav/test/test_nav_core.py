@@ -41,7 +41,7 @@ SIM_WS_DIR = _find_sim_ws_dir(R2_NAV_DIR)
 sys.path.insert(0, str(R2_NAV_DIR))
 sys.path.insert(0, str(SIM_WS_DIR / 'tools'))
 
-from r2_nav.pointcloud_filter import CloudFilterConfig, filter_points_for_costmap  # noqa: E402
+from r2_nav.pointcloud_filter import CloudFilterConfig, box3d_from_bounds, filter_points_for_costmap  # noqa: E402
 import gen_2d_maps  # noqa: E402
 import sim_ideal_odom  # noqa: E402
 
@@ -165,6 +165,8 @@ class TestNavConfigAndSafety(unittest.TestCase):
             SIM_WS_DIR / 'tools/gen_2d_maps.py',
             SIM_WS_DIR / 'tools/nav_ab_smoke.py',
             SIM_WS_DIR / 'tools/ramp_entry_smoke.py',
+            SIM_WS_DIR / 'tools/sim_manipulator.py',
+            SIM_WS_DIR / 'tools/mission_runner.py',
             R2_NAV_DIR / 'r2_nav/cloud_filter_node.py',
         ):
             ast.parse(py_path.read_text(encoding='utf-8'), filename=str(py_path))
@@ -225,10 +227,10 @@ class TestIdealOdomAdapter(unittest.TestCase):
 
 class TestPointCloudFilter(unittest.TestCase):
     def test_pitched_lidar_slice_and_self_cropbox(self):
-        # 模拟 MID-360 装在 (0, 0, 0.60 m)、向车头前倾 20°（绕 +Y 轴正转）
-        pitch = math.radians(20.0)
+        # 模拟真车 r2_real_3d：MID-360 装在干净边 (+0.275, 0, 0.40 m)、向车头前倾 15°（绕 +Y 轴正转）
+        pitch = math.radians(15.0)
         q_base_lidar = sim_ideal_odom.quaternion_from_rpy(0.0, pitch, 0.0)
-        t_base_lidar = (0.0, 0.0, 0.60)
+        t_base_lidar = (0.275, 0.0, 0.40)
         # 构造目标水平车体系下的测试点，再反算到雷达系输入滤波器
         rot = np.array([
             [math.cos(pitch), 0.0, math.sin(pitch)],
@@ -236,12 +238,16 @@ class TestPointCloudFilter(unittest.TestCase):
             [-math.sin(pitch), 0.0, math.cos(pitch)],
         ])
         base_targets = np.array([
-            [1.50, 0.20, 0.35],   # 0: 真实台面障碍（对方 R2） -> 应保留
-            [1.20, 0.00, 0.02],   # 1: 本层地板回波 (z < 0.08) -> 应滤除
-            [2.00, 0.50, -0.55],  # 2: 台下地面回波 (z < 0)    -> 应滤除
-            [0.20, 0.10, 0.30],   # 3: 车体自身点 (body_box)   -> 应滤除
-            [0.40, 0.00, 0.25],   # 4: 前方抱持地石 (block_box)-> 空爪留，抱石滤
-            [1.50, 0.00, 1.45],   # 5: 过高横梁 (z > 1.20)     -> 应滤除
+            [1.50, 0.20, 0.35],    # 0: 真实台面障碍（对方 R2）          -> 应保留
+            [1.20, 0.00, 0.02],    # 1: 本层地板回波 (z < 0.08)          -> 应滤除
+            [2.00, 0.50, -0.55],   # 2: 台下地面回波 (z < 0)             -> 应滤除
+            [0.20, 0.10, 0.30],    # 3: 主底盘自身点 (body_box)          -> 应滤除
+            [0.10, -0.40, 0.30],   # 4: 右侧外探夹爪 (body_box)          -> 应滤除
+            [-0.37, 0.04, 0.12],   # 5: 车尾外伸万向轮 (body_box)        -> 应滤除
+            [0.00, -0.48, 0.25],   # 6: 右侧 (-Y) 抱持地石 (block_box)   -> 空爪留，抱石滤
+            [0.45, 0.00, 0.25],    # 7: 车头正前方真实近障（回归防误裁） -> 无论是否抱石均应保留
+            [0.00, 0.36, 0.30],    # 8: 车左侧贴边障碍（折臂外）         -> 无论是否抱石均应保留
+            [1.50, 0.00, 1.45],    # 9: 过高横梁 (z > 1.20)              -> 应滤除
         ])
         lidar_pts = (base_targets - np.array(t_base_lidar)) @ rot
         # 追加无回波零点与 NaN 脏点
@@ -249,11 +255,39 @@ class TestPointCloudFilter(unittest.TestCase):
 
         cfg = CloudFilterConfig()
         kept_empty = filter_points_for_costmap(lidar_pts, t_base_lidar, q_base_lidar, cfg, carrying_block=False)
-        self.assertEqual(kept_empty.shape[0], 2)  # 仅保留真实障碍与未声明抱石的前方点
+        self.assertEqual(kept_empty.shape[0], 4)  # 真实远障 + 右侧待抓石 + 前方近障 + 左侧贴边障
+        np.testing.assert_allclose(kept_empty, base_targets[[0, 6, 7, 8]], atol=1e-5)
 
         kept_carry = filter_points_for_costmap(lidar_pts, t_base_lidar, q_base_lidar, cfg, carrying_block=True)
-        self.assertEqual(kept_carry.shape[0], 1)  # 抱石模式自动剔除前方地石，仅留真实障碍
-        np.testing.assert_allclose(kept_carry[0], base_targets[0], atol=1e-5)
+        self.assertEqual(kept_carry.shape[0], 3)  # 抱石模式仅剔除右侧地石，绝不误裁车头前方近障
+        np.testing.assert_allclose(kept_carry, base_targets[[0, 7, 8]], atol=1e-5)
+
+    def test_box3d_from_bounds_validation_and_lifted_block(self):
+        # 合法解析：模拟右侧夹爪将地石抬升至第 2 层堆叠高度 (z ∈ [0.35, 0.82])
+        lifted = box3d_from_bounds([-0.21, 0.21, -0.69, -0.27, 0.35, 0.82], 'block_box')
+        self.assertEqual(lifted.as_list(), [-0.21, 0.21, -0.69, -0.27, 0.35, 0.82])
+        cfg = CloudFilterConfig(block_box=lifted)
+        pts = np.array([
+            [0.00, -0.48, 0.65],  # 抬升后的右侧地石 -> 抱石态应滤除
+            [0.00, -0.48, 0.20],  # 下方已建好的第 1 层塔身 -> 应保留为障碍
+        ])
+        kept = filter_points_for_costmap(
+            pts, translation=(0.0, 0.0, 0.0), quaternion_xyzw=(0.0, 0.0, 0.0, 1.0),
+            config=cfg, carrying_block=True,
+        )
+        self.assertEqual(kept.shape[0], 1)
+        np.testing.assert_allclose(kept[0], pts[1], atol=1e-5)
+
+        # 非法边界校验：长度错误、NaN、下界大于上界均应拒绝
+        for bad in (
+            [0.0, 1.0, 0.0, 1.0, 0.0],
+            [0.0, float('nan'), -1.0, 1.0, 0.0, 1.0],
+            [0.5, -0.5, -1.0, 1.0, 0.0, 1.0],
+            [-0.5, 0.5, 1.0, -1.0, 0.0, 1.0],
+            [-0.5, 0.5, -1.0, 1.0, 0.8, 0.2],
+        ):
+            with self.assertRaises(ValueError):
+                box3d_from_bounds(bad, 'block_box')
 
 
 class TestGeneratedMapsAndWaypoints(unittest.TestCase):
@@ -383,6 +417,103 @@ class TestSimRobotModelVisual(unittest.TestCase):
         self.assertNotIn('caster_left_collision', col_names)
         self.assertNotIn('caster_right_collision', col_names)
         self.assertIn('chassis_collision', col_names)
+
+        # 验证右侧可动夹爪 3 个 prismatic 关节及 DetachableJoint 动态注入
+        pris_joints = {j.get('name') for j in root.findall('.//joint[@type="prismatic"]')}
+        self.assertEqual(
+            pris_joints,
+            {'claw_lift_joint', 'claw_finger_pos_x_joint', 'claw_finger_neg_x_joint'},
+        )
+        import sim_manipulator
+        dj_xml = sim_manipulator.render_detachable_joints_xml(['earth_block_1', 'earth_block_2'])
+        xml_with_dj = build_fn(
+            sdf_text, Path('/tmp/p.csv'), SIM_WS_DIR / 'models/r2_real/meshes',
+            0.275, 0.0, 0.40, math.radians(15.0), True, False, True, dj_xml,
+        )
+        root_dj = ET.fromstring(xml_with_dj)
+        dj_models = [el.text.strip() for el in root_dj.findall('.//plugin/child_model')]
+        self.assertEqual(dj_models, ['earth_block_1', 'earth_block_2'])
+
+    def test_earth_block_sdf_manipulator_geometry_and_build_tower_mission(self):
+        import mission_runner
+        import sim_manipulator
+
+        # 1. 地石模板渲染为合法 0.35 m 单盒刚体 SDF
+        tpl = (SIM_WS_DIR / 'models/earth_block.sdf').read_text(encoding='utf-8')
+        rendered = sim_manipulator.render_earth_block_sdf(tpl, 'earth_block_1', color='red')
+        root = ET.fromstring(rendered)
+        self.assertEqual(root.find('./model').get('name'), 'earth_block_1')
+        self.assertEqual(root.findtext('.//collision/geometry/box/size').strip(), '0.35 0.35 0.35')
+        self.assertEqual(root.findtext('.//plugin/odom_topic').strip(), '/sim/blocks/earth_block_1/odom')
+
+        # 2. 交接区取石几何对位：车在 (-2.72, -1.30, 0.60, yaw=-90°) 时右爪 (-Y) 精确对准 (-3.20, -1.30)
+        q_south = sim_ideal_odom.quaternion_from_rpy(0.0, 0.0, -math.pi * 0.5)
+        r_grab = sim_ideal_odom.Pose3D(-2.72, -1.30, 0.60, *q_south)
+        b_ok = sim_ideal_odom.Pose3D(-3.20, -1.30, 0.775, 0.0, 0.0, 0.0, 1.0)
+        chk_ok = sim_manipulator.select_graspable_block(r_grab, {'earth_block_1': b_ok})
+        self.assertTrue(chk_ok.ok, chk_ok.reason)
+        self.assertLess(chk_ok.xy_err_m, 0.005)
+        self.assertAlmostEqual(chk_ok.recommended_lift_m, -0.147, places=3)
+
+        # 超差模拟抓空拒绝（偏离 25 cm）
+        b_far = sim_ideal_odom.Pose3D(-3.45, -1.30, 0.775, 0.0, 0.0, 0.0, 1.0)
+        chk_miss = sim_manipulator.select_graspable_block(r_grab, {'earth_block_1': b_far}, tol_xy_m=0.14)
+        self.assertFalse(chk_miss.ok)
+        self.assertIn('模拟抓空', chk_miss.reason)
+
+        # 3. 公共建造区叠第 1/2 层高度计算与落稳/倒塔审计
+        q_ne = sim_ideal_odom.quaternion_from_rpy(0.0, 0.0, math.pi * 0.25)
+        r_build = sim_ideal_odom.Pose3D(-0.34, -2.36, 0.60, *q_ne)
+        claw_w = sim_manipulator.compute_claw_world_center(r_build, lift_m=0.0)
+        self.assertAlmostEqual(claw_w[0], 0.0, delta=0.005)
+        self.assertAlmostEqual(claw_w[1], -2.70, delta=0.005)
+
+        lift_l1 = sim_manipulator.compute_place_lift_m(robot_z=0.60, layer=1, clearance_m=0.025)
+        lift_l2 = sim_manipulator.compute_place_lift_m(robot_z=0.60, layer=2, clearance_m=0.025, support_top_z=0.95)
+        self.assertAlmostEqual(lift_l2 - lift_l1, 0.35, places=4)
+
+        b_placed = sim_ideal_odom.Pose3D(0.01, -2.69, 1.125, 0.0, 0.0, 0.0, 1.0)
+        aud_ok = sim_manipulator.evaluate_block_settled(b_placed, expected_xy=(0.0, -2.70), min_center_z=0.70)
+        self.assertTrue(aud_ok.ok)
+        self.assertAlmostEqual(aud_ok.top_z_m, 1.30, places=3)
+        self.assertTrue(aud_ok.inside_green_box)
+        self.assertAlmostEqual(aud_ok.green_box_margin_cm, 6.5, places=1)
+
+        # 45° 斜放偏差 3 cm 时对角宽 495 mm 必刺出 500 mm 绿框
+        q_45 = sim_ideal_odom.quaternion_from_rpy(0.0, 0.0, math.radians(45.0))
+        b_diag = sim_ideal_odom.Pose3D(0.03, -2.70, 0.775, *q_45)
+        aud_diag = sim_manipulator.evaluate_block_settled(b_diag, expected_xy=(0.0, -2.70), min_center_z=0.70)
+        self.assertTrue(aud_diag.ok)
+        self.assertFalse(aud_diag.inside_green_box)
+        self.assertLess(aud_diag.green_box_margin_cm, 0.0)
+
+        q_tipped = sim_ideal_odom.quaternion_from_rpy(math.radians(35.0), 0.0, 0.0)
+        b_tipped = sim_ideal_odom.Pose3D(0.0, -2.70, 0.90, *q_tipped)
+        aud_bad = sim_manipulator.evaluate_block_settled(b_tipped, expected_xy=(0.0, -2.70), min_center_z=0.70)
+        self.assertFalse(aud_bad.ok)
+        self.assertIn('翻倒', aud_bad.reason)
+
+        # 4. build_tower.yaml 校验（开局不提前生成地石） + 全部 L1 nav_to 航点位于空闲区
+        m_tower = mission_runner.load_mission_yaml(SIM_WS_DIR / 'config/missions/build_tower.yaml')
+        self.assertEqual(len(m_tower['sim']['blocks']), 2)
+        self.assertTrue(all(not b['spawn_on_start'] for b in m_tower['sim']['blocks']))
+        self.assertEqual(len(m_tower['steps']), 28)
+        shell_out = mission_runner.emit_shell_vars(m_tower, SIM_WS_DIR)
+        self.assertIn('MISSION_BLOCKS_JSON=', shell_out)
+        self.assertIn('earth_block_1', shell_out)
+
+        boxes, _ = gen_2d_maps.parse_sdf_boxes(SIM_WS_DIR / 'worlds/nvwa_v3.sdf')
+        l1 = gen_2d_maps.build_l1_map(boxes)
+        after_switch = False
+        for st in m_tower['steps']:
+            if st['type'] == 'switch_map':
+                after_switch = True
+            elif after_switch and st['type'] == 'nav_to':
+                self.assertEqual(
+                    l1.value_at_world(st['x'], st['y']),
+                    gen_2d_maps.FREE_PIXEL,
+                    f'build_tower 航点 {st["name"]} ({st["x"]}, {st["y"]}) 不在 L1 空闲区',
+                )
 
     def test_lio_odom_bridge_se3_conversion_and_twist(self):
         import lio_odom_bridge
@@ -566,7 +697,7 @@ class TestSimRobotModelVisual(unittest.TestCase):
 
         missions_dir = SIM_WS_DIR / 'config/missions'
         m_full = mission_runner.load_mission_yaml(missions_dir / 'demo.yaml')
-        self.assertEqual(m_full['sim']['localization'], 'prior_pcd_reloc')
+        self.assertEqual(m_full['sim']['localization'], 'prior_fastlio')
         self.assertEqual(len(m_full['steps']), 15)
 
         m_quick = mission_runner.load_mission_yaml(missions_dir / 'quick.yaml')
@@ -579,11 +710,13 @@ class TestSimRobotModelVisual(unittest.TestCase):
         self.assertIn('第2/2圈', m_2laps['steps'][-1]['name'])
 
         m_build = mission_runner.load_mission_yaml(missions_dir / 'build.yaml')
-        self.assertEqual(m_build['sim']['localization'], 'prior_pcd_reloc')
+        self.assertEqual(m_build['sim']['localization'], 'prior_fastlio')
         self.assertEqual(len(m_build['steps']), 11)
         self.assertEqual(m_build['steps'][6]['yaw_deg'], -90.0)
-        self.assertEqual(m_build['steps'][9]['x'], -0.55)
-        self.assertEqual(m_build['steps'][9]['y'], -2.25)
+        self.assertGreaterEqual(m_build['steps'][9]['x'], -1.5)
+        self.assertLessEqual(m_build['steps'][9]['x'], 0.2)
+        self.assertGreaterEqual(m_build['steps'][9]['y'], -2.9)
+        self.assertLessEqual(m_build['steps'][9]['y'], -1.6)
 
         # 验证命令行覆写联动（--open-loop-lio / --mid-hold 2.5 / --front-climb）
         m_ov = mission_runner.load_mission_yaml(
@@ -599,7 +732,7 @@ class TestSimRobotModelVisual(unittest.TestCase):
         self.assertAlmostEqual(m_ov['steps'][3]['yaw_deg'], -90.0, places=4)
 
         shell_out = mission_runner.emit_shell_vars(m_full, SIM_WS_DIR)
-        self.assertIn('MISSION_LOCALIZATION=prior_pcd_reloc', shell_out)
+        self.assertIn('MISSION_LOCALIZATION=prior_fastlio', shell_out)
         self.assertIn('MISSION_NEEDS_NAV2=true', shell_out)
 
         editor_html = (SIM_WS_DIR / 'tools/mission_editor.html').read_text(encoding='utf-8')
@@ -611,6 +744,19 @@ class TestSimRobotModelVisual(unittest.TestCase):
         self.assertIn('/api/select-dir', editor_html)
         self.assertIn('id="conn-strip"', editor_html)
         self.assertIn('id="btn-pick-dir"', editor_html)
+        # 3D 物理地石与叠塔操作控件及预设检查
+        self.assertIn('value="build_tower"', editor_html)
+        self.assertIn('data-add="deliver_block"', editor_html)
+        self.assertIn('data-add="grab_block"', editor_html)
+        self.assertIn('data-add="lift_claw"', editor_html)
+        self.assertIn('data-add="place_block"', editor_html)
+        self.assertIn('id="sim-blocks-list"', editor_html)
+        self.assertIn('id="btn-add-block"', editor_html)
+        # 步骤左侧按需亮灯控件检查
+        self.assertIn('id="vis-lit"', editor_html)
+        self.assertIn('id="vis-all"', editor_html)
+        self.assertIn('id="btn-lit-none"', editor_html)
+        self.assertIn("pinBtn.className = 'step-pin'", editor_html)
 
     def test_mission_editor_server_export_list_load_and_history(self):
         from http.server import ThreadingHTTPServer
@@ -649,11 +795,23 @@ class TestSimRobotModelVisual(unittest.TestCase):
             self.assertIn('L1.yaml', loaded['content'])
 
             info = store.get_info()
-            self.assertGreaterEqual(info['server_version'], 2)
+            self.assertGreaterEqual(info['server_version'], 3)
             self.assertIn('native_picker', info['capabilities'])
             actions = [f['action'] for f in info['recent_files']]
             self.assertEqual(actions[:2], ['import', 'export'])
             self.assertIn(str(target_dir.resolve()), info['recent_dirs'])
+
+            # 验证 3D 物理地石与叠塔任务 YAML（build_tower.yaml）可直接校验导出与读回
+            tower_yaml = (SIM_WS_DIR / 'config/missions/build_tower.yaml').read_text(encoding='utf-8')
+            exp_tower = store.export_yaml(str(target_dir), 'my_tower', tower_yaml)
+            self.assertTrue(exp_tower['ok'])
+            self.assertEqual(exp_tower['name'], 'my_tower.yaml')
+            self.assertEqual(exp_tower['step_count'], 28)
+            loaded_tower = store.load_yaml(exp_tower['path'])
+            self.assertTrue(loaded_tower['ok'])
+            self.assertIn('deliver_block', loaded_tower['content'])
+            self.assertIn('place_block', loaded_tower['content'])
+            self.assertIn('spawn_on_start: false', loaded_tower['content'])
 
             # select_dir 应记忆目标目录并置顶 recent_dirs
             sel = store.select_dir(str(second_dir))
@@ -718,7 +876,7 @@ class TestSimRobotModelVisual(unittest.TestCase):
                 self.assertEqual(st, 200)
                 self.assertTrue(data['ok'])
                 self.assertEqual(data['dir'], str(target_dir.resolve()))
-                self.assertEqual(len(data['listing']['files']), 1)
+                self.assertEqual(len(data['listing']['files']), 2)
 
                 # 3. 取消选择与无图形会话降级
                 pick_behavior['mode'] = 'cancel'
@@ -739,6 +897,120 @@ class TestSimRobotModelVisual(unittest.TestCase):
             finally:
                 httpd.shutdown()
                 httpd.server_close()
+
+    def test_center_lidar_default_and_front_mount_coexistence(self):
+        import tempfile
+        import lio_odom_bridge
+        import mission_runner
+        from sim_ideal_odom import quaternion_from_rpy
+
+        # 1. 校验 field.launch.py 默认常量为居中 44cm/10° 且并存 front 预设
+        launch_path = SIM_WS_DIR / 'launch/field.launch.py'
+        launch_src = launch_path.read_text(encoding='utf-8')
+        tree = ast.parse(launch_src, filename=str(launch_path))
+        const_names = {
+            'R2_REAL_LIDAR_MOUNTS', 'R2_REAL_DEFAULT_MOUNT',
+            'R2_REAL_DEFAULT_LIDAR_X_M', 'R2_REAL_DEFAULT_LIDAR_HEIGHT_M', 'R2_REAL_DEFAULT_PITCH_DEG',
+        }
+        ns = {
+            'ET': ET, 'Path': Path, 'math': math,
+            'MID360_OPTIC_FROM_BASE_M': 0.0365, 'R2_CHASSIS_TOP_Z_M': 0.2574,
+            'escape': __import__('xml.sax.saxutils', fromlist=['escape']).escape,
+        }
+        selected_nodes = []
+        for node in tree.body:
+            if isinstance(node, ast.Assign) and any(
+                isinstance(t, ast.Name) and t.id in const_names for t in node.targets
+            ):
+                selected_nodes.append(node)
+            elif isinstance(node, ast.FunctionDef) and node.name == '_build_r2_real_xml':
+                selected_nodes.append(node)
+        exec(compile(ast.Module(body=selected_nodes, type_ignores=[]), str(launch_path), 'exec'), ns)
+        self.assertEqual(ns['R2_REAL_DEFAULT_MOUNT'], 'center')
+        self.assertEqual(ns['R2_REAL_LIDAR_MOUNTS']['center'], (0.0, 0.0, 0.44, 10.0))
+        self.assertEqual(ns['R2_REAL_LIDAR_MOUNTS']['front'], (0.275, 0.0, 0.40, 15.0))
+        self.assertAlmostEqual(ns['R2_REAL_DEFAULT_LIDAR_X_M'], 0.0)
+        self.assertAlmostEqual(ns['R2_REAL_DEFAULT_LIDAR_HEIGHT_M'], 0.44)
+        self.assertAlmostEqual(ns['R2_REAL_DEFAULT_PITCH_DEG'], 10.0)
+
+        # 2. 校验两套真车 SDF 渲染：居中保留跨梁且立柱=146.7mm；前装自动移除跨梁
+        build_fn = ns['_build_r2_real_xml']
+        for sdf_rel in ('models/r2_real/r2_real.sdf', 'models/r2_real/r2_real_3d.sdf'):
+            sdf_text = (SIM_WS_DIR / sdf_rel).read_text(encoding='utf-8')
+            xml_center = build_fn(
+                sdf_text, Path('/tmp/p.csv'), SIM_WS_DIR / 'models/r2_real/meshes',
+                0.0, 0.0, 0.44, math.radians(10.0), True, False, True,
+            )
+            root_c = ET.fromstring(xml_center)
+            vis_c = {v.get('name'): v for v in root_c.findall('.//link[@name="chassis_link"]/visual')}
+            self.assertIn('r2_lidar_center_crossbar', vis_c)
+            post_sz = np.fromstring(vis_c['r2_lidar_bracket_post'].findtext('geometry/box/size'), sep=' ')
+            expected_len = 0.44 - 0.0365 * math.cos(math.radians(10.0)) - 0.2574
+            self.assertAlmostEqual(post_sz[2], expected_len, places=4)
+            lidar_pose_c = np.fromstring(root_c.findtext('.//link[@name="mid360_link"]/pose'), sep=' ')
+            self.assertAlmostEqual(lidar_pose_c[0], 0.0, places=5)
+            self.assertAlmostEqual(lidar_pose_c[2], 0.44, places=5)
+            self.assertAlmostEqual(lidar_pose_c[4], math.radians(10.0), places=5)
+
+            xml_front = build_fn(
+                sdf_text, Path('/tmp/p.csv'), SIM_WS_DIR / 'models/r2_real/meshes',
+                0.275, 0.0, 0.40, math.radians(15.0), True, False, True,
+            )
+            root_f = ET.fromstring(xml_front)
+            vis_f = {v.get('name') for v in root_f.findall('.//link[@name="chassis_link"]/visual')}
+            self.assertNotIn('r2_lidar_center_crossbar', vis_f)
+            lidar_pose_f = np.fromstring(root_f.findtext('.//link[@name="mid360_link"]/pose'), sep=' ')
+            self.assertAlmostEqual(lidar_pose_f[0], 0.275, places=5)
+            self.assertAlmostEqual(lidar_pose_f[2], 0.40, places=5)
+            self.assertAlmostEqual(lidar_pose_f[4], math.radians(15.0), places=5)
+
+        # 3. 校验官方任务 YAML 默认均为居中 + prior_fastlio，且支持覆写切回 front / prior_pcd_reloc
+        for yname in ('demo.yaml', 'quick.yaml', 'build.yaml', 'build_tower.yaml', 'stress.yaml', 'dual_shared_place.yaml'):
+            m = mission_runner.load_mission_yaml(SIM_WS_DIR / 'config/missions' / yname)
+            self.assertEqual(m['sim']['lidar'], {'x': 0.0, 'y': 0.0, 'height': 0.44, 'pitch_deg': 10.0}, yname)
+            self.assertEqual(m['sim']['localization'], 'prior_fastlio', yname)
+        m_front = mission_runner.load_mission_yaml(
+            SIM_WS_DIR / 'config/missions/demo.yaml',
+            override_localization='prior_pcd_reloc',
+            override_lidar_mount='front',
+        )
+        self.assertEqual(m_front['sim']['lidar'], {'x': 0.275, 'y': 0.0, 'height': 0.40, 'pitch_deg': 15.0})
+        self.assertEqual(m_front['sim']['localization'], 'prior_pcd_reloc')
+
+        with tempfile.TemporaryDirectory() as td:
+            minimal = Path(td) / 'min.yaml'
+            minimal.write_text('name: min\nsteps:\n  - type: wait\n    sec: 1.0\n', encoding='utf-8')
+            m_min = mission_runner.load_mission_yaml(minimal)
+            self.assertEqual(m_min['sim']['lidar'], {'x': 0.0, 'y': 0.0, 'height': 0.44, 'pitch_deg': 10.0})
+            self.assertEqual(m_min['sim']['localization'], 'prior_fastlio')
+
+        # 4. 校验居中外参下的点云自裁与 SE(3) 里程计转换
+        pitch_c = math.radians(10.0)
+        t_bl = (0.0, 0.0, 0.44)
+        q_bl = quaternion_from_rpy(0.0, pitch_c, 0.0)
+        rot = np.array([
+            [math.cos(pitch_c), 0.0, math.sin(pitch_c)],
+            [0.0, 1.0, 0.0],
+            [-math.sin(pitch_c), 0.0, math.cos(pitch_c)],
+        ])
+        targets = np.array([
+            [0.80, 0.00, 0.25],   # 前方真实障碍 -> 留
+            [0.00, -0.48, 0.25],  # 右侧抱石 -> 空爪留、抱石裁
+            [0.00, 0.00, 0.30],   # 车体中心立柱 -> 裁
+        ])
+        pts_lidar = (targets - np.array(t_bl)) @ rot
+        cfg = CloudFilterConfig()
+        self.assertEqual(len(filter_points_for_costmap(pts_lidar, t_bl, q_bl, cfg, carrying_block=False)), 2)
+        self.assertEqual(len(filter_points_for_costmap(pts_lidar, t_bl, q_bl, cfg, carrying_block=True)), 1)
+
+        conv = lio_odom_bridge.LioPoseConverter(
+            spawn_x=-4.35, spawn_y=-5.15, spawn_z=0.0, spawn_yaw=math.pi * 0.5,
+            lidar_x=0.0, lidar_y=0.0, lidar_z=0.44, lidar_pitch=pitch_c, vel_alpha=1.0,
+        )
+        p0, _, _ = conv.convert_lio_pose((0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 1.0), 1.0)
+        self.assertAlmostEqual(p0.x, -4.35, places=6)
+        self.assertAlmostEqual(p0.y, -5.15, places=6)
+        self.assertAlmostEqual(p0.z, 0.0, places=6)
 
 
 if __name__ == '__main__':

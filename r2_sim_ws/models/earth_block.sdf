@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- ABU Robocon 2027 标准地石（Earth Block）3D 物理刚体模型：350 × 350 × 350 mm。
+     碰撞体使用单一 <box>，天然兼容 livox_mid360_gz_sim 实时射线扫描与 DART 堆叠接触；
+     内置 15 Hz 3D OdometryPublisher 发布真实 6-DoF 位姿，供仿真抓放容差判定与落塔审计。 -->
+<sdf version="1.8">
+  <model name="__BLOCK_NAME__">
+    <static>false</static>
+    <link name="block_link">
+      <pose>0 0 0 0 0 0</pose>
+      <gravity>true</gravity>
+      <inertial>
+        <!-- 质量 1.2 kg，均匀立方体惯量 m * a^2 / 6 = 0.0245 kg·m^2 -->
+        <mass>1.2</mass>
+        <inertia>
+          <ixx>0.0245</ixx>
+          <iyy>0.0245</iyy>
+          <izz>0.0245</izz>
+        </inertia>
+      </inertial>
+
+      <collision name="block_collision">
+        <geometry>
+          <box><size>0.35 0.35 0.35</size></box>
+        </geometry>
+        <surface>
+          <friction>
+            <ode>
+              <mu>1.2</mu>
+              <mu2>1.2</mu2>
+            </ode>
+          </friction>
+          <bounce>
+            <restitution_coefficient>0.0</restitution_coefficient>
+            <threshold>100.0</threshold>
+          </bounce>
+          <contact>
+            <ode>
+              <kp>25000</kp>
+              <kd>600</kd>
+              <soft_cfm>0.0005</soft_cfm>
+              <soft_erp>0.2</soft_erp>
+              <max_vel>0.2</max_vel>
+              <min_depth>0.001</min_depth>
+            </ode>
+          </contact>
+        </surface>
+      </collision>
+
+      <!-- 主体块面 -->
+      <visual name="block_body">
+        <geometry>
+          <box><size>0.35 0.35 0.35</size></box>
+        </geometry>
+        <material>
+          <ambient>__BLOCK_AMBIENT__</ambient>
+          <diffuse>__BLOCK_DIFFUSE__</diffuse>
+          <specular>0.18 0.18 0.18 1</specular>
+        </material>
+      </visual>
+
+      <!-- 顶面浅色标识方块（视觉辨识层数与对齐度，无碰撞） -->
+      <visual name="block_top_trim">
+        <pose>0 0 0.1755 0 0 0</pose>
+        <geometry>
+          <box><size>0.27 0.27 0.002</size></box>
+        </geometry>
+        <material>
+          <ambient>__BLOCK_TRIM_AMBIENT__</ambient>
+          <diffuse>__BLOCK_TRIM_DIFFUSE__</diffuse>
+        </material>
+      </visual>
+
+      <!-- 腰部对比色细带（直观区分多层堆叠接缝，无碰撞） -->
+      <visual name="block_belt">
+        <pose>0 0 0 0 0 0</pose>
+        <geometry>
+          <box><size>0.353 0.353 0.036</size></box>
+        </geometry>
+        <material>
+          <ambient>__BLOCK_TRIM_AMBIENT__</ambient>
+          <diffuse>__BLOCK_TRIM_DIFFUSE__</diffuse>
+        </material>
+      </visual>
+    </link>
+
+    <!-- 发布地石世界系 6-DoF 真值位姿，供 sim_manipulator 容差校验与堆叠稳态审计 -->
+    <plugin filename="libignition-gazebo-odometry-publisher-system.so"
+            name="ignition::gazebo::systems::OdometryPublisher">
+      <dimensions>3</dimensions>
+      <odom_publish_frequency>15</odom_publish_frequency>
+      <odom_topic>__BLOCK_ODOM_TOPIC__</odom_topic>
+      <odom_frame>sim_world</odom_frame>
+      <robot_base_frame>__BLOCK_NAME__</robot_base_frame>
+    </plugin>
+  </model>
+</sdf>

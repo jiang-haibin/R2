@@ -22,20 +22,23 @@ from sensor_msgs_py import point_cloud2 as pc2
 from std_msgs.msg import Header
 from tf2_ros import Buffer, TransformException, TransformListener
 
-from .pointcloud_filter import CloudFilterConfig, filter_points_for_costmap
+from .pointcloud_filter import CloudFilterConfig, box3d_from_bounds, filter_points_for_costmap
 
 
 class CloudFilterNode(Node):
     def __init__(self):
         super().__init__('cloud_filter')
+        defaults = CloudFilterConfig()
         self.declare_parameter('input_topic', '/livox/lidar/points')
         self.declare_parameter('output_topic', '/r2/lidar_points_filtered')
         self.declare_parameter('target_frame', 'base_footprint')
-        self.declare_parameter('z_min', 0.08)
-        self.declare_parameter('z_max', 1.20)
-        self.declare_parameter('min_range', 0.15)
-        self.declare_parameter('max_range', 5.50)
+        self.declare_parameter('z_min', defaults.z_min)
+        self.declare_parameter('z_max', defaults.z_max)
+        self.declare_parameter('min_range', defaults.min_range)
+        self.declare_parameter('max_range', defaults.max_range)
         self.declare_parameter('carrying_block', False)
+        self.declare_parameter('body_box', defaults.body_box.as_list())
+        self.declare_parameter('block_box', defaults.block_box.as_list())
 
         self._target_frame = str(self.get_parameter('target_frame').value)
         self._carrying_block = bool(self.get_parameter('carrying_block').value)
@@ -44,6 +47,8 @@ class CloudFilterNode(Node):
             z_max=float(self.get_parameter('z_max').value),
             min_range=float(self.get_parameter('min_range').value),
             max_range=float(self.get_parameter('max_range').value),
+            body_box=box3d_from_bounds(self.get_parameter('body_box').value, 'body_box'),
+            block_box=box3d_from_bounds(self.get_parameter('block_box').value, 'block_box'),
         )
         self.add_on_set_parameters_callback(self._on_param_update)
 
@@ -61,13 +66,36 @@ class CloudFilterNode(Node):
         self.get_logger().info(
             f'点云障碍滤波节点已启动：{self.get_parameter("input_topic").value} -> '
             f'{self.get_parameter("output_topic").value} (frame={self._target_frame}, '
-            f'z=[{self._config.z_min}, {self._config.z_max}] m)'
+            f'z=[{self._config.z_min}, {self._config.z_max}] m, '
+            f'carrying_block={self._carrying_block}, '
+            f'body_box={self._config.body_box.as_list()}, '
+            f'block_box={self._config.block_box.as_list()})'
         )
 
     def _on_param_update(self, params):
-        for param in params:
-            if param.name == 'carrying_block':
-                self._carrying_block = bool(param.value)
+        new_carrying = self._carrying_block
+        new_body = self._config.body_box
+        new_block = self._config.block_box
+        try:
+            for param in params:
+                if param.name == 'carrying_block':
+                    new_carrying = bool(param.value)
+                elif param.name == 'body_box':
+                    new_body = box3d_from_bounds(param.value, 'body_box')
+                elif param.name == 'block_box':
+                    new_block = box3d_from_bounds(param.value, 'block_box')
+        except (TypeError, ValueError) as exc:
+            return SetParametersResult(successful=False, reason=str(exc))
+
+        self._carrying_block = new_carrying
+        self._config = CloudFilterConfig(
+            z_min=self._config.z_min,
+            z_max=self._config.z_max,
+            min_range=self._config.min_range,
+            max_range=self._config.max_range,
+            body_box=new_body,
+            block_box=new_block,
+        )
         return SetParametersResult(successful=True)
 
     def _on_cloud(self, msg: PointCloud2) -> None:

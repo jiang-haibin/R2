@@ -17,7 +17,7 @@ version: 1
 
 sim:
   robot_model: r2_real_3d
-  localization: prior_pcd_reloc
+  localization: prior_fastlio
   prior_pcd: maps/field.pcd
   initial_map: maps/ground.yaml
   use_stvl: false
@@ -27,10 +27,10 @@ sim:
     surface_z: 0.0
     yaw_deg: 90.0
   lidar:
-    x: 0.275
+    x: 0.0
     y: 0.0
-    height: 0.40
-    pitch_deg: 15.0
+    height: 0.44
+    pitch_deg: 10.0
   chassis:
     arm_folded: true
     with_block: false
