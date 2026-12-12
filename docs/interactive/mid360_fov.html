@@ -4,27 +4,27 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="color-scheme" content="light dark" />
-  <title>R2 · Livox MID-360 雷达安装位置与三维扫描视野交互校核（机械对接版）</title>
+  <title>R2 · Livox MID-360 机械安装位置与干涉校核（2026-12-12 实车装配版）</title>
   <style>
     :root {
-      --bg-light: #f6f8fa;
-      --bg-dark: #0f1419;
+      --bg-light: #f4f7fb;
+      --bg-dark: #0d131a;
       --card-light: #ffffff;
-      --card-dark: #171f27;
-      --panel-light: #f0f4f8;
-      --panel-dark: #1e2832;
-      --text-light: #18222c;
-      --text-dark: #e6edf3;
-      --muted-light: #596775;
-      --muted-dark: #8b98a5;
-      --border-light: #d5dde5;
-      --border-dark: #2c3846;
+      --card-dark: #151e28;
+      --panel-light: #edf2f7;
+      --panel-dark: #1c2734;
+      --text-light: #16202a;
+      --text-dark: #e6edf5;
+      --muted-light: #526171;
+      --muted-dark: #8c9db0;
+      --border-light: #cfd9e4;
+      --border-dark: #2a394a;
       --accent-light: #0969da;
-      --accent-dark: #4493f8;
+      --accent-dark: #4c9aff;
       --ok-light: #1a7f37;
       --ok-dark: #3fb950;
       --warn-light: #9a6700;
-      --warn-dark: #d29922;
+      --warn-dark: #e3b341;
       --err-light: #cf222e;
       --err-dark: #f85149;
 
@@ -44,7 +44,7 @@
     }
 
     @media (prefers-color-scheme: dark) {
-      :root {
+      :root:not([data-theme="light"]) {
         --bg: var(--bg-dark);
         --card: var(--card-dark);
         --panel: var(--panel-dark);
@@ -58,8 +58,36 @@
       }
     }
 
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: var(--bg-dark);
+      --card: var(--card-dark);
+      --panel: var(--panel-dark);
+      --text: var(--text-dark);
+      --muted: var(--muted-dark);
+      --border: var(--border-dark);
+      --accent: var(--accent-dark);
+      --ok: var(--ok-dark);
+      --warn: var(--warn-dark);
+      --err: var(--err-dark);
+    }
+
+    :root[data-theme="light"] {
+      color-scheme: light;
+      --bg: var(--bg-light);
+      --card: var(--card-light);
+      --panel: var(--panel-light);
+      --text: var(--text-light);
+      --muted: var(--muted-light);
+      --border: var(--border-light);
+      --accent: var(--accent-light);
+      --ok: var(--ok-light);
+      --warn: var(--warn-light);
+      --err: var(--err-light);
+    }
+
     @supports (color: light-dark(white, black)) {
-      :root {
+      :root:not([data-theme]) {
         --bg: light-dark(var(--bg-light), var(--bg-dark));
         --card: light-dark(var(--card-light), var(--card-dark));
         --panel: light-dark(var(--panel-light), var(--panel-dark));
@@ -73,140 +101,167 @@
       }
     }
 
-    /* 旧浏览器无 accent-color 时的滑块回退 */
-    @supports not (accent-color: var(--accent)) {
-      input[type="range"] {
-        -webkit-appearance: none;
-        appearance: none;
-        background: transparent;
-      }
-      input[type="range"]::-webkit-slider-runnable-track {
-        height: 6px;
-        border-radius: 3px;
-        background: linear-gradient(to right, var(--accent) var(--progress, 50%), var(--border) var(--progress, 50%));
-      }
-      input[type="range"]::-webkit-slider-thumb {
-        -webkit-appearance: none;
-        appearance: none;
-        width: 16px;
-        height: 16px;
-        border-radius: 50%;
-        background: var(--accent);
-        margin-top: -5px;
-        cursor: pointer;
-      }
-      input[type="range"]::-moz-range-track {
-        height: 6px;
-        border-radius: 3px;
-        background: var(--border);
-      }
-      input[type="range"]::-moz-range-progress {
-        height: 6px;
-        border-radius: 3px;
-        background: var(--accent);
-      }
-      input[type="range"]::-moz-range-thumb {
-        width: 16px;
-        height: 16px;
-        border-radius: 50%;
-        background: var(--accent);
-        border: none;
-        cursor: pointer;
-      }
-    }
-
     * { box-sizing: border-box; }
+
     body {
       margin: 0;
-      padding: 0;
       background: var(--bg);
       color: var(--text);
       font-family: "Microsoft YaHei", "PingFang SC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       font-size: 14px;
-      line-height: 1.5;
+      line-height: 1.55;
+    }
+
+    .visually-hidden:where(:not(:focus-within, :active)) {
+      position: absolute !important;
+      clip-path: inset(50%) !important;
+      overflow: hidden !important;
+      width: 1px !important;
+      height: 1px !important;
+      margin: -1px !important;
+      padding: 0 !important;
+      border: 0 !important;
+      white-space: nowrap !important;
+    }
+
+    .skip-link:focus {
+      position: fixed;
+      inset-block-start: 10px;
+      inset-inline-start: 10px;
+      z-index: 999;
+      padding: 8px 14px;
+      border-radius: 8px;
+      background: var(--accent);
+      color: #fff;
+      font-weight: 600;
+      text-decoration: none;
+    }
+
+    :where(a:any-link, button, input, [tabindex="0"]):focus-visible {
+      outline: 2.5px solid var(--accent);
+      outline-offset: 2px;
     }
 
     .wrap {
-      max-width: 1380px;
+      max-width: 1460px;
       margin: 0 auto;
-      padding: 16px 20px 28px;
+      padding: 16px 20px 32px;
     }
 
-    header {
+    header.topbar {
       display: flex;
       flex-wrap: wrap;
-      align-items: center;
+      align-items: flex-start;
       justify-content: space-between;
-      gap: 12px;
+      gap: 14px;
       padding-bottom: 14px;
+      margin-bottom: 14px;
       border-bottom: 1px solid var(--border);
-      margin-bottom: 16px;
     }
 
-    .title-group h1 {
-      margin: 0;
+    .title-block h1 {
+      margin: 0 0 4px;
       font-size: 20px;
       font-weight: 700;
-      letter-spacing: 0.01em;
+      letter-spacing: 0.2px;
     }
 
-    .title-group p {
-      margin: 3px 0 0;
-      font-size: 12.5px;
+    .subtitle {
+      margin: 0;
       color: var(--muted);
+      font-size: 13px;
     }
 
     .preset-bar {
       display: flex;
       flex-wrap: wrap;
-      gap: 8px;
       align-items: center;
+      gap: 8px;
     }
 
     button {
       font: inherit;
-      font-size: 12.5px;
-      padding: 6px 12px;
-      border-radius: 7px;
-      border: 1px solid var(--border);
-      background: var(--card);
       color: var(--text);
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 12px;
+      min-block-size: 34px;
       cursor: pointer;
-      white-space: nowrap;
-      transition: background 0.15s, border-color 0.15s;
-    }
-
-    .seg-row button {
-      white-space: normal;
+      transition: background 0.15s, border-color 0.15s, color 0.15s;
     }
 
     button:hover {
-      background: var(--panel);
+      border-color: var(--accent);
     }
 
+    button[aria-pressed="true"],
     button.active {
       background: var(--accent);
-      color: #ffffff;
       border-color: var(--accent);
+      color: #ffffff;
       font-weight: 600;
     }
 
-    button:focus-visible {
-      outline: 2px solid var(--accent);
-      outline-offset: 2px;
+    button.btn-ok {
+      border-color: var(--ok);
     }
 
-    .grid-main {
+    button.btn-warn {
+      border-color: var(--warn);
+    }
+
+    button.btn-ghost {
+      background: var(--panel);
+    }
+
+    /* 关键决策摘要条 */
+    .summary-strip {
       display: grid;
-      grid-template-columns: 330px 1fr 310px;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .metric-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .metric-card .k {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .metric-card .v {
+      font-size: 18px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .metric-card .sub {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .metric-card.ok { border-inline-start: 4px solid var(--ok); }
+    .metric-card.warn { border-inline-start: 4px solid var(--warn); }
+    .metric-card.err { border-inline-start: 4px solid var(--err); }
+    .metric-card.ok .v { color: var(--ok); }
+    .metric-card.warn .v { color: var(--warn); }
+    .metric-card.err .v { color: var(--err); }
+
+    /* 主三栏栅格 */
+    .main-grid {
+      display: grid;
+      grid-template-columns: 330px minmax(0, 1fr) 330px;
       gap: 14px;
       align-items: start;
-    }
-
-    @media (max-width: 1120px) {
-      .grid-main {
-        grid-template-columns: 1fr;
-      }
     }
 
     .card {
@@ -218,131 +273,181 @@
 
     .card-header {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      margin-bottom: 12px;
-      padding-bottom: 8px;
-      border-bottom: 1px solid var(--border);
+      margin-bottom: 10px;
     }
 
-    .card-header h2 {
+    .card h2 {
       margin: 0;
-      font-size: 14.5px;
+      font-size: 15px;
+      font-weight: 700;
+    }
+
+    .card h3 {
+      margin: 0 0 8px;
+      font-size: 13.5px;
       font-weight: 700;
     }
 
     .ctrl-group {
-      margin-bottom: 13px;
+      margin-bottom: 11px;
     }
 
     .ctrl-label {
       display: flex;
       justify-content: space-between;
       align-items: baseline;
-      font-size: 12.5px;
+      gap: 8px;
+      font-size: 13px;
       margin-bottom: 4px;
     }
 
-    .ctrl-label span { color: var(--muted); }
-    .ctrl-label strong {
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      font-size: 13px;
-      color: var(--text);
+    .ctrl-label output,
+    .ctrl-label code {
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-weight: 700;
+      color: var(--accent);
     }
 
     input[type="range"] {
       width: 100%;
+      margin: 0;
       cursor: pointer;
-      margin: 2px 0;
-    }
-
-    .sub-hint {
-      font-size: 11.5px;
-      color: var(--muted);
-      margin-top: 2px;
     }
 
     .seg-row {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
+      grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 6px;
-      margin-top: 6px;
+    }
+
+    .seg-row.two {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
     .seg-row button {
       padding: 6px 6px;
       font-size: 12px;
+      line-height: 1.3;
       text-align: center;
     }
 
     .cad-box {
       background: var(--panel);
-      border-radius: 9px;
-      padding: 10px 12px;
-      margin-top: 12px;
       border: 1px solid var(--border);
-    }
-
-    .cad-box h3 {
-      margin: 0 0 8px;
-      font-size: 12.5px;
-      color: var(--muted);
-      font-weight: 600;
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin-top: 10px;
     }
 
     .kv-row {
       display: flex;
       justify-content: space-between;
-      align-items: center;
-      font-size: 12.5px;
+      align-items: baseline;
+      gap: 8px;
       padding: 4px 0;
-      border-top: 1px dashed var(--border);
+      border-bottom: 1px dashed var(--border);
+      font-size: 12.5px;
     }
-    .kv-row:first-of-type { border-top: none; }
+
+    .kv-row:last-child { border-bottom: none; }
+
     .kv-row code {
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
       font-weight: 700;
-      font-size: 13px;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .txt-ok { color: var(--ok); }
+    .txt-warn { color: var(--warn); }
+    .txt-err { color: var(--err); }
+
+    /* 主画布区域：离屏暂停渲染 */
+    .stage-card {
+      content-visibility: auto;
+      contain-intrinsic-size: auto none auto 620px;
     }
 
     .status-banner {
-      padding: 9px 12px;
-      border-radius: 8px;
-      font-size: 12.5px;
-      font-weight: 600;
-      margin-bottom: 10px;
-      border: 1px solid var(--border);
       display: flex;
-      align-items: center;
+      flex-wrap: wrap;
       justify-content: space-between;
+      align-items: center;
       gap: 8px;
+      padding: 8px 12px;
+      border-radius: 8px;
+      margin-bottom: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--panel);
+    }
+
+    .status-banner.ok {
+      border-color: var(--ok);
+      color: var(--ok);
+    }
+
+    .status-banner.warn {
+      border-color: var(--warn);
+      color: var(--warn);
+    }
+
+    .status-banner.err {
+      border-color: var(--err);
+      color: var(--err);
     }
 
     .canvas-stage {
       position: relative;
       width: 100%;
-      border-radius: 9px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
       overflow: hidden;
       background: var(--panel);
-      border: 1px solid var(--border);
+    }
+
+    .canvas-stage.main {
+      height: 520px;
+      touch-action: none;
+    }
+
+    .canvas-stage.mini {
+      height: 280px;
     }
 
     canvas {
       display: block;
       width: 100%;
-      user-select: none;
-      touch-action: none;
+      height: 100%;
     }
 
-    #mainCanvas { height: 440px; cursor: grab; }
-    #mainCanvas:active { cursor: grabbing; }
-    #topCanvas { height: 270px; }
+    .cam3d-bar {
+      display: none;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      margin-top: 8px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .cam3d-bar.show { display: flex; }
+
+    .cam3d-bar button {
+      min-block-size: 28px;
+      padding: 3px 9px;
+      font-size: 12px;
+    }
 
     .legend-bar {
       display: flex;
       flex-wrap: wrap;
-      gap: 14px;
+      gap: 10px 16px;
       margin-top: 10px;
       font-size: 12px;
       color: var(--muted);
@@ -357,244 +462,606 @@
     .dot {
       width: 10px;
       height: 10px;
-      border-radius: 50%;
+      border-radius: 3px;
       display: inline-block;
+      flex-shrink: 0;
     }
 
-    .notes-grid {
+    /* 右栏 1:1 局部安装 SVG */
+    .detail-svg-box {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px;
+      margin-top: 10px;
+    }
+
+    .detail-svg-box svg {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+
+    /* 底部表格与机械规范 */
+    .bottom-grid {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
+      grid-template-columns: 1.25fr 1fr;
       gap: 14px;
       margin-top: 14px;
     }
 
-    @media (max-width: 960px) {
-      .notes-grid { grid-template-columns: 1fr; }
+    .table-wrapper {
+      overflow: auto;
+      max-inline-size: 100%;
+      container-type: inline-size;
+      border: 1px solid var(--border);
+      border-radius: 10px;
     }
 
-    .note-card h3 {
-      margin: 0 0 6px;
-      font-size: 13.5px;
+    table {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 0;
+      font-size: 12.5px;
+    }
+
+    caption {
+      text-align: left;
       font-weight: 700;
+      font-size: 13.5px;
+      padding: 9px 12px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
     }
 
-    .note-card ul {
+    thead {
+      position: sticky;
+      inset-block-start: 0;
+      z-index: 1;
+    }
+
+    th, td {
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      vertical-align: top;
+    }
+
+    thead th {
+      background: var(--panel);
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    tbody th {
+      position: sticky;
+      inset-inline-start: 0;
+      background: var(--card);
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    tbody tr.row-rec {
+      background: color-mix(in srgb, var(--ok) 8%, transparent);
+    }
+
+    tbody tr.row-rec th {
+      background: color-mix(in srgb, var(--ok) 12%, var(--card));
+    }
+
+    @container (width < 580px) {
+      table, thead, tbody, tr, th, td { display: block; }
+      thead { display: none; }
+      tr {
+        margin-block-end: 10px;
+        border-bottom: 2px solid var(--border);
+      }
+      tbody th {
+        position: sticky;
+        inset-block-start: 0;
+        background: var(--panel);
+      }
+      td::before {
+        content: attr(data-label) "：";
+        font-weight: 700;
+        color: var(--muted);
+      }
+    }
+
+    .checklist {
       margin: 0;
       padding-left: 18px;
-      font-size: 12.5px;
-      color: var(--muted);
-      line-height: 1.7;
+      font-size: 13px;
     }
 
-    .note-card strong { color: var(--text); }
+    .checklist li {
+      margin-bottom: 7px;
+    }
+
+    .copy-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      margin-top: 10px;
+    }
+
+    .copy-status {
+      font-size: 12.5px;
+      color: var(--ok);
+      font-weight: 600;
+    }
+
+    footer {
+      margin-top: 16px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 12px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    @media (max-width: 1180px) {
+      .main-grid {
+        grid-template-columns: 300px minmax(0, 1fr);
+      }
+      .right-col {
+        grid-column: 1 / -1;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 14px;
+      }
+    }
+
+    @media (max-width: 860px) {
+      .summary-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .main-grid, .bottom-grid, .right-col { grid-template-columns: 1fr; }
+      .canvas-stage.main { height: 400px; }
+    }
   </style>
 </head>
 <body>
+  <a href="#main-content" class="skip-link visually-hidden">跳至主交互区</a>
+
   <div class="wrap">
-    <header>
-      <div class="title-group">
-        <h1>R2 · Livox MID-360 雷达安装位置与扫描视野校核工具</h1>
-        <p>面向机械结构设计对接 · 实时校核 700 mm 开赛限高、350 mm 地石抱持遮挡、后车架净空与 360°×59° 激光视锥</p>
+    <header class="topbar">
+      <div class="title-block">
+        <h1>R2 · Livox MID-360 雷达机械安装与干涉校核（实车装配版）</h1>
+        <p class="subtitle">
+          几何基准：真实 SolidWorks 11 组 STL 实测坐标（轮底行驶面 <code>Z = 0</code>，<code>+X</code> 干净边为车头，<code>+Y</code> 左侧宇树机械臂，<code>-Y</code> 右侧地块夹爪 + 350 mm 抱石）· 2026-12-12 60 组消融定型
+        </p>
       </div>
-      <div class="preset-bar">
-        <span style="font-size:12px;color:var(--muted);">一键方案对比：</span>
-        <button type="button" class="preset-btn active" data-preset="rec20">★ 推荐：前上 60cm + 前倾 20°</button>
-        <button type="button" class="preset-btn" data-preset="rec15">候选：前上 60cm + 前倾 15°</button>
-        <button type="button" class="preset-btn" data-preset="mid10">对照：居中 44cm + 前倾 10°</button>
+      <div class="preset-bar" role="group" aria-label="安装方案预设与主题切换">
+        <button type="button" class="preset-btn btn-ok active" data-preset="m5" aria-pressed="true">★ 首选 M5：正装居中 440mm / 10°</button>
+        <button type="button" class="preset-btn btn-warn" data-preset="m1" aria-pressed="false">兜底 M1：前横梁 400mm / 15°</button>
+        <button type="button" class="preset-btn" data-preset="m4" aria-pressed="false">对比（否决）：前 600mm / 20°</button>
+        <button type="button" id="themeBtn" class="btn-ghost" aria-label="切换亮色或暗色主题">切换深/浅色</button>
       </div>
     </header>
 
-    <div class="grid-main">
-      <!-- 左侧：机械结构参数调节 -->
-      <section class="card">
-        <div class="card-header">
-          <h2>1. 机械结构与安装参数</h2>
-          <button type="button" id="resetBtn" style="padding:3px 9px;font-size:11.5px;">恢复推荐值</button>
+    <main id="main-content" tabindex="-1">
+      <!-- 顶部 4 项实时机械指标卡 -->
+      <section class="summary-strip" aria-label="当前配置核心机械指标">
+        <div id="cardOpt" class="metric-card ok">
+          <span class="k">光心 / 安装底座中心高（距轮底 Z=0）</span>
+          <span class="v" id="sumZ">440.0 / 404.1 mm</span>
+          <span class="sub" id="sumPost">上层铝管顶面 (257.4 mm) 之上支架净高 146.7 mm</span>
         </div>
-
-        <div class="ctrl-group">
-          <div class="ctrl-label">
-            <span>雷达光心离地高度 H</span>
-            <strong id="valH">60 cm (600 mm)</strong>
-          </div>
-          <input type="range" id="inpH" min="40" max="74" value="60" step="1" />
-          <div class="sub-hint">黄金带 58–63 cm：免折叠进 700 mm 框且越过 350 mm 地石</div>
+        <div id="cardTop" class="metric-card ok">
+          <span class="k">外壳最高点 vs 700 mm 开赛限高</span>
+          <span class="v" id="sumTop">468.8 mm（余 +231.2 mm）</span>
+          <span class="sub">整车立柱实测顶高 693.4 mm，雷达免折叠直接进框</span>
         </div>
-
-        <div class="ctrl-group">
-          <div class="ctrl-label">
-            <span>向车头前倾俯角 α</span>
-            <strong id="valPitch">20°</strong>
-          </div>
-          <input type="range" id="inpPitch" min="0" max="30" value="20" step="1" />
-          <div class="sub-hint">MID-360 原始垂直视场 −7°~+52°，建议腰型孔留 12°~23° 可调</div>
+        <div id="cardArm" class="metric-card err">
+          <span class="k">中心折臂 / 立柱空间干涉核查</span>
+          <span class="v" id="sumClash">⚠ 与 115° 估算折臂重叠</span>
+          <span class="sub" id="sumClashSub">arm_folded 经中心 Z=382–471 mm，须调收折角或退 M1</span>
         </div>
-
-        <div class="ctrl-group">
-          <div class="ctrl-label">
-            <span>雷达前后位置 X (车心=0)</span>
-            <strong id="valX">+18 cm</strong>
-          </div>
-          <input type="range" id="inpX" min="-8" max="28" value="18" step="1" />
-          <div class="sub-hint">底盘暂按 65×65 cm (±32.5 cm)，前上横梁安装可避开车顶挡光</div>
-        </div>
-
-        <div class="ctrl-group">
-          <div class="ctrl-label">
-            <span>后方车架/电控最高高度</span>
-            <strong id="valRearH">50 cm</strong>
-          </div>
-          <input type="range" id="inpRearH" min="28" max="68" value="50" step="1" />
-          <div class="sub-hint">前倾 α &gt; 7° 时后向最低射线朝上 (α−7°)，自动越过低矮后机构</div>
-        </div>
-
-        <div class="ctrl-group">
-          <div class="ctrl-label">
-            <span>前方抱持物前缘探出 X</span>
-            <strong id="valBlkX">57 cm</strong>
-          </div>
-          <input type="range" id="inpBlkX" min="42" max="72" value="57" step="1" />
-        </div>
-
-        <div class="ctrl-group" style="margin-bottom:6px;">
-          <div class="ctrl-label"><span>模拟作业工况切换</span></div>
-          <div class="seg-row">
-            <button type="button" class="mode-btn active" data-mode="earth">巡航抱地石<br><small>350mm立方</small></button>
-            <button type="button" class="mode-btn" data-mode="sky">抱天石/低位<br><small>200mm立方</small></button>
-            <button type="button" class="mode-btn" data-mode="lift2">贴塔叠第2层<br><small>举至72cm高</small></button>
-          </div>
-        </div>
-
-        <div class="cad-box">
-          <h3>CAD 建模直接换算读数（实时联动）</h3>
-          <div class="kv-row">
-            <span>雷达底面中心高（支架顶面）</span>
-            <code id="cadBaseZ">--</code>
-          </div>
-          <div class="kv-row">
-            <span>倾斜后雷达外壳最高点 Z_max</span>
-            <code id="cadTopZ">--</code>
-          </div>
-          <div class="kv-row">
-            <span>距 700 mm 开赛检录红线余量</span>
-            <code id="cadMargin70">--</code>
-          </div>
-          <div class="kv-row">
-            <span>前下界 / 后下界激光仰角</span>
-            <code id="cadRayAng">--</code>
-          </div>
+        <div id="cardFov" class="metric-card ok">
+          <span class="k">前 / 后向最低激光仰角（本体 -7°~+52°）</span>
+          <span class="v" id="sumAngles">前 -17.0° / 后 +3.0°</span>
+          <span class="sub" id="sumPerf">24 组实测：RMSE 1.55 cm，双落石绿框余量 +2.1/+4.2 cm</span>
         </div>
       </section>
 
-      <!-- 中间：主视图（侧视 1:1 干涉剖面 / 3D 立体旋转切换） -->
-      <section class="card">
-        <div class="card-header">
-          <h2 id="stageTitle">2. 侧视 1:1 比例尺激光视锥与机构干涉剖面</h2>
-          <div style="display:flex;gap:6px;">
-            <button type="button" class="view-btn active" data-view="side">侧视剖面图</button>
-            <button type="button" class="view-btn" data-view="3d">3D 立体旋转视图</button>
-            <button type="button" id="animBtn" class="active" title="开关扫描动画">动态扫描</button>
+      <div class="main-grid">
+        <!-- 左栏：参数调节与加工换算 -->
+        <aside class="card" aria-label="机械安装参数调节">
+          <div class="card-header">
+            <h2>1. 机械安装参数与工况</h2>
           </div>
-        </div>
 
-        <div id="statusBanner" class="status-banner">
-          <span id="statusText">--</span>
-          <span id="statusSub" style="font-weight:400;font-size:12px;">--</span>
-        </div>
-
-        <div class="canvas-stage">
-          <canvas id="mainCanvas"></canvas>
-        </div>
-
-        <div class="legend-bar">
-          <span class="legend-item"><i class="dot" style="background:#3fb950"></i>有效场地特征射线（打中台阶/立柱）</span>
-          <span class="legend-item"><i class="dot" style="background:#4493f8"></i>无遮挡通畅射线</span>
-          <span class="legend-item"><i class="dot" style="background:#f85149"></i>撞击自家石块/车架（遮挡+自体脏点报警）</span>
-          <span class="legend-item"><i class="dot" style="background:#d29922"></i>700 mm 开赛初始限高线</span>
-        </div>
-      </section>
-
-      <!-- 右侧：俯视 360° 遮挡扇区与定量指标 -->
-      <section class="card">
-        <div class="card-header">
-          <h2>3. 俯视 360° 全向扫描净空图</h2>
-        </div>
-
-        <div class="canvas-stage">
-          <canvas id="topCanvas"></canvas>
-        </div>
-
-        <div class="cad-box" style="margin-top:12px;">
-          <h3>全向遮挡与有效视野评估</h3>
-          <div class="kv-row">
-            <span>360° 水平无遮挡扇区占比</span>
-            <code id="statClearPct">--</code>
+          <div class="ctrl-group">
+            <div class="ctrl-label">
+              <label for="inpZ">光心离地高度 Z<sub>opt</sub>（建议留 430–460 调节）</label>
+              <output id="outZ" for="inpZ">440 mm</output>
+            </div>
+            <input id="inpZ" type="range" min="360" max="640" step="2" value="440" />
           </div>
-          <div class="kv-row">
-            <span>前向越过抱石最小角裕度</span>
-            <code id="statFrontMargin">--</code>
-          </div>
-          <div class="kv-row">
-            <span>后向越过车架最小净空</span>
-            <code id="statRearMargin">--</code>
-          </div>
-          <div class="kv-row">
-            <span>正前方最低激光触地距离</span>
-            <code id="statGroundDist">--</code>
-          </div>
-        </div>
 
-        <p style="font-size:12px;color:var(--muted);margin:10px 0 0;line-height:1.6;">
-          <strong>俯视图说明：</strong>车头朝上 (+X)。外圈绿弧表示该方位角最低激光束完全越过车体与抱石；红弧表示该方位角下视光线被举起的方块或过高车架截断。
-        </p>
-      </section>
-    </div>
+          <div class="ctrl-group">
+            <div class="ctrl-label">
+              <label for="inpPitch">向车头 (+X) 俯倾角 θ（绕 +Y 轴）</label>
+              <output id="outPitch" for="inpPitch">10.0°</output>
+            </div>
+            <input id="inpPitch" type="range" min="0" max="25" step="0.5" value="10" />
+          </div>
 
-    <!-- 底部：给机械组的具体设计要点 -->
-    <div class="notes-grid">
-      <div class="card note-card">
-        <h3>① MID-360 本体外形与安装孔位参考</h3>
-        <ul>
-          <li><strong>外形尺寸与重量：</strong><code>65 × 65 × 60 mm</code>，约 <code>265 g</code>（不含线）。</li>
-          <li><strong>光心（点云原点）位置：</strong>水平居中，<strong>距底部安装面约 <code>36.5 mm</code></strong>，距顶面约 <code>23.5 mm</code>。</li>
-          <li><strong>线缆朝向：</strong>侧面偏下出航插尾线，支架后侧需留 <code>≥ 35 mm</code> 弯折走线净空，正前方光学窗口严禁任何横梁/亚克力遮挡。</li>
-        </ul>
+          <div class="ctrl-group">
+            <div class="ctrl-label">
+              <label for="inpX">前后安装位置 X<sub>opt</sub>（车心=0，前横梁=+275）</label>
+              <output id="outX" for="inpX">0 mm</output>
+            </div>
+            <input id="inpX" type="range" min="-60" max="295" step="5" value="0" />
+          </div>
+
+          <div class="ctrl-group">
+            <div class="ctrl-label">
+              <label for="inpY">左右偏移 Y<sub>opt</sub>（居中=0，+Y 左侧 / -Y 右侧）</label>
+              <output id="outY" for="inpY">0 mm</output>
+            </div>
+            <input id="inpY" type="range" min="-60" max="60" step="5" value="0" />
+          </div>
+
+          <div class="ctrl-group">
+            <div class="ctrl-label"><span>左侧 (+Y) 宇树机械臂姿态（重点核查！）</span></div>
+            <div class="seg-row" role="group" aria-label="左侧机械臂姿态">
+              <button type="button" class="arm-btn active" data-arm="folded_orig" aria-pressed="true">现 115° 估算收折<br><small>跨中心(冲突)</small></button>
+              <button type="button" class="arm-btn" data-arm="folded_clear" aria-pressed="false">改靠左避让收折<br><small>推荐机械微调</small></button>
+              <button type="button" class="arm-btn" data-arm="open" aria-pressed="false">作业展开态<br><small>arm_open</small></button>
+            </div>
+          </div>
+
+          <div class="ctrl-group">
+            <div class="ctrl-label"><span>右侧 (-Y) 夹爪抱石状态</span></div>
+            <div class="seg-row two" role="group" aria-label="抱石状态">
+              <button type="button" class="blk-btn active" data-blk="1" aria-pressed="true">巡航抱 350mm 地石</button>
+              <button type="button" class="blk-btn" data-blk="0" aria-pressed="false">空爪行驶</button>
+            </div>
+          </div>
+
+          <div class="cad-box">
+            <h3>SolidWorks 建模 / 加工直接照抄读数</h3>
+            <div class="kv-row">
+              <span>光学中心坐标 (X, Y, Z)</span>
+              <code id="cadOpt">(0.0, 0.0, 440.0) mm</code>
+            </div>
+            <div class="kv-row">
+              <span>安装底面中心 X<sub>base</sub>（因前倾后移）</span>
+              <code id="cadBaseX">-6.3 mm</code>
+            </div>
+            <div class="kv-row">
+              <span>安装底面中心高度 Z<sub>base</sub></span>
+              <code id="cadBaseZ">404.1 mm</code>
+            </div>
+            <div class="kv-row">
+              <span>上层铝管顶面 (257.4) 上支架净高</span>
+              <code id="cadPostH">146.7 mm</code>
+            </div>
+            <div class="kv-row">
+              <span>前倾后外壳最高点 Z<sub>top</sub></span>
+              <code id="cadTopZ">468.8 mm</code>
+            </div>
+            <div class="kv-row">
+              <span>安装基准支架形式</span>
+              <code id="cadMountType">跨左右纵梁居中横担</code>
+            </div>
+            <div class="kv-row">
+              <span>正前方最低射线触地距离</span>
+              <code id="cadGround">1.44 m</code>
+            </div>
+            <div class="kv-row">
+              <span>电控盒 / 封板压低上限</span>
+              <code>≤ 320 mm（距光心 ≥ 120）</code>
+            </div>
+          </div>
+
+          <div class="copy-bar">
+            <button type="button" id="copyBtn" class="btn-ok" style="width:100%;">一键复制《给机械组 MID-360 交接参数单》</button>
+            <span id="copyStatus" class="copy-status" role="status" aria-live="polite"></span>
+          </div>
+        </aside>
+
+        <!-- 中栏：四视图交互工程图 -->
+        <section class="card stage-card" aria-label="四视图交互工程示意图">
+          <div class="card-header">
+            <h2 id="stageTitle">2. 正视 Y–Z 剖面（面向车头 +X，直观核查折臂干涉与抱石）</h2>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;" role="group" aria-label="视图模式切换">
+              <button type="button" class="view-btn active" data-view="front" aria-pressed="true">正视 Y–Z（看折臂）</button>
+              <button type="button" class="view-btn" data-view="side" aria-pressed="false">侧视 X–Z（看倾角/视野）</button>
+              <button type="button" class="view-btn" data-view="top" aria-pressed="false">俯视 X–Y（看方井/孔位）</button>
+              <button type="button" class="view-btn" data-view="3d" aria-pressed="false">3D 立体旋转</button>
+              <button type="button" id="animBtn" class="btn-ghost active" aria-pressed="true">激光扫描动画</button>
+            </div>
+          </div>
+
+          <div id="statusBanner" class="status-banner err" role="status" aria-live="polite">
+            <span id="statusText">--</span>
+            <span id="statusSub" style="font-weight:400;font-size:12px;">--</span>
+          </div>
+
+          <div class="canvas-stage main">
+            <canvas id="mainCanvas" role="img" aria-label="R2 机器人 MID-360 雷达安装三视图与三维交互画布"></canvas>
+          </div>
+
+          <div id="cam3dBar" class="cam3d-bar">
+            <span>3D 操作：鼠标左键拖拽旋转 · 滚轮缩放</span>
+            <button type="button" class="cam-preset" data-cam="iso">右前等轴测</button>
+            <button type="button" class="cam-preset" data-cam="front">正面看折臂</button>
+            <button type="button" class="cam-preset" data-cam="side">右侧看前倾</button>
+            <button type="button" class="cam-preset" data-cam="top">顶部看中心井</button>
+          </div>
+
+          <div class="legend-bar">
+            <span class="legend-item"><i class="dot" style="background:#0ea5e9"></i>MID-360 机身与绿色刚性支架</span>
+            <span class="legend-item"><i class="dot" style="background:#3fb950"></i>有效激光视锥（扫中台阶/场墙）</span>
+            <span class="legend-item"><i class="dot" style="background:#f85149"></i>机械臂/部件干涉碰撞警示区</span>
+            <span class="legend-item"><i class="dot" style="background:#d97706"></i>右侧 350 mm 抱持地石</span>
+            <span class="legend-item"><i class="dot" style="background:#64748b"></i>实测四角齿条立柱（顶高 693.4 mm）</span>
+          </div>
+        </section>
+
+        <!-- 右栏：360° 净空极图 + MID-360 局部安装详图 -->
+        <aside class="right-col" aria-label="全向净空图与局部安装详图">
+          <section class="card">
+            <div class="card-header">
+              <h2>3. 360° 水平遮挡极坐标校核</h2>
+            </div>
+            <div class="canvas-stage mini">
+              <canvas id="polarCanvas" role="img" aria-label="MID-360 360度水平遮挡扇区极坐标示意图"></canvas>
+            </div>
+            <div class="cad-box" style="margin-top:10px;">
+              <div class="kv-row">
+                <span>车体自身无遮挡扇区占比</span>
+                <code id="statClearPct">--</code>
+              </div>
+              <div class="kv-row">
+                <span>主要遮挡来源</span>
+                <code id="statBlockSrc">--</code>
+              </div>
+              <div class="kv-row">
+                <span>车体中心四柱内净方井</span>
+                <code>305 × 308 mm</code>
+              </div>
+            </div>
+          </section>
+
+          <section class="card" style="margin-top:14px;">
+            <div class="card-header">
+              <h2>4. 雷达底座斜面与出线局部详图</h2>
+            </div>
+            <div class="detail-svg-box">
+              <svg viewBox="0 0 320 225" role="img" aria-label="Livox MID-360 机身尺寸 65×65×60mm、光心高 36.5mm、前倾 10度斜面底座及航插朝车尾 -X 出线局部工程示意">
+                <title>MID-360 前倾安装底座与出线局部详图</title>
+                <!-- 背景网格 -->
+                <defs>
+                  <pattern id="g20" width="20" height="20" patternUnits="userSpaceOnUse">
+                    <path d="M20 0L0 0 0 20" fill="none" stroke="currentColor" stroke-opacity="0.08" stroke-width="1"/>
+                  </pattern>
+                  <marker id="arr" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M0 1 L10 5 L0 9 z" fill="currentColor"/>
+                  </marker>
+                </defs>
+                <rect width="320" height="225" fill="url(#g20)" rx="6"/>
+
+                <!-- 车头方向标注 -->
+                <g fill="currentColor" font-size="10.5" font-weight="700">
+                  <text x="230" y="20" fill="#d97706">+X 车头（干净边）→</text>
+                  <text x="12" y="20" fill="#64748b">← -X 车尾（航插出线）</text>
+                </g>
+
+                <!-- 水平基准虚线（经过光心） -->
+                <line x1="22" y1="88" x2="302" y2="88" stroke="#64748b" stroke-dasharray="4 3" stroke-width="1"/>
+                <text x="242" y="83" font-size="10" fill="#0ea5e9" font-weight="700">光心 Z=440</text>
+
+                <!-- 前倾 10° 雷达机身与支架组合 -->
+                <g transform="translate(158, 88) rotate(10)">
+                  <!-- 光学窗（上半圆盖） -->
+                  <rect x="-36" y="-26" width="72" height="36" rx="14" fill="#1e293b" stroke="#38bdf8" stroke-width="1.6"/>
+                  <!-- 金属下底座 -->
+                  <rect x="-39" y="10" width="78" height="34" rx="4" fill="#0284c7" fill-opacity="0.28" stroke="#0284c7" stroke-width="1.8"/>
+                  <!-- 光心十字 -->
+                  <circle cx="0" cy="0" r="4.5" fill="#f97316"/>
+                  <line x1="-10" y1="0" x2="10" y2="0" stroke="#f97316" stroke-width="1.2"/>
+                  <line x1="0" y1="-10" x2="0" y2="10" stroke="#f97316" stroke-width="1.2"/>
+                  <!-- 航插出线（-X 后下方） -->
+                  <rect x="-54" y="21" width="15" height="12" rx="2" fill="#475569"/>
+                  <path d="M-54 27 C-78 27, -86 42, -86 68" fill="none" stroke="#ef4444" stroke-width="3" stroke-dasharray="5 3"/>
+                  <!-- 10° 刚性楔形安装斜面 -->
+                  <polygon points="-46,44 46,44 46,56 -46,56" fill="#10b981" fill-opacity="0.35" stroke="#10b981" stroke-width="1.5"/>
+                  <!-- 底部 M3 螺丝示意 -->
+                  <line x1="-26" y1="40" x2="-26" y2="60" stroke="#10b981" stroke-width="2"/>
+                  <line x1="26" y1="40" x2="26" y2="60" stroke="#10b981" stroke-width="2"/>
+                  <!-- 尺寸：高 60 / 光心 36.5 -->
+                  <line x1="52" y1="-26" x2="52" y2="44" stroke="currentColor" stroke-width="1" marker-start="url(#arr)" marker-end="url(#arr)"/>
+                  <text x="56" y="12" font-size="10" fill="currentColor">60</text>
+                  <line x1="-58" y1="0" x2="-58" y2="44" stroke="#f97316" stroke-width="1"/>
+                  <text x="-85" y="17" font-size="10" fill="#f97316" font-weight="700">36.5</text>
+                </g>
+
+                <!-- 竖直刚性立柱 + 加强筋 + 横担 -->
+                <rect x="135" y="142" width="32" height="52" fill="#10b981" fill-opacity="0.22" stroke="#10b981" stroke-width="1.5"/>
+                <polygon points="135,194 108,194 135,164" fill="#10b981" fill-opacity="0.2" stroke="#10b981" stroke-width="1.2"/>
+                <polygon points="167,194 194,194 167,164" fill="#10b981" fill-opacity="0.2" stroke="#10b981" stroke-width="1.2"/>
+                <rect x="42" y="194" width="236" height="14" rx="2" fill="#94a3b8" fill-opacity="0.35" stroke="#64748b" stroke-width="1.5"/>
+                <text x="155" y="204" text-anchor="middle" font-size="10" fill="currentColor" font-weight="700">跨左右纵梁横担（顶面 Z=257.4 mm）</text>
+
+                <!-- 底部注释 -->
+                <text x="10" y="176" font-size="10" fill="#ef4444" font-weight="700">航插尾线留 ≥40mm</text>
+                <text x="206" y="175" font-size="10" fill="#10b981" font-weight="700">刚性三角筋，禁软垫</text>
+                <text x="10" y="220" font-size="9.5" fill="currentColor" fill-opacity="0.72">
+                  注：底座 4×M3 孔距严格按 Livox 官方 STEP 图纸加工（锁深 ≤5mm），立柱留腰型孔可调 430–460mm
+                </text>
+              </svg>
+            </div>
+          </section>
+        </aside>
       </div>
-      <div class="card note-card">
-        <h3>② 推荐留孔方案（等结构定型后再锁死终值）</h3>
-        <ul>
-          <li><strong>安装位置：</strong>车体前上方刚性横梁居中（<code>Y = 0</code>），光心高预留 <strong><code>58–63 cm</code></strong>（中心 <code>60 cm</code>，免折叠进 <code>700 mm</code> 检录框）。</li>
-          <li><strong>可调俯角槽：</strong>两侧耳板建议开<strong>弧形腰型槽（覆盖前倾 <code>10°–23°</code>）</strong>，实车抱上 <code>350 mm</code> 地石测试后再打销/锁紧固定。</li>
-          <li><strong>与相机错位：</strong>前向 RGB-D 相机（如 DaBai）可装在雷达正下方横梁下沿，互不挡光。</li>
-        </ul>
+
+      <!-- 底部：方案对照表 + 机械加工红线清单 -->
+      <div class="bottom-grid">
+        <section class="card">
+          <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="cmp-caption">
+            <table>
+              <caption id="cmp-caption">2026-12-12 上位机3 24 组真车自遮挡全流程实测对照（均配冻结先验图 Prior-Map FAST-LIO2）</caption>
+              <thead>
+                <tr>
+                  <th scope="col">安装方案</th>
+                  <th scope="col">光心 (X, Y, Z) / 倾角</th>
+                  <th scope="col">底座高 / 顶高</th>
+                  <th scope="col">全程 RMSE / 落石误差</th>
+                  <th scope="col">机械对接结论</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr class="row-rec">
+                  <th scope="row">★ M5 正装居中（首选）</th>
+                  <td data-label="光心/倾角"><code>(0, 0, 440) mm / 10°</code></td>
+                  <td data-label="底座/顶高"><code>404.1 / 468.8 mm</code></td>
+                  <td data-label="实测精度"><strong>1.55 cm</strong>（绿框 +2.1/+4.2 cm）</td>
+                  <td data-label="结论">正装全场最优；<strong>须机械将左侧收折臂避开中心区</strong></td>
+                </tr>
+                <tr>
+                  <th scope="row">M1 前横梁（零改兜底）</th>
+                  <td data-label="光心/倾角"><code>(+275, 0, 400) mm / 15°</code></td>
+                  <td data-label="底座/顶高"><code>364.7 / 431.1 mm</code></td>
+                  <td data-label="实测精度"><strong>1.79 cm</strong>（落石 3.3/4.0 cm）</td>
+                  <td data-label="结论">若中心机械臂无法让位，直接装前横梁零改车体</td>
+                </tr>
+                <tr>
+                  <th scope="row">M8/M9 倒装 620mm</th>
+                  <td data-label="光心/倾角"><code>0/+275, 620mm / 0° 倒装</code></td>
+                  <td data-label="底座/顶高">倒挂吊装</td>
+                  <td data-label="实测精度">1.18–1.27 cm（仅优 0.28 cm）</td>
+                  <td data-label="结论">收益微弱且支架高重心、不常规，用户确认放弃</td>
+                </tr>
+                <tr>
+                  <th scope="row">M4 旧前装 600mm / 20°</th>
+                  <td data-label="光心/倾角"><code>(+275, 0, 600) mm / 20°</code></td>
+                  <td data-label="底座/顶高"><code>565.7 / 633.2 mm</code></td>
+                  <td data-label="实测精度" class="txt-err">19/28 发散失败（121 cm）</td>
+                  <td data-label="结论">大前倾后视抬至 +13°，背对 L2 丢墙，<strong>已否决</strong></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="card">
+          <h2>5. 给机械组的 6 条加工与装配红线</h2>
+          <ol class="checklist">
+            <li><strong>先定中心净空，二选一拍板：</strong>当前 CAD 估算的 115° 收折臂（<code>arm_folded.stl</code>）在 <code>Z = 382–471 mm</code> 横穿车体中心与居中雷达重合。若机械可把收折态改至 <code>+Y</code> 侧避让（留出 <code>Y &lt; +80 mm</code>），则锁定 <strong>M5 正装居中 440 mm / 10°</strong>；若机械臂无法避让，则直接启用 <strong>M1 前横梁 400 mm / 15°</strong> 兜底。</li>
+            <li><strong>支架绝对刚性，严禁软减振垫：</strong>急停或爬坡时若雷达发生 <code>1°–2°</code> 动态点头，6 m 外场地墙点云会上下摆动 10–20 cm 直接拖垮定位。横担与立柱请用铝型材/钣金折弯+三角加强筋硬连。</li>
+            <li><strong>尺寸留可调余量：</strong>高度方向建议开腰型孔支持光心 <code>430–460 mm</code> 微调；倾角侧耳建议开 <code>8°–15°</code> 弧形腰型槽，实车联调定标后再打定位销或锁死。</li>
+            <li><strong>线缆朝车尾 <code>-X</code> 走线：</strong>航插头出口位于机身一侧偏下，装车时朝车尾 <code>-X</code>（与前倾低头方向相反），后侧留 <code>≥ 40 mm</code> 弯曲半径，防止线束弯折顶松或遮挡光窗。</li>
+            <li><strong>光学视窗周向零遮挡 + 电控压低：</strong>雷达半球光窗四周严禁加亚克力护罩、水平盖板或斜拉杆；主板、电源箱、走线槽尽量压在 <code>Z ≤ 320 mm</code>（距光心净空 <code>≥ 120 mm</code>）。</li>
+            <li><strong>实车标定外参交付：</strong>装车完工后请机械直接从 SolidWorks 导出一组精确外参 <code>(X, Y, Z, pitch)</code> 给视觉组（以轮底着地平面 <code>Z = 0</code>、四轮中心 <code>XY = 0</code> 为基准，精确到 <code>±1 mm / ±0.2°</code>）。</li>
+          </ol>
+        </section>
       </div>
-      <div class="card note-card">
-        <h3>③ 支架刚度红线（直接决定定位飘不飘）</h3>
-        <ul>
-          <li><strong>严禁使用软质减振柱/海绵垫：</strong>软垫会导致底盘急停或爬三级台阶时雷达发生 <code>1°–3°</code> 动态点头，使 <code>6 m</code> 外点云上下扇动 <code>10–30 cm</code>。</li>
-          <li><strong>刚性三角筋：</strong>前上悬伸安装座请加<strong>左右侧三角加强筋</strong>硬连接，确保急停无肉眼可见颤动。</li>
-          <li><strong>高举瞬间无碍：</strong>贴塔把第 2 层地石举过 <code>60 cm</code> 那 2~3 秒仅挡正前约 <code>45°</code>，其余 <code>315°</code> 侧向视野仍可稳锁台阶与立柱。</li>
-        </ul>
-      </div>
-    </div>
+    </main>
+
+    <footer>
+      <span>数据来源：2026-12-12 上位机3 隔离域 89 60 组消融实测 + 正式 `r2_real_3d.sdf` 11 组 SolidWorks STL 网格</span>
+      <span>关联文档：hardware.md · lio_ws/README.md · r2_sim_ws/README.md</span>
+    </footer>
   </div>
 
   <script>
     (() => {
-      // 状态参数 (单位 cm / deg)
+      // ================================================================
+      // 1. 真实 SolidWorks 11 组 STL 实测几何常数（单位：mm，轮底 Z=0）
+      // ================================================================
+      const GEO = {
+        chassisX: [-300.9, 300.9],
+        chassisY: [-281.0, 274.0],
+        chassisZBottom: 158.4,
+        topBeamZ: 257.4,          // 上层主铝管顶面基准
+        limitZ: 700.0,            // 国赛 V3 开赛检录红线
+        elecCapZ: 320.0,          // 电控/封板压低建议上限
+        wheelR: 50.0,
+        wheels: [
+          [186.5, 178.0], [186.5, -178.0],
+          [-186.5, 178.0], [-186.5, -178.0]
+        ],
+        pillars: [
+          { x0: 153.2, x1: 205.7, y0: 154.4, y1: 206.9, z0: 0, z1: 692.1 },
+          { x0: 153.2, x1: 205.4, y0: -205.6, y1: -154.3, z0: 0, z1: 693.4 },
+          { x0: -205.8, x1: -152.6, y0: 154.2, y1: 206.9, z0: 0, z1: 693.4 },
+          { x0: -204.9, x1: -152.5, y0: -205.6, y1: -154.0, z0: 0, z1: 693.4 }
+        ],
+        casters: { x0: -379.3, x1: -281.2, y0: -68.9, y1: 68.8, z0: 6.1, z1: 188.6 },
+        armBase: { x0: -34.1, x1: 69.0, y0: 161.8, y1: 281.8, z0: 228.4, z1: 363.2 },
+        armJoint: { x: 1.6, y: 221.9, z: 314.8 },
+        clawBase: { x0: -145.5, x1: 145.5, y0: -304.0, y1: -211.0, z0: 237.4, z1: 377.4 },
+        clawFingers: { x0: -218.6, x1: 333.1, y0: -408.0, y1: -298.0, z0: 221.4, z1: 423.4 },
+        block: { x0: -175.0, x1: 175.0, y0: -655.0, y1: -305.0, z0: 60.0, z1: 410.0 },
+        // MID-360 本体官方几何 (mm)
+        lidarW: 65.0,
+        lidarH: 60.0,
+        optAboveBase: 36.5,
+        optBelowTop: 23.5,
+        fovMinDeg: -7.0,
+        fovMaxDeg: 52.0
+      };
+
+      // arm_folded.stl 实测沿 Y 轴斜穿车体中心的真实截面切片 (mm)
+      const ARM_FOLDED_SEGMENTS = [
+        { x0: -29.5, x1: 23.3, y0: 200, y1: 248, z0: 289.1, z1: 343.6 },
+        { x0: -28.9, x1: 23.3, y0: 150, y1: 200, z0: 302.7, z1: 372.0 },
+        { x0: -17.3, x1: 23.3, y0: 100, y1: 150, z0: 333.8, z1: 400.5 },
+        { x0: -17.2, x1: 23.3, y0: 50,  y1: 100, z0: 355.1, z1: 423.3 },
+        { x0: -17.6, x1: 23.3, y0: 0,   y1: 50,  z0: 381.8, z1: 448.9 },
+        { x0: -17.5, x1: 23.3, y0: -50, y1: 0,   z0: 408.3, z1: 471.2 },
+        { x0: -28.0, x1: 68.3, y0: -100,y1: -50, z0: 436.8, z1: 537.8 },
+        { x0: -28.1, x1: 68.3, y0: -130,y1: -100,z0: 451.2, z1: 534.9 }
+      ];
+
+      // 机械改靠左避让收折（留在 Y >= +135 mm 左侧，不进中心井）
+      const ARM_CLEAR_SEGMENTS = [
+        { x0: -30, x1: 40, y0: 155, y1: 265, z0: 295, z1: 560 }
+      ];
+
+      // arm_open.stl 展开作业态
+      const ARM_OPEN_SEGMENTS = [
+        { x0: -29.5, x1: 68.3, y0: 196.2, y1: 559.2, z0: 288.8, z1: 556.7 }
+      ];
+
+      const PRESETS = {
+        m5: {
+          name: 'M5 正装居中 440mm / 10°（首选）',
+          x: 0, y: 0, z: 440, pitch: 10,
+          perf: '24 组实测：RMSE 1.55 cm，双落石绿框余量 +2.12 / +4.19 cm'
+        },
+        m1: {
+          name: 'M1 前横梁 400mm / 15°（零改兜底）',
+          x: 275, y: 0, z: 400, pitch: 15,
+          perf: '24 组实测：RMSE 1.79 cm，双落石误差 3.3 / 4.0 cm，零折臂冲突'
+        },
+        m4: {
+          name: 'M4 旧前装 600mm / 20°（已否决）',
+          x: 275, y: 0, z: 600, pitch: 20,
+          perf: '24 组实测：背对 L2 时后向仅 +13°，19/28 发散失败 (121.3 cm)'
+        }
+      };
+
       const state = {
-        h: 60,          // 光心离地高度 cm
-        pitch: 20,      // 前倾角 deg (绕 +Y)
-        lx: 18,         // 雷达前后坐标 cm (车心=0, +X向前)
-        rearH: 50,      // 后方车架最高高度 cm
-        blkFrontX: 57,  // 抱石前缘 X cm
-        mode: 'earth',  // 'earth' | 'sky' | 'lift2'
-        view: 'side',   // 'side' | '3d'
-        anim: true,
+        preset: 'm5',
+        x: 0,
+        y: 0,
+        z: 440,
+        pitch: 10,
+        arm: 'folded_orig',  // folded_orig | folded_clear | open
+        withBlock: true,
+        view: 'front',       // front | side | top | 3d
+        anim: !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
         phase: 0,
-        // 3D 交互视角 (az3d=-0.88 rad 右前侧俯视，从左到右依次为车尾->雷达->抱石->前方台阶立柱)
-        yaw3d: -0.88,
-        el3d: 0.46,
+        visible: true,
+        yaw3d: -0.68,
+        el3d: 0.42,
         zoom3d: 1.0,
         dragging: false,
         lastX: 0,
@@ -602,918 +1069,1407 @@
       };
 
       // DOM 引用
-      const inpH = document.getElementById('inpH');
+      const inpZ = document.getElementById('inpZ');
       const inpPitch = document.getElementById('inpPitch');
       const inpX = document.getElementById('inpX');
-      const inpRearH = document.getElementById('inpRearH');
-      const inpBlkX = document.getElementById('inpBlkX');
+      const inpY = document.getElementById('inpY');
+      const outZ = document.getElementById('outZ');
+      const outPitch = document.getElementById('outPitch');
+      const outX = document.getElementById('outX');
+      const outY = document.getElementById('outY');
 
       const mainCv = document.getElementById('mainCanvas');
-      const topCv = document.getElementById('topCanvas');
+      const polarCv = document.getElementById('polarCanvas');
       const mCtx = mainCv.getContext('2d');
-      const tCtx = topCv.getContext('2d');
+      const pCtx = polarCv.getContext('2d');
+      const stageCard = document.querySelector('.stage-card');
 
-      const supportsAccent = typeof CSS !== 'undefined' && CSS.supports && CSS.supports('accent-color', 'auto');
-      function syncRangeProgress(el) {
-        if (!supportsAccent) {
-          const pct = ((el.value - el.min) / (el.max - el.min)) * 100;
-          el.style.setProperty('--progress', `${pct}%`);
-        }
-      }
-
-      function currentBlockBox() {
-        // 返回抱持物 AABB (单位 cm): {xmin, xmax, ymin, ymax, zmin, zmax, label}
-        if (state.mode === 'earth') {
-          const size = 35;
-          return {
-            xmin: state.blkFrontX - size, xmax: state.blkFrontX,
-            ymin: -17.5, ymax: 17.5,
-            zmin: 6, zmax: 6 + size,
-            label: '巡航抱地石 (35×35×35 cm, 顶高 41 cm)'
-          };
-        } else if (state.mode === 'sky') {
-          const size = 20;
-          return {
-            xmin: state.blkFrontX - 8 - size, xmax: state.blkFrontX - 8,
-            ymin: -10, ymax: 10,
-            zmin: 6, zmax: 6 + size,
-            label: '抱天石 (20×20×20 cm, 顶高 26 cm)'
-          };
-        } else {
-          const size = 35;
-          return {
-            xmin: state.blkFrontX - size, xmax: state.blkFrontX,
-            ymin: -17.5, ymax: 17.5,
-            zmin: 37, zmax: 37 + size,
-            label: '贴塔叠第2层地石 (高举瞬态, 顶高 72 cm)'
-          };
-        }
-      }
-
-      function currentRearBoxes() {
-        // 底盘盒 [-32.5, +32.5] x [-32.5, +32.5] x [2, 20]
-        // 后方/车顶结构盒：[-32.5, min(lx - 4.5, 32.5)] 高 rearH；若雷达偏后 (lx < 12)，前方车顶平台 [lx+4.5, 32.5] 高 min(rearH, 42)
-        const boxes = [
-          { xmin: -32.5, xmax: 32.5, ymin: -32.5, ymax: 32.5, zmin: 2, zmax: 20, tag: 'chassis' }
-        ];
-        const rearEnd = Math.min(state.lx - 4.5, 28);
-        if (rearEnd > -31) {
-          boxes.push({
-            xmin: -32.5, xmax: rearEnd, ymin: -30, ymax: 30, zmin: 20, zmax: state.rearH, tag: 'rear'
-          });
-        }
-        // 当雷达往车心退缩时 (如对照 0cm 居中安装)，雷达前方的车体上盖板 (高 32 cm) 也会成为遮挡面
-        if (state.lx < 16) {
-          const deckH = Math.min(32, state.h - 6);
-          if (deckH > 20) {
-            boxes.push({
-              xmin: state.lx - 4, xmax: 32.5, ymin: -32.5, ymax: 32.5, zmin: 20, zmax: deckH, tag: 'deck'
-            });
-          }
-        }
-        return boxes;
-      }
-
-      // 三维射线与 AABB 求交 (返回最近正距离 t 或 Infinity)
-      function rayAABB(ox, oy, oz, dx, dy, dz, b) {
-        let tmin = 0.5, tmax = 1000;
-        const axes = [
-          [ox, dx, b.xmin, b.xmax],
-          [oy, dy, b.ymin, b.ymax],
-          [oz, dz, b.zmin, b.zmax]
-        ];
-        for (let i = 0; i < 3; i++) {
-          const [o, d, mn, mx] = axes[i];
-          if (Math.abs(d) < 1e-7) {
-            if (o < mn || o > mx) return Infinity;
-          } else {
-            let t1 = (mn - o) / d, t2 = (mx - o) / d;
-            if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
-            if (t1 > tmin) tmin = t1;
-            if (t2 < tmax) tmax = t2;
-            if (tmin > tmax) return Infinity;
-          }
-        }
-        return tmin;
-      }
-
-      // 场地示意几何体 (位于车前方与侧方，用于展示有效回波点，单位 cm)
-      const fieldBoxes = [
-        // L2 台阶侧壁与台面 (距车心前方 155~270 cm, 高 30 cm)
-        { xmin: 155, xmax: 270, ymin: -130, ymax: 130, zmin: 0, zmax: 30, name: 'L2 台阶 (高30cm)' },
-        // L2 中央立柱 (距车心前方 215~242 cm, 高 30~110 cm)
-        { xmin: 215, xmax: 242, ymin: -13.5, ymax: 13.5, zmin: 30, zmax: 110, name: '中央立柱 (顶高80cm)' },
-        // 侧方围栏/台阶示意
-        { xmin: -40, xmax: 180, ymin: 145, ymax: 155, zmin: 0, zmax: 30, name: '侧向台沿' }
-      ];
-
-      // 雷达局部射线转车体系方向 (azRad: 0朝+X前, elDeg: -7~+52)
-      function lidarRayDir(azRad, elDeg, pitchDeg) {
-        const el = elDeg * Math.PI / 180;
-        const lx = Math.cos(el) * Math.cos(azRad);
-        const ly = Math.cos(el) * Math.sin(azRad);
-        const lz = Math.sin(el);
-        const p = pitchDeg * Math.PI / 180;
-        // 绕车体 +Y 旋转 +pitchDeg: xb = lx*cos + lz*sin, zb = -lx*sin + lz*cos
-        return [
-          lx * Math.cos(p) + lz * Math.sin(p),
-          ly,
-          -lx * Math.sin(p) + lz * Math.cos(p)
-        ];
+      // ================================================================
+      // 2. 几何换算与实时碰撞检测
+      // ================================================================
+      function getArmBoxes() {
+        if (state.arm === 'folded_orig') return ARM_FOLDED_SEGMENTS;
+        if (state.arm === 'folded_clear') return ARM_CLEAR_SEGMENTS;
+        return ARM_OPEN_SEGMENTS;
       }
 
       function computeMetrics() {
-        const blk = currentBlockBox();
-        const selfBoxes = [...currentRearBoxes(), blk];
-        const ox = state.lx, oy = 0, oz = state.h;
-        const pRad = state.pitch * Math.PI / 180;
+        const rad = state.pitch * Math.PI / 180;
+        const cosP = Math.cos(rad);
+        const sinP = Math.sin(rad);
 
-        // 外壳四角 (相对光心 x in [-3.25, 3.25], z in [-3.65, 2.35])
-        const shellPts = [[-3.25, -3.65], [3.25, -3.65], [3.25, 2.35], [-3.25, 2.35]].map(([cx, cz]) => [
-          ox + cx * Math.cos(pRad) + cz * Math.sin(pRad),
-          oz - cx * Math.sin(pRad) + cz * Math.cos(pRad)
-        ]);
-        const maxTopZ = Math.max(...shellPts.map(p => p[1]));
-        // 底部安装面中心 (0, -3.65)
-        const mountCenterZ = oz + (-3.65) * Math.cos(pRad);
+        // 雷达底面中心相对光心的世界偏移（前倾绕 +Y：底面在光心局部 -Z 方向）
+        const baseX = state.x - GEO.optAboveBase * sinP;
+        const baseZ = state.z - GEO.optAboveBase * cosP;
+        const postH = baseZ - GEO.topBeamZ;
 
-        // 统计 360° 每个方位角的最低激光束 (-7°) 是否撞到车体/石块
-        const azBlocked = new Array(360).fill(false);
-        let clearCount = 0;
-        for (let deg = 0; deg < 360; deg++) {
-          const [dx, dy, dz] = lidarRayDir(deg * Math.PI / 180, -7, state.pitch);
-          const tGround = dz < -1e-4 ? (0 - oz) / dz : 600;
-          let hitSelf = false;
-          for (const b of selfBoxes) {
-            const t = rayAABB(ox, oy, oz, dx, dy, dz, b);
-            if (t < tGround && t < 200) { hitSelf = true; break; }
+        // 机身 8 个顶点的轴对齐包围盒（近似碰撞核查，留 8mm 装配包络）
+        const hw = GEO.lidarW / 2;
+        const cornersLocal = [
+          [-hw, -GEO.optAboveBase], [hw, -GEO.optAboveBase],
+          [-hw, GEO.optBelowTop],   [hw, GEO.optBelowTop]
+        ];
+        let lx0 = Infinity, lx1 = -Infinity, lz0 = Infinity, lz1 = -Infinity;
+        for (const [cx, cz] of cornersLocal) {
+          const wx = state.x + cx * cosP + cz * sinP;
+          const wz = state.z - cx * sinP + cz * cosP;
+          if (wx < lx0) lx0 = wx;
+          if (wx > lx1) lx1 = wx;
+          if (wz < lz0) lz0 = wz;
+          if (wz > lz1) lz1 = wz;
+        }
+        const lidarBox = {
+          x0: lx0, x1: lx1,
+          y0: state.y - hw, y1: state.y + hw,
+          z0: lz0, z1: lz1
+        };
+
+        // 1. 与当前机械臂碰撞核查（含 10mm 安全余量）
+        const pad = 10;
+        let armHit = false;
+        let armHitBox = null;
+        for (const b of getArmBoxes()) {
+          if (
+            lidarBox.x1 + pad >= b.x0 && lidarBox.x0 - pad <= b.x1 &&
+            lidarBox.y1 + pad >= b.y0 && lidarBox.y0 - pad <= b.y1 &&
+            lidarBox.z1 + pad >= b.z0 && lidarBox.z0 - pad <= b.z1
+          ) {
+            armHit = true;
+            armHitBox = b;
+            break;
           }
-          azBlocked[deg] = hitSelf;
-          if (!hitSelf) clearCount++;
         }
 
-        // 正前方 (az=0) 与正后方 (az=180) 关键净空
-        const fLowDeg = -7 - state.pitch;
-        const rLowDeg = state.pitch - 7;
-        const cornerAng = Math.atan2(blk.zmax - oz, blk.xmax - ox) * 180 / Math.PI;
-        // 还要检查抱石后上棱 (blk.xmin, blk.zmax)
-        const nearCornerAng = Math.atan2(blk.zmax - oz, Math.max(0.5, blk.xmin - ox)) * 180 / Math.PI;
-        const critBlkAng = Math.max(cornerAng, blk.xmin > ox - 2 ? nearCornerAng : -90);
-        const frontMarginDeg = fLowDeg - critBlkAng;
+        // 2. 与四根齿条立柱碰撞核查
+        let pillarHit = false;
+        for (const p of GEO.pillars) {
+          if (
+            lidarBox.x1 + 8 >= p.x0 && lidarBox.x0 - 8 <= p.x1 &&
+            lidarBox.y1 + 8 >= p.y0 && lidarBox.y0 - 8 <= p.y1 &&
+            lidarBox.z1 + 8 >= p.z0 && lidarBox.z0 - 8 <= p.z1
+          ) {
+            pillarHit = true;
+            break;
+          }
+        }
 
-        const frontBlocked = azBlocked[0];
-        const rearBlocked = azBlocked[180];
+        // 3. 支架类型判断
+        const isFrontBeam = Math.abs(state.x) >= 220;
+        const mountType = isFrontBeam ? '直接固连前横梁 (+X 边)' : '跨左右纵梁 540mm 居中横担';
 
-        // 后车架在雷达后方紧邻处的高度差
-        const rearClearCm = oz - state.rearH;
-        const fLowRad = fLowDeg * Math.PI / 180;
-        const groundDistM = fLowDeg < -0.5 ? (ox + oz / Math.tan(-fLowRad)) / 100 : Infinity;
+        // 4. 视场角与触地距离
+        const frontMinDeg = GEO.fovMinDeg - state.pitch;   // 负值表示向下看
+        const rearMinDeg = GEO.fovMinDeg + state.pitch;    // 正值表示向上仰
+        const groundDistM = frontMinDeg < -0.5 ? (state.z / 1000) / Math.tan((-frontMinDeg) * Math.PI / 180) : Infinity;
+
+        // 5. 360° 水平方向（以水平射线到前下界之间综合代表射线）检查自车遮挡
+        const obstacleBoxes = [
+          ...GEO.pillars.map(b => ({ ...b, tag: '四角立柱' })),
+          ...getArmBoxes().map(b => ({ ...b, tag: '左侧机械臂' })),
+          { ...GEO.armBase, tag: '宇树大臂座' },
+          { ...GEO.clawBase, tag: '右侧夹爪' },
+          { ...GEO.clawFingers, tag: '右侧夹爪' }
+        ];
+        if (state.withBlock) {
+          obstacleBoxes.push({ ...GEO.block, tag: '350mm 抱持地石' });
+        }
+
+        const sectors = [];
+        const blockerCounts = {};
+        let clearCount = 0;
+        const N = 180;
+        for (let i = 0; i < N; i++) {
+          const azDeg = i * (360 / N); // 0° = +X 车头，90° = +Y 左侧
+          const az = azDeg * Math.PI / 180;
+          // 在该方位角下的最低激光仰角（本体 -7° 经前倾 θ 后的世界仰角）
+          const elMinRad = (GEO.fovMinDeg - state.pitch * Math.cos(az)) * Math.PI / 180;
+          // 检测水平偏下（0° 与 elMinRad 中间及水平 0°）主视场射线是否被车体机构截断
+          const testEls = [elMinRad, Math.min(0.05, Math.max(elMinRad, -0.04)), 0.0];
+          let hitTag = null;
+          for (const el of testEls) {
+            const dx = Math.cos(el) * Math.cos(az);
+            const dy = Math.cos(el) * Math.sin(az);
+            const dz = Math.sin(el);
+            const res = rayHitBoxes(state.x, state.y, state.z, dx, dy, dz, obstacleBoxes, 25, 1400);
+            if (res) {
+              hitTag = res;
+              break;
+            }
+          }
+          if (!hitTag) {
+            clearCount++;
+          } else {
+            blockerCounts[hitTag] = (blockerCounts[hitTag] || 0) + 1;
+          }
+          sectors.push({ azDeg, hitTag });
+        }
+
+        const topBlockers = Object.entries(blockerCounts)
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 2)
+          .map(([k, v]) => `${k}(${Math.round(v / N * 360)}°)`)
+          .join('、') || '无近距遮挡';
 
         return {
-          blk, selfBoxes, shellPts, maxTopZ, mountCenterZ,
-          azBlocked, clearPct: (clearCount / 360) * 100,
-          fLowDeg, rLowDeg, frontMarginDeg, rearClearCm,
-          frontBlocked, rearBlocked, groundDistM
+          baseX, baseZ, postH,
+          topZ: lz1,
+          margin700: GEO.limitZ - lz1,
+          lidarBox,
+          armHit, armHitBox, pillarHit,
+          isFrontBeam, mountType,
+          frontMinDeg, rearMinDeg, groundDistM,
+          sectors,
+          clearPct: (clearCount / N) * 100,
+          topBlockers
         };
       }
 
+      function rayHitBoxes(ox, oy, oz, dx, dy, dz, boxes, tMin, tMax) {
+        let bestT = tMax;
+        let hitTag = null;
+        for (const b of boxes) {
+          let t0 = tMin, t1 = bestT;
+          const axes = [
+            [ox, dx, b.x0, b.x1],
+            [oy, dy, b.y0, b.y1],
+            [oz, dz, b.z0, b.z1]
+          ];
+          let ok = true;
+          for (const [o, d, b0, b1] of axes) {
+            if (Math.abs(d) < 1e-8) {
+              if (o < b0 || o > b1) { ok = false; break; }
+            } else {
+              let a = (b0 - o) / d;
+              let c = (b1 - o) / d;
+              if (a > c) { const tmp = a; a = c; c = tmp; }
+              if (a > t0) t0 = a;
+              if (c < t1) t1 = c;
+              if (t0 > t1) { ok = false; break; }
+            }
+          }
+          if (ok && t0 < bestT) {
+            bestT = t0;
+            hitTag = b.tag;
+          }
+        }
+        return hitTag;
+      }
+
+      // ================================================================
+      // 3. 主题配色读取
+      // ================================================================
       function themeColors() {
-        const dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-        return dark ? {
-          fg: '#e6edf3', muted: '#8b98a5', grid: 'rgba(139,152,165,0.14)',
-          border: '#2c3846', accent: '#4493f8', ok: '#3fb950', warn: '#d29922', err: '#f85149',
-          chassis: 'rgba(139,152,165,0.22)', blockFill: 'rgba(248,81,73,0.22)',
-          fieldFill: 'rgba(63,185,80,0.16)', cone: 'rgba(68,147,248,0.10)'
-        } : {
-          fg: '#18222c', muted: '#596775', grid: 'rgba(89,103,117,0.13)',
-          border: '#d5dde5', accent: '#0969da', ok: '#1a7f37', warn: '#9a6700', err: '#cf222e',
-          chassis: 'rgba(89,103,117,0.18)', blockFill: 'rgba(207,34,46,0.16)',
-          fieldFill: 'rgba(26,127,55,0.14)', cone: 'rgba(9,105,218,0.09)'
+        const cs = getComputedStyle(document.documentElement);
+        const isDark =
+          document.documentElement.dataset.theme === 'dark' ||
+          (!document.documentElement.dataset.theme && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        return {
+          isDark,
+          bg: cs.getPropertyValue('--panel').trim() || (isDark ? '#1c2734' : '#edf2f7'),
+          text: cs.getPropertyValue('--text').trim() || (isDark ? '#e6edf5' : '#16202a'),
+          muted: cs.getPropertyValue('--muted').trim() || (isDark ? '#8c9db0' : '#526171'),
+          grid: isDark ? 'rgba(148,163,184,0.12)' : 'rgba(100,116,139,0.16)',
+          chassisFill: isDark ? 'rgba(148,163,184,0.22)' : 'rgba(100,116,139,0.20)',
+          chassisStroke: isDark ? '#94a3b8' : '#475569',
+          pillarFill: isDark ? 'rgba(71,85,105,0.55)' : 'rgba(71,85,105,0.35)',
+          pillarStroke: isDark ? '#cbd5e1' : '#334155',
+          lidarFill: '#0ea5e9',
+          bracketFill: '#10b981',
+          blockFill: 'rgba(217,119,6,0.30)',
+          blockStroke: '#d97706',
+          clawFill: 'rgba(234,88,12,0.20)',
+          clawStroke: '#ea580c',
+          armFill: 'rgba(99,102,241,0.26)',
+          armStroke: '#6366f1',
+          err: cs.getPropertyValue('--err').trim() || '#f85149',
+          ok: cs.getPropertyValue('--ok').trim() || '#3fb950',
+          warn: cs.getPropertyValue('--warn').trim() || '#d29922',
+          accent: cs.getPropertyValue('--accent').trim() || '#0969da'
         };
       }
 
-      function updateReadouts(m) {
-        document.getElementById('valH').textContent = `${state.h} cm (${state.h * 10} mm)`;
-        document.getElementById('valPitch').textContent = `${state.pitch}°`;
-        document.getElementById('valX').textContent = `${state.lx >= 0 ? '+' : ''}${state.lx} cm`;
-        document.getElementById('valRearH').textContent = `${state.rearH} cm`;
-        document.getElementById('valBlkX').textContent = `${state.blkFrontX} cm`;
+      // ================================================================
+      // 4. 画布尺寸适配与绘制辅助
+      // ================================================================
+      function fitCanvas(cv) {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const rect = cv.getBoundingClientRect();
+        const w = Math.max(100, Math.round(rect.width * dpr));
+        const h = Math.max(100, Math.round(rect.height * dpr));
+        if (cv.width !== w || cv.height !== h) {
+          cv.width = w;
+          cv.height = h;
+        }
+        return { w: rect.width, h: rect.height, dpr };
+      }
 
-        document.getElementById('cadBaseZ').textContent = `${(m.mountCenterZ * 10).toFixed(0)} mm (${m.mountCenterZ.toFixed(1)} cm)`;
-        const topEl = document.getElementById('cadTopZ');
-        topEl.textContent = `${(m.maxTopZ * 10).toFixed(0)} mm (${m.maxTopZ.toFixed(1)} cm)`;
-        topEl.style.color = m.maxTopZ > 70 ? 'var(--err)' : (m.maxTopZ > 67.5 ? 'var(--warn)' : 'var(--ok)');
+      function drawDimLine(ctx, x1, y1, x2, y2, label, color, textOffset = -6) {
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.fillStyle = color;
+        ctx.lineWidth = 1.25;
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
 
-        const marEl = document.getElementById('cadMargin70');
-        const rem = 70 - m.maxTopZ;
-        marEl.textContent = rem >= 0 ? `余 ${(rem * 10).toFixed(0)} mm` : `超限 ${(-rem * 10).toFixed(0)} mm!`;
-        marEl.style.color = rem < 0 ? 'var(--err)' : (rem < 2.5 ? 'var(--warn)' : 'var(--ok)');
+        // 端点短刻度
+        const ang = Math.atan2(y2 - y1, x2 - x1);
+        const nx = -Math.sin(ang) * 4.5;
+        const ny = Math.cos(ang) * 4.5;
+        for (const [px, py] of [[x1, y1], [x2, y2]]) {
+          ctx.beginPath();
+          ctx.moveTo(px - nx, py - ny);
+          ctx.lineTo(px + nx, py + ny);
+          ctx.stroke();
+        }
+        const mx = (x1 + x2) / 2;
+        const my = (y1 + y2) / 2;
+        ctx.font = '700 11px ui-monospace, Consolas, "Microsoft YaHei", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, mx + (-Math.sin(ang) * textOffset), my + (Math.cos(ang) * textOffset));
+        ctx.restore();
+      }
 
-        document.getElementById('cadRayAng').textContent = `${m.fLowDeg}° / ${m.rLowDeg >= 0 ? '+' : ''}${m.rLowDeg}°`;
+      function drawHatchRect(ctx, x, y, w, h, color) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(x, y, w, h);
+        ctx.clip();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.4;
+        for (let d = -h; d < w + h; d += 9) {
+          ctx.beginPath();
+          ctx.moveTo(x + d, y);
+          ctx.lineTo(x + d + h, y + h);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
 
-        const pctEl = document.getElementById('statClearPct');
-        pctEl.textContent = `${m.clearPct.toFixed(0)}% (${Math.round(m.clearPct * 3.6)}°/360°)`;
-        pctEl.style.color = m.clearPct >= 98 ? 'var(--ok)' : (m.clearPct >= 80 ? 'var(--warn)' : 'var(--err)');
+      // ================================================================
+      // 5. 视图 A：正视图 Y–Z（面向车头 +X，左侧屏幕为 +Y 机械臂，右侧为 -Y 夹爪抱石）
+      // ================================================================
+      function drawFrontView(ctx, w, h, m, C) {
+        // 坐标系：水平为 Y (左侧 +Y=+620, 右侧 -Y=-740)，竖直为 Z (0..780 mm)
+        const padL = 56, padR = 24, padT = 26, padB = 40;
+        const ySpan = 1420; // +650 到 -770
+        const zSpan = 820;  // -20 到 +800
+        const scale = Math.min((w - padL - padR) / ySpan, (h - padT - padB) / zSpan);
+        const cx = padL + (w - padL - padR) * 0.46; // Y=0 略偏左，右侧留给 350mm 抱石
+        const gy = h - padB;                        // Z=0 地面线
 
-        const fmEl = document.getElementById('statFrontMargin');
-        fmEl.textContent = m.frontBlocked ? `被挡 (${m.frontMarginDeg.toFixed(1)}°)` : `+${m.frontMarginDeg.toFixed(1)}° 净空`;
-        fmEl.style.color = m.frontBlocked ? 'var(--err)' : 'var(--ok)';
+        const toX = (yMm) => cx - yMm * scale; // +Y 左侧，-Y 右侧（面向车头正视标准工程投影）
+        const toY = (zMm) => gy - zMm * scale;
 
-        const rmEl = document.getElementById('statRearMargin');
-        rmEl.textContent = m.rearBlocked ? '撞后车架!' : (m.rLowDeg >= 0 ? `后仰 +${m.rLowDeg}° 无遮挡` : `低俯 ${m.rLowDeg}°`);
-        rmEl.style.color = m.rearBlocked ? 'var(--err)' : 'var(--ok)';
+        // 网格
+        ctx.strokeStyle = C.grid;
+        ctx.lineWidth = 1;
+        for (let z = 0; z <= 750; z += 100) {
+          const py = toY(z);
+          ctx.beginPath(); ctx.moveTo(padL, py); ctx.lineTo(w - padR, py); ctx.stroke();
+          ctx.fillStyle = C.muted;
+          ctx.font = '11px ui-monospace, Consolas, sans-serif';
+          ctx.textAlign = 'right';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(`${z}`, padL - 6, py);
+        }
+        for (let y = -700; y <= 600; y += 100) {
+          const px = toX(y);
+          if (px < padL || px > w - padR) continue;
+          ctx.beginPath(); ctx.moveTo(px, padT); ctx.lineTo(px, gy); ctx.stroke();
+          if (y % 200 === 0) {
+            ctx.fillStyle = C.muted;
+            ctx.font = '11px ui-monospace, Consolas, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(y === 0 ? 'Y=0' : `${y > 0 ? '+' : ''}${y}`, px, gy + 15);
+          }
+        }
 
-        const gdEl = document.getElementById('statGroundDist');
-        gdEl.textContent = m.frontBlocked ? '被抱石截断' : (isFinite(m.groundDistM) ? `车心前 ${m.groundDistM.toFixed(2)} m` : '平行/朝上');
-        gdEl.style.color = m.frontBlocked ? 'var(--err)' : 'var(--text)';
+        // 地面线 Z=0 与 700mm 限高线、320mm 电控压低上限
+        ctx.strokeStyle = C.text;
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(padL, gy); ctx.lineTo(w - padR, gy); ctx.stroke();
 
-        // 顶部状态横幅
-        const banner = document.getElementById('statusBanner');
-        const sText = document.getElementById('statusText');
-        const sSub = document.getElementById('statusSub');
-        if (m.maxTopZ > 70) {
-          sText.textContent = '⚠ 超出 700 mm 开赛初始限高框（若采用此高度须设计开赛折叠/锁止机构）';
-          sSub.textContent = `当前最高点 ${(m.maxTopZ * 10).toFixed(0)} mm`;
-          banner.style.borderColor = 'var(--err)';
-          sText.style.color = 'var(--err)';
-        } else if (state.mode === 'lift2' && m.frontBlocked) {
-          sText.textContent = 'ℹ 贴塔高举瞬态：仅正前方约 45° 被升起的地石短暂遮挡，其余侧向视野正常锁死定位';
-          sSub.textContent = `全向无遮挡视野仍保留 ${m.clearPct.toFixed(0)}%`;
-          banner.style.borderColor = 'var(--warn)';
-          sText.style.color = 'var(--warn)';
-        } else if (m.frontBlocked || m.rearBlocked) {
-          sText.textContent = '✕ 干涉报警：巡航激光束撞击自家地石或车体结构（会产生严重近场自体脏点并丢失场地特征）';
-          sSub.textContent = '请调高光心 H、前移 X 或增大前倾角 α';
-          banner.style.borderColor = 'var(--err)';
-          sText.style.color = 'var(--err)';
+        ctx.save();
+        ctx.setLineDash([7, 5]);
+        ctx.strokeStyle = C.warn;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath(); ctx.moveTo(padL, toY(700)); ctx.lineTo(w - padR, toY(700)); ctx.stroke();
+        ctx.fillStyle = C.warn;
+        ctx.font = '700 11.5px "Microsoft YaHei", sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText('700 mm 国赛开赛初始限高红线', padL + 8, toY(700) - 9);
+
+        ctx.strokeStyle = C.muted;
+        ctx.lineWidth = 1.1;
+        ctx.beginPath(); ctx.moveTo(toX(274), toY(320)); ctx.lineTo(toX(-281), toY(320)); ctx.stroke();
+        ctx.fillStyle = C.muted;
+        ctx.font = '10.5px "Microsoft YaHei", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('电控/封板压低建议线 Z≤320', toX(0), toY(320) - 6);
+        ctx.restore();
+
+        // 1. 四角立柱 (Y ∈ [±154, ±207], Z ∈ [0, 693.4])
+        for (const sign of [1, -1]) {
+          const xL = toX(sign > 0 ? 206.9 : -154.0);
+          const xR = toX(sign > 0 ? 154.0 : -206.9);
+          const yT = toY(693.4);
+          const yB = toY(0);
+          ctx.fillStyle = C.pillarFill;
+          ctx.strokeStyle = C.pillarStroke;
+          ctx.lineWidth = 1.4;
+          ctx.fillRect(xL, yT, xR - xL, yB - yT);
+          ctx.strokeRect(xL, yT, xR - xL, yB - yT);
+        }
+        ctx.fillStyle = C.muted;
+        ctx.font = '11px "Microsoft YaHei", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('四角齿条立柱 (693.4)', toX(180), toY(693.4) - 10);
+
+        // 中心 308 mm 方井净宽标尺
+        drawDimLine(ctx, toX(154), toY(615), toX(-154), toY(615), '四柱内净宽 308 mm', C.accent, -9);
+
+        // 2. 四舵轮 (Y=±178, Z=0..100)
+        for (const wy of [178, -178]) {
+          const wx = toX(wy);
+          const rw = 24 * scale;
+          const rh = 100 * scale;
+          ctx.fillStyle = '#334155';
+          ctx.fillRect(wx - rw, toY(100), rw * 2, rh);
+        }
+
+        // 3. 主底盘车架 (Y ∈ [-281, +274], Z ∈ [158.4, 257.4])
+        const cxL = toX(274), cxR = toX(-281);
+        ctx.fillStyle = C.chassisFill;
+        ctx.strokeStyle = C.chassisStroke;
+        ctx.lineWidth = 1.8;
+        ctx.fillRect(cxL, toY(257.4), cxR - cxL, toY(158.4) - toY(257.4));
+        ctx.strokeRect(cxL, toY(257.4), cxR - cxL, toY(158.4) - toY(257.4));
+        ctx.fillStyle = C.text;
+        ctx.font = '600 11px "Microsoft YaHei", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('主底盘车架（上层主铝管顶面 Z = 257.4 mm）', toX(0), toY(205));
+
+        // 4. 左侧宇树大臂座 + 机械臂（按状态）
+        const ab = GEO.armBase;
+        ctx.fillStyle = 'rgba(71,85,105,0.45)';
+        ctx.strokeStyle = '#64748b';
+        ctx.fillRect(toX(ab.y1), toY(ab.z1), toX(ab.y0) - toX(ab.y1), toY(ab.z0) - toY(ab.z1));
+        ctx.strokeRect(toX(ab.y1), toY(ab.z1), toX(ab.y0) - toX(ab.y1), toY(ab.z0) - toY(ab.z1));
+
+        const armBoxes = getArmBoxes();
+        for (const b of armBoxes) {
+          const rx = toX(b.y1);
+          const ry = toY(b.z1);
+          const rw = toX(b.y0) - toX(b.y1);
+          const rh = toY(b.z0) - toY(b.z1);
+          ctx.fillStyle = (state.arm === 'folded_orig' && m.armHit) ? 'rgba(248,81,73,0.22)' : C.armFill;
+          ctx.strokeStyle = (state.arm === 'folded_orig' && m.armHit) ? C.err : C.armStroke;
+          ctx.lineWidth = 1.4;
+          ctx.fillRect(rx, ry, rw, rh);
+          ctx.strokeRect(rx, ry, rw, rh);
+          if (state.arm === 'folded_orig' && m.armHit) {
+            drawHatchRect(ctx, rx, ry, rw, rh, 'rgba(248,81,73,0.45)');
+          }
+        }
+        ctx.fillStyle = (state.arm === 'folded_orig' && m.armHit) ? C.err : C.armStroke;
+        ctx.font = '700 11.5px "Microsoft YaHei", sans-serif';
+        ctx.textAlign = 'left';
+        if (state.arm === 'folded_orig') {
+          ctx.fillText('⚠ 现 115° 估算折臂 arm_folded（穿过中心 Z=382–471）', toX(250), toY(548));
+        } else if (state.arm === 'folded_clear') {
+          ctx.fillText('✓ 建议机械改靠左收折（让出中心井）', toX(270), toY(572));
         } else {
-          sText.textContent = '✓ 结构校核通过：免折叠满足 700 mm 开赛限高，且前后 360° 巡航零遮挡';
-          sSub.textContent = `支架安装顶面高 ${(m.mountCenterZ * 10).toFixed(0)} mm · 最高点余量 ${((70 - m.maxTopZ) * 10).toFixed(0)} mm`;
-          banner.style.borderColor = 'var(--ok)';
-          sText.style.color = 'var(--ok)';
+          ctx.fillText('✓ 左侧机械臂展开态 (arm_open)', toX(550), toY(568));
         }
+
+        // 5. 右侧夹爪与 350mm 抱持地石
+        const cf = GEO.clawFingers;
+        ctx.fillStyle = C.clawFill;
+        ctx.strokeStyle = C.clawStroke;
+        ctx.lineWidth = 1.4;
+        ctx.fillRect(toX(cf.y0), toY(cf.z1), toX(cf.y1) - toX(cf.y0), toY(cf.z0) - toY(cf.z1));
+        ctx.strokeRect(toX(cf.y0), toY(cf.z1), toX(cf.y1) - toX(cf.y0), toY(cf.z0) - toY(cf.z1));
+
+        if (state.withBlock) {
+          const bk = GEO.block;
+          const bx = toX(bk.y0);
+          const by = toY(bk.z1);
+          const bw = toX(bk.y1) - toX(bk.y0);
+          const bh = toY(bk.z0) - toY(bk.z1);
+          ctx.fillStyle = C.blockFill;
+          ctx.strokeStyle = C.blockStroke;
+          ctx.lineWidth = 2;
+          ctx.fillRect(bx, by, bw, bh);
+          ctx.strokeRect(bx, by, bw, bh);
+          ctx.fillStyle = C.blockStroke;
+          ctx.font = '700 11.5px "Microsoft YaHei", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('350mm 抱持地石', bx + bw / 2, by + bh / 2 - 7);
+          ctx.fillText('Z = 60~410 mm', bx + bw / 2, by + bh / 2 + 9);
+        }
+
+        // 6. 横担 + 支架立柱 + MID-360 机身
+        if (!m.isFrontBeam) {
+          // 居中跨接横担 Y ∈ [-270, +270], Z ∈ [257.4, 267.4]
+          ctx.fillStyle = 'rgba(16,185,129,0.28)';
+          ctx.strokeStyle = C.bracketFill;
+          ctx.lineWidth = 1.8;
+          ctx.fillRect(toX(270), toY(267.4), toX(-270) - toX(270), toY(257.4) - toY(267.4));
+          ctx.strokeRect(toX(270), toY(267.4), toX(-270) - toX(270), toY(257.4) - toY(267.4));
+        }
+
+        // 竖直立柱
+        const postTop = Math.max(GEO.topBeamZ + 10, m.baseZ);
+        ctx.fillStyle = 'rgba(16,185,129,0.35)';
+        ctx.strokeStyle = C.bracketFill;
+        ctx.lineWidth = 1.6;
+        ctx.fillRect(toX(state.y + 18), toY(postTop), 36 * scale, toY(GEO.topBeamZ) - toY(postTop));
+        ctx.strokeRect(toX(state.y + 18), toY(postTop), 36 * scale, toY(GEO.topBeamZ) - toY(postTop));
+
+        // 激光侧向扫射锥（Y-Z 平面内 ±7° 到 +52° 随动画闪烁）
+        const ox = toX(state.y);
+        const oy = toY(state.z);
+        ctx.save();
+        const rayLen = 780 * scale;
+        for (const dir of [-1, 1]) {
+          // 侧向（±Y 方向）垂直视场近似维持 [-7°, +52°]
+          const aMin = -7 * Math.PI / 180;
+          const aMax = 52 * Math.PI / 180;
+          ctx.beginPath();
+          ctx.moveTo(ox, oy);
+          ctx.lineTo(ox + dir * Math.cos(aMin) * rayLen, oy - Math.sin(aMin) * rayLen);
+          ctx.lineTo(ox + dir * Math.cos(aMax) * rayLen, oy - Math.sin(aMax) * rayLen);
+          ctx.closePath();
+          ctx.fillStyle = 'rgba(63,185,80,0.12)';
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(63,185,80,0.45)';
+          ctx.lineWidth = 1;
+          ctx.stroke();
+
+          if (state.anim) {
+            const k = (Math.sin(state.phase * 2.2) * 0.5 + 0.5);
+            const curA = aMin + k * (aMax - aMin);
+            ctx.beginPath();
+            ctx.moveTo(ox, oy);
+            ctx.lineTo(ox + dir * Math.cos(curA) * rayLen, oy - Math.sin(curA) * rayLen);
+            ctx.strokeStyle = 'rgba(14,165,233,0.75)';
+            ctx.lineWidth = 1.6;
+            ctx.stroke();
+          }
+        }
+        ctx.restore();
+
+        // MID-360 机身矩形 (Y ±32.5, Z = [baseZ, topZ])
+        const lw = GEO.lidarW * scale;
+        const lh = (m.topZ - m.baseZ) * scale;
+        ctx.fillStyle = m.armHit ? 'rgba(248,81,73,0.85)' : C.lidarFill;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.6;
+        ctx.fillRect(ox - lw / 2, toY(m.topZ), lw, lh);
+        ctx.strokeRect(ox - lw / 2, toY(m.topZ), lw, lh);
+
+        // 光心橘点
+        ctx.beginPath();
+        ctx.arc(ox, oy, 4.5, 0, Math.PI * 2);
+        ctx.fillStyle = '#f97316';
+        ctx.fill();
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+
+        // 碰撞警示圈
+        if (m.armHit) {
+          ctx.save();
+          ctx.strokeStyle = C.err;
+          ctx.lineWidth = 2.4;
+          ctx.setLineDash([5, 3]);
+          ctx.beginPath();
+          ctx.arc(ox, oy, 46 * scale, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // 右侧工程尺寸标尺：Z=0 → Z_base → Z_opt → Z_top
+        const dimX1 = toX(-310);
+        const dimX2 = toX(325);
+        drawDimLine(ctx, dimX2, toY(0), dimX2, toY(state.z), `光心 ${state.z.toFixed(0)}`, '#f97316', -26);
+        drawDimLine(ctx, dimX2 - 36, toY(GEO.topBeamZ), dimX2 - 36, toY(m.baseZ), `柱高 ${m.postH.toFixed(1)}`, C.bracketFill, -28);
+        drawDimLine(ctx, dimX1, toY(0), dimX1, toY(m.topZ), `顶高 ${m.topZ.toFixed(1)}`, C.lidarFill, 26);
+
+        // 左右朝向标签
+        ctx.fillStyle = C.muted;
+        ctx.font = '700 12px "Microsoft YaHei", sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText('← +Y 左侧（宇树机械臂）', padL + 6, h - 10);
+        ctx.textAlign = 'right';
+        ctx.fillText('右侧（夹爪 + 350mm 抱石）-Y →', w - padR - 6, h - 10);
       }
 
-      // 绘制侧视 1:1 比例剖面图
-      function drawSideView(m, col) {
-        const dpr = window.devicePixelRatio || 1;
-        const W = mainCv.clientWidth || 700;
-        const H = mainCv.clientHeight || 440;
-        mainCv.width = W * dpr;
-        mainCv.height = H * dpr;
-        mCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        mCtx.clearRect(0, 0, W, H);
+      // ================================================================
+      // 6. 视图 B：侧视图 X–Z（+X 车头朝右，看前倾角、航插尾线与 L2 视野）
+      // ================================================================
+      function drawSideView(ctx, w, h, m, C) {
+        // X: -650 到 +2200 mm（右侧展示 1.7m 外的 L2 300mm 台阶），Z: 0 到 820 mm
+        const padL = 54, padR = 24, padT = 26, padB = 40;
+        const xMin = -620, xMax = 2180;
+        const zSpan = 840;
+        const scale = Math.min((w - padL - padR) / (xMax - xMin), (h - padT - padB) / zSpan);
+        const ox0 = padL + (-xMin) * scale;
+        const gy = h - padB;
+        const toX = (xMm) => ox0 + xMm * scale;
+        const toY = (zMm) => gy - zMm * scale;
 
-        // 视口范围 (cm): x in [-65, +265], z in [-14, +125]
-        const xMin = -62, xMax = 262;
-        const zMin = -14, zMax = 122;
-        const sc = Math.min((W - 28) / (xMax - xMin), (H - 20) / (zMax - zMin));
-        const ox0 = 18 - xMin * sc;
-        const oz0 = H - 12 + zMin * sc;
-        const sx = x => ox0 + x * sc;
-        const sz = z => oz0 - z * sc;
-
-        // 1. 20 cm 比例网格
-        mCtx.strokeStyle = col.grid;
-        mCtx.lineWidth = 1;
-        mCtx.beginPath();
-        for (let gx = -60; gx <= 260; gx += 20) {
-          mCtx.moveTo(sx(gx), sz(0));
-          mCtx.lineTo(sx(gx), sz(115));
+        // 网格
+        ctx.strokeStyle = C.grid;
+        ctx.lineWidth = 1;
+        for (let z = 0; z <= 800; z += 100) {
+          const py = toY(z);
+          ctx.beginPath(); ctx.moveTo(padL, py); ctx.lineTo(w - padR, py); ctx.stroke();
+          ctx.fillStyle = C.muted;
+          ctx.font = '11px ui-monospace, Consolas, sans-serif';
+          ctx.textAlign = 'right';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(`${z}`, padL - 6, py);
         }
-        for (let gz = 0; gz <= 110; gz += 20) {
-          mCtx.moveTo(sx(-60), sz(gz));
-          mCtx.lineTo(sx(260), sz(gz));
-        }
-        mCtx.stroke();
-
-        // 坐标刻度
-        mCtx.fillStyle = col.muted;
-        mCtx.font = '11px ui-monospace, monospace';
-        for (let gx = -40; gx <= 240; gx += 40) {
-          mCtx.fillText(`${(gx / 100).toFixed(1)}m`, sx(gx) - 12, sz(0) + 15);
-        }
-        for (let gz = 20; gz <= 100; gz += 20) {
-          mCtx.fillText(`${gz}cm`, sx(-60) + 2, sz(gz) - 3);
+        for (let x = -400; x <= 2000; x += 400) {
+          const px = toX(x);
+          if (px < padL || px > w - padR) continue;
+          ctx.beginPath(); ctx.moveTo(px, padT); ctx.lineTo(px, gy); ctx.stroke();
+          ctx.fillStyle = C.muted;
+          ctx.font = '11px ui-monospace, Consolas, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(x === 0 ? 'X=0' : `${x > 0 ? '+' : ''}${x}`, px, gy + 15);
         }
 
-        // 2. 黄金光心高度带 [58, 63] cm
-        mCtx.fillStyle = 'rgba(63,185,80,0.09)';
-        mCtx.fillRect(sx(-42), sz(63), 85 * sc, 5 * sc);
+        // 地面线与 700mm 限高线
+        ctx.strokeStyle = C.text;
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(padL, gy); ctx.lineTo(w - padR, gy); ctx.stroke();
 
-        // 3. 70.0 cm 开赛初始限高虚线
-        mCtx.save();
-        mCtx.setLineDash([6, 4]);
-        mCtx.strokeStyle = col.warn;
-        mCtx.lineWidth = 1.5;
-        mCtx.beginPath();
-        mCtx.moveTo(sx(-55), sz(70));
-        mCtx.lineTo(sx(95), sz(70));
-        mCtx.stroke();
-        mCtx.restore();
-        mCtx.fillStyle = col.warn;
-        mCtx.font = 'bold 12px sans-serif';
-        mCtx.fillText('开赛初始整车限高 700 mm (规则 11.4)', sx(-53), sz(70) - 6);
+        ctx.save();
+        ctx.setLineDash([7, 5]);
+        ctx.strokeStyle = C.warn;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath(); ctx.moveTo(padL, toY(700)); ctx.lineTo(w - padR, toY(700)); ctx.stroke();
+        ctx.fillStyle = C.warn;
+        ctx.font = '700 11.5px "Microsoft YaHei", sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText('700 mm 开赛初始限高线', toX(-560), toY(700) - 9);
+        ctx.restore();
 
-        // 4. 场地前方 L2 台阶与中央立柱
-        for (const fb of fieldBoxes.slice(0, 2)) {
-          mCtx.fillStyle = col.fieldFill;
-          mCtx.strokeStyle = col.ok;
-          mCtx.lineWidth = 1.3;
-          mCtx.fillRect(sx(fb.xmin), sz(fb.zmax), (fb.xmax - fb.xmin) * sc, (fb.zmax - fb.zmin) * sc);
-          mCtx.strokeRect(sx(fb.xmin), sz(fb.zmax), (fb.xmax - fb.xmin) * sc, (fb.zmax - fb.zmin) * sc);
-        }
-        mCtx.fillStyle = col.ok;
-        mCtx.font = '12px sans-serif';
-        mCtx.fillText('前方台阶侧壁 (30cm)', sx(157), sz(18));
-        mCtx.fillText('中央立柱', sx(208), sz(114));
+        // 远端场地参考：距车心 1.55 m 处模拟 L2 300mm 台阶立壁 + 600mm 中央柱基座
+        ctx.fillStyle = 'rgba(56,189,248,0.16)';
+        ctx.strokeStyle = '#0284c7';
+        ctx.lineWidth = 1.6;
+        ctx.fillRect(toX(1550), toY(300), toX(2120) - toX(1550), toY(0) - toY(300));
+        ctx.strokeRect(toX(1550), toY(300), toX(2120) - toX(1550), toY(0) - toY(300));
+        ctx.fillStyle = '#0284c7';
+        ctx.font = '700 11px "Microsoft YaHei", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('前方 L2 台阶 (+300 mm)', toX(1835), toY(150));
 
-        // 5. 地面基准线
-        mCtx.strokeStyle = col.muted;
-        mCtx.lineWidth = 1.8;
-        mCtx.beginPath();
-        mCtx.moveTo(sx(-60), sz(0));
-        mCtx.lineTo(sx(260), sz(0));
-        mCtx.stroke();
+        // 1. 激光前后垂直扫描扇区（本体 -7°~+52°，绕 +Y 俯倾 θ）
+        const lx = toX(state.x);
+        const ly = toY(state.z);
+        const rayLen = 2200 * scale;
 
-        // 6. 车体底盘、后车架、支架立柱与抱持方块
-        const rearBoxes = currentRearBoxes();
-        for (const rb of rearBoxes) {
-          mCtx.fillStyle = col.chassis;
-          mCtx.strokeStyle = col.muted;
-          mCtx.lineWidth = 1.2;
-          mCtx.fillRect(sx(rb.xmin), sz(rb.zmax), (rb.xmax - rb.xmin) * sc, (rb.zmax - rb.zmin) * sc);
-          mCtx.strokeRect(sx(rb.xmin), sz(rb.zmax), (rb.xmax - rb.xmin) * sc, (rb.zmax - rb.zmin) * sc);
-        }
-        // 车轮示意
-        mCtx.fillStyle = col.muted;
-        for (const wx of [-22, 22]) {
-          mCtx.beginPath();
-          mCtx.arc(sx(wx), sz(6), 6 * sc, 0, Math.PI * 2);
-          mCtx.fill();
-        }
-        mCtx.fillStyle = col.fg;
-        mCtx.font = '12px sans-serif';
-        mCtx.fillText('底盘 65cm', sx(-16), sz(10));
-        if (rearBoxes.length > 1) {
-          mCtx.fillStyle = col.muted;
-          mCtx.fillText(`后机构 ${state.rearH}cm`, sx(-30), sz(Math.min(state.rearH - 6, 36)));
-        }
+        // 前向 (+X) 扇区
+        const fMin = (GEO.fovMinDeg - state.pitch) * Math.PI / 180;
+        const fMax = (GEO.fovMaxDeg - state.pitch) * Math.PI / 180;
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(lx, ly);
+        ctx.lineTo(lx + Math.cos(fMin) * rayLen, ly - Math.sin(fMin) * rayLen);
+        ctx.lineTo(lx + Math.cos(fMax) * rayLen, ly - Math.sin(fMax) * rayLen);
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(63,185,80,0.13)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(63,185,80,0.55)';
+        ctx.lineWidth = 1.3;
+        ctx.stroke();
 
-        // 雷达刚性立柱与三角筋示意
-        const baseZ = m.mountCenterZ;
-        if (baseZ > 20) {
-          mCtx.fillStyle = col.chassis;
-          mCtx.strokeStyle = col.muted;
-          mCtx.fillRect(sx(state.lx - 2.5), sz(baseZ), 5 * sc, (baseZ - 20) * sc);
-          mCtx.strokeRect(sx(state.lx - 2.5), sz(baseZ), 5 * sc, (baseZ - 20) * sc);
-          // 三角加强筋示意
-          mCtx.beginPath();
-          mCtx.moveTo(sx(state.lx - 2.5), sz(baseZ - 3));
-          mCtx.lineTo(sx(state.lx - 11), sz(20));
-          mCtx.lineTo(sx(state.lx - 2.5), sz(20));
-          mCtx.closePath();
-          mCtx.fill();
-          mCtx.stroke();
-        }
+        // 后向 (-X) 扇区（高仰角，若后向最低射线 > +10° 变警告红，体现 M4 为何背对 L2 失锁）
+        const rMin = (GEO.fovMinDeg + state.pitch) * Math.PI / 180;
+        const rMax = (GEO.fovMaxDeg + state.pitch) * Math.PI / 180;
+        const rearBad = (GEO.fovMinDeg + state.pitch) >= 10;
+        ctx.beginPath();
+        ctx.moveTo(lx, ly);
+        ctx.lineTo(lx - Math.cos(rMin) * (760 * scale), ly - Math.sin(rMin) * (760 * scale));
+        ctx.lineTo(lx - Math.cos(rMax) * (760 * scale), ly - Math.sin(rMax) * (760 * scale));
+        ctx.closePath();
+        ctx.fillStyle = rearBad ? 'rgba(248,81,73,0.16)' : 'rgba(14,165,233,0.13)';
+        ctx.fill();
+        ctx.strokeStyle = rearBad ? C.err : 'rgba(14,165,233,0.55)';
+        ctx.lineWidth = 1.3;
+        ctx.stroke();
 
-        // 抱持方块
-        const blk = m.blk;
-        mCtx.fillStyle = col.blockFill;
-        mCtx.strokeStyle = col.err;
-        mCtx.lineWidth = 1.5;
-        mCtx.fillRect(sx(blk.xmin), sz(blk.zmax), (blk.xmax - blk.xmin) * sc, (blk.zmax - blk.zmin) * sc);
-        mCtx.strokeRect(sx(blk.xmin), sz(blk.zmax), (blk.xmax - blk.xmin) * sc, (blk.zmax - blk.zmin) * sc);
-        mCtx.fillStyle = col.fg;
-        mCtx.fillText(state.mode === 'sky' ? '天石 20cm' : '地石 35×35cm', sx(blk.xmin + 3), sz((blk.zmin + blk.zmax) / 2));
-
-        // 7. 绘制前向/后向激光射线束 (纵剖面 az=0 与 az=180)
-        const ox = state.lx, oz = state.h;
-        const selfBoxes = m.selfBoxes;
-
-        function cast2D(azRad, elDeg, isAnimated) {
-          const [dx, dy, dz] = lidarRayDir(azRad, elDeg, state.pitch);
-          let bestT = 340, hitType = 'free';
-          if (dz < -1e-4) {
-            const tg = (0 - oz) / dz;
-            if (tg > 0 && tg < bestT) { bestT = tg; hitType = 'ground'; }
-          }
-          for (const fb of fieldBoxes.slice(0, 2)) {
-            const tf = rayAABB(ox, 0, oz, dx, dy, dz, fb);
-            if (tf < bestT) { bestT = tf; hitType = 'field'; }
-          }
-          for (const sb of selfBoxes) {
-            const ts = rayAABB(ox, 0, oz, dx, dy, dz, sb);
-            if (ts < bestT) { bestT = ts; hitType = 'self'; }
-          }
-          const ex = ox + bestT * dx, ez = oz + bestT * dz;
-
-          mCtx.beginPath();
-          mCtx.moveTo(sx(ox), sz(oz));
-          mCtx.lineTo(sx(ex), sz(ez));
-          if (hitType === 'self') {
-            mCtx.strokeStyle = col.err;
-            mCtx.lineWidth = isAnimated ? 2.2 : 1.7;
-          } else if (hitType === 'field') {
-            mCtx.strokeStyle = col.ok;
-            mCtx.lineWidth = isAnimated ? 2.0 : 1.2;
-          } else {
-            mCtx.strokeStyle = col.accent;
-            mCtx.globalAlpha = isAnimated ? 0.85 : 0.35;
-            mCtx.lineWidth = isAnimated ? 1.6 : 1.0;
-          }
-          mCtx.stroke();
-          mCtx.globalAlpha = 1;
-
-          if (hitType === 'self') {
-            mCtx.fillStyle = col.err;
-            mCtx.beginPath();
-            mCtx.arc(sx(ex), sz(ez), 3.6, 0, Math.PI * 2);
-            mCtx.fill();
-          } else if (hitType === 'field') {
-            mCtx.fillStyle = col.ok;
-            mCtx.beginPath();
-            mCtx.arc(sx(ex), sz(ez), 3.2, 0, Math.PI * 2);
-            mCtx.fill();
-          }
-        }
-
-        // 前向视场样本射线 (-7° ~ +52°)
-        for (let el = -7; el <= 52; el += 5) {
-          cast2D(0, el, el === -7 || el === 52);
-        }
-        // 后向视场样本射线 (-7° ~ +28°)
-        for (let el = -7; el <= 28; el += 7) {
-          cast2D(Math.PI, el, el === -7);
-        }
-        // 动态扫掠高亮线
+        // 动态扫描线
         if (state.anim) {
-          const sweepEl = -7 + ((Math.sin(state.phase) * 0.5 + 0.5) * 59);
-          cast2D(0, sweepEl, true);
+          const k = Math.sin(state.phase * 2.0) * 0.5 + 0.5;
+          const af = fMin + k * (fMax - fMin);
+          const ar = rMin + (1 - k) * (rMax - rMin);
+          ctx.strokeStyle = C.ok;
+          ctx.lineWidth = 1.8;
+          ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(lx + Math.cos(af) * rayLen, ly - Math.sin(af) * rayLen); ctx.stroke();
+          ctx.strokeStyle = rearBad ? C.err : C.accent;
+          ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(lx - Math.cos(ar) * (760 * scale), ly - Math.sin(ar) * (760 * scale)); ctx.stroke();
+        }
+        ctx.restore();
+
+        // 2. 四角立柱投影 (X ∈ [±153, ±206], Z=0..693.4)
+        for (const [x0, x1] of [[153.2, 205.7], [-205.8, -152.6]]) {
+          ctx.fillStyle = C.pillarFill;
+          ctx.strokeStyle = C.pillarStroke;
+          ctx.lineWidth = 1.3;
+          ctx.fillRect(toX(x0), toY(693.4), toX(x1) - toX(x0), toY(0) - toY(693.4));
+          ctx.strokeRect(toX(x0), toY(693.4), toX(x1) - toX(x0), toY(0) - toY(693.4));
         }
 
-        // 8. 雷达实体外壳与光心标注
-        mCtx.fillStyle = col.accent;
-        mCtx.beginPath();
-        m.shellPts.forEach(([px, pz], idx) => idx === 0 ? mCtx.moveTo(sx(px), sz(pz)) : mCtx.lineTo(sx(px), sz(pz)));
-        mCtx.closePath();
-        mCtx.fill();
+        // 3. 四舵轮 + 后万向轮
+        for (const wx of [-186.5, 186.5]) {
+          ctx.beginPath();
+          ctx.arc(toX(wx), toY(50), 50 * scale, 0, Math.PI * 2);
+          ctx.fillStyle = '#334155';
+          ctx.fill();
+        }
+        ctx.beginPath();
+        ctx.arc(toX(-343), toY(31.1), 25 * scale, 0, Math.PI * 2);
+        ctx.fillStyle = '#64748b';
+        ctx.fill();
+        ctx.fillStyle = C.muted;
+        ctx.font = '10.5px "Microsoft YaHei", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('后万向轮 (-379)', toX(-360), toY(120));
 
-        mCtx.fillStyle = '#ffffff';
-        mCtx.beginPath();
-        mCtx.arc(sx(ox), sz(oz), 3.5, 0, Math.PI * 2);
-        mCtx.fill();
+        // 4. 主底盘车架 + 车头橙色标识条
+        ctx.fillStyle = C.chassisFill;
+        ctx.strokeStyle = C.chassisStroke;
+        ctx.lineWidth = 1.8;
+        ctx.fillRect(toX(-300.9), toY(257.4), toX(300.9) - toX(-300.9), toY(158.4) - toY(257.4));
+        ctx.strokeRect(toX(-300.9), toY(257.4), toX(300.9) - toX(-300.9), toY(158.4) - toY(257.4));
+        // 车头橙标
+        ctx.fillStyle = '#f59e0b';
+        ctx.fillRect(toX(298), toY(258), 8 * scale + 3, 24 * scale);
 
-        mCtx.fillStyle = col.fg;
-        mCtx.font = 'bold 12px sans-serif';
-        mCtx.fillText(`光心 (${ox >= 0 ? '+' : ''}${ox}, ${oz}cm) 前倾${state.pitch}°`, sx(ox - 16), sz(m.maxTopZ) - 8);
+        // 5. 若处于 arm_folded 干涉态，在 X 投影上画出中心折臂投影带
+        if (state.arm === 'folded_orig') {
+          ctx.fillStyle = m.armHit ? 'rgba(248,81,73,0.22)' : 'rgba(99,102,241,0.18)';
+          ctx.strokeStyle = m.armHit ? C.err : C.armStroke;
+          ctx.lineWidth = 1.4;
+          ctx.fillRect(toX(-29.5), toY(537.8), toX(68.3) - toX(-29.5), toY(289.1) - toY(537.8));
+          ctx.strokeRect(toX(-29.5), toY(537.8), toX(68.3) - toX(-29.5), toY(289.1) - toY(537.8));
+          ctx.fillStyle = m.armHit ? C.err : C.armStroke;
+          ctx.font = '700 10.5px "Microsoft YaHei", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('折臂投影带', toX(20), toY(548));
+        }
+
+        // 6. 支架立柱与前倾旋转后的 MID-360 机身
+        ctx.fillStyle = 'rgba(16,185,129,0.38)';
+        ctx.strokeStyle = C.bracketFill;
+        ctx.lineWidth = 1.6;
+        const postTop = Math.max(GEO.topBeamZ + 8, m.baseZ);
+        ctx.fillRect(toX(m.baseX - 16), toY(postTop), 32 * scale, toY(GEO.topBeamZ) - toY(postTop));
+        ctx.strokeRect(toX(m.baseX - 16), toY(postTop), 32 * scale, toY(GEO.topBeamZ) - toY(postTop));
+
+        ctx.save();
+        ctx.translate(lx, ly);
+        ctx.rotate(state.pitch * Math.PI / 180); // 屏幕 Y 向下，顺时针正角即车头 +X 向下俯倾！
+        const bw = GEO.lidarW * scale;
+        const bhTop = GEO.optBelowTop * scale;
+        const bhBot = GEO.optAboveBase * scale;
+        ctx.fillStyle = m.armHit ? 'rgba(248,81,73,0.88)' : C.lidarFill;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.5;
+        ctx.fillRect(-bw / 2, -bhTop, bw, bhTop + bhBot);
+        ctx.strokeRect(-bw / 2, -bhTop, bw, bhTop + bhBot);
+        // 航插出线示意 (-X 侧)
+        ctx.strokeStyle = '#ef4444';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(-bw / 2, bhBot * 0.5);
+        ctx.lineTo(-bw / 2 - 22 * scale, bhBot * 0.5 + 14 * scale);
+        ctx.stroke();
+        ctx.restore();
+
+        // 光心点
+        ctx.beginPath();
+        ctx.arc(lx, ly, 4.5, 0, Math.PI * 2);
+        ctx.fillStyle = '#f97316';
+        ctx.fill();
+
+        // 标注前/后倾角与触地距离
+        ctx.fillStyle = C.ok;
+        ctx.font = '700 12px "Microsoft YaHei", sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText(`前向最低射线 ${m.frontMinDeg.toFixed(1)}°（触地 ${Number.isFinite(m.groundDistM) ? m.groundDistM.toFixed(2) + ' m' : '平射'}）`, toX(430), toY(165));
+
+        ctx.fillStyle = rearBad ? C.err : C.accent;
+        ctx.textAlign = 'left';
+        ctx.fillText(
+          `后向最低 ${m.rearMinDeg >= 0 ? '+' : ''}${m.rearMinDeg.toFixed(1)}°${rearBad ? '（过高！背对 L2 易丢墙）' : '（可稳扫后方 L2 墙面）'}`,
+          toX(-580), toY(580)
+        );
+
+        // 高度标尺
+        drawDimLine(ctx, toX(370), toY(0), toX(370), toY(state.z), `光心 ${state.z}`, '#f97316', 28);
+        drawDimLine(ctx, toX(455), toY(0), toX(455), toY(m.topZ), `顶高 ${m.topZ.toFixed(1)}`, C.lidarFill, 32);
+
+        ctx.fillStyle = C.muted;
+        ctx.font = '700 12px "Microsoft YaHei", sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText('← -X 车尾（万向轮 / 航插出线）', padL + 6, h - 10);
+        ctx.textAlign = 'right';
+        ctx.fillText('车头 +X（干净无机构边 / 俯倾方向）→', w - padR - 6, h - 10);
       }
 
-      // 绘制可拖拽旋转与滚轮缩放的 3D 立体激光视锥图
-      function draw3DView(m, col) {
-        const dpr = window.devicePixelRatio || 1;
-        const W = mainCv.clientWidth || 700;
-        const H = mainCv.clientHeight || 440;
-        mainCv.width = W * dpr;
-        mainCv.height = H * dpr;
-        mCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        mCtx.clearRect(0, 0, W, H);
+      // ================================================================
+      // 7. 视图 C：俯视图 X–Y（+X 车头朝上，看 305×308 mm 中心方井与横担）
+      // ================================================================
+      function drawTopView(ctx, w, h, m, C) {
+        // X 朝上（-450..+420 mm），Y 朝左（+620..-720 mm）
+        const pad = 42;
+        const xSpan = 920;
+        const ySpan = 1420;
+        const scale = Math.min((h - pad * 2) / xSpan, (w - pad * 2) / ySpan);
+        const cx = w * 0.45;
+        const cy = h * 0.52;
+        const toX = (yMm) => cx - yMm * scale; // +Y 在左
+        const toY = (xMm) => cy - xMm * scale; // +X 在上
 
-        // 标准右手轨道透视相机 (相机位于目标点外侧 u_cam 方向, 距离 D=500 cm)
-        const az = state.yaw3d, el = state.el3d;
-        const ux = Math.cos(el) * Math.cos(az);
-        const uy = Math.cos(el) * Math.sin(az);
-        const uz = Math.sin(el);
-        const fx = -ux, fy = -uy, fz = -uz;
-        const rx = -Math.sin(az), ry = Math.cos(az), rz = 0;
-        const upx = ry * fz - rz * fy;
-        const upy = rz * fx - rx * fz;
-        const upz = rx * fy - ry * fx;
-
-        const target = [58, 0, 32];
-        const D = 500;
-        const basePx = (Math.min(W, H) / 235) * state.zoom3d;
-        const cx0 = W * 0.47, cy0 = H * 0.60;
-
-        function camDepth(x, y, z) {
-          return D + (x - target[0]) * fx + (y - target[1]) * fy + (z - target[2]) * fz;
+        // 网格
+        ctx.strokeStyle = C.grid;
+        ctx.lineWidth = 1;
+        for (let g = -600; g <= 600; g += 100) {
+          const px = toX(g);
+          if (px > 10 && px < w - 10) {
+            ctx.beginPath(); ctx.moveTo(px, 16); ctx.lineTo(px, h - 20); ctx.stroke();
+          }
+          const py = toY(g);
+          if (py > 16 && py < h - 20) {
+            ctx.beginPath(); ctx.moveTo(16, py); ctx.lineTo(w - 16, py); ctx.stroke();
+          }
         }
+
+        // 主框 (X∈[-300.9, +300.9], Y∈[-281, +274])
+        ctx.fillStyle = C.chassisFill;
+        ctx.strokeStyle = C.chassisStroke;
+        ctx.lineWidth = 2;
+        ctx.fillRect(toX(274), toY(300.9), toX(-281) - toX(274), toY(-300.9) - toY(300.9));
+        ctx.strokeRect(toX(274), toY(300.9), toX(-281) - toX(274), toY(-300.9) - toY(300.9));
+
+        // 车头 +X 橙色标记条
+        ctx.fillStyle = '#f59e0b';
+        ctx.fillRect(toX(90), toY(307), toX(-90) - toX(90), 8);
+
+        // 后万向轮
+        ctx.fillStyle = 'rgba(100,116,139,0.35)';
+        ctx.strokeStyle = '#64748b';
+        ctx.fillRect(toX(68.8), toY(-281.2), toX(-68.9) - toX(68.8), toY(-379.3) - toY(-281.2));
+        ctx.strokeRect(toX(68.8), toY(-281.2), toX(-68.9) - toX(68.8), toY(-379.3) - toY(-281.2));
+
+        // 四角立柱与中间 305×308 方井虚线
+        for (const p of GEO.pillars) {
+          ctx.fillStyle = C.pillarFill;
+          ctx.strokeStyle = C.pillarStroke;
+          ctx.lineWidth = 1.6;
+          ctx.fillRect(toX(p.y1), toY(p.x1), toX(p.y0) - toX(p.y1), toY(p.x0) - toY(p.x1));
+          ctx.strokeRect(toX(p.y1), toY(p.x1), toX(p.y0) - toX(p.y1), toY(p.x0) - toY(p.x1));
+        }
+
+        ctx.save();
+        ctx.setLineDash([6, 4]);
+        ctx.strokeStyle = C.accent;
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(toX(154), toY(153), toX(-154) - toX(154), toY(-152.5) - toY(153));
+        ctx.fillStyle = C.accent;
+        ctx.font = '700 11px "Microsoft YaHei", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('四柱内中心净空井 305 × 308 mm', toX(0), toY(165));
+        ctx.restore();
+
+        // 跨接横担（若居中方案）
+        if (!m.isFrontBeam) {
+          ctx.fillStyle = 'rgba(16,185,129,0.28)';
+          ctx.strokeStyle = C.bracketFill;
+          ctx.lineWidth = 1.6;
+          ctx.fillRect(toX(270), toY(state.x + 20), toX(-270) - toX(270), 40 * scale);
+          ctx.strokeRect(toX(270), toY(state.x + 20), toX(-270) - toX(270), 40 * scale);
+        }
+
+        // 左侧机械臂
+        for (const b of getArmBoxes()) {
+          ctx.fillStyle = (state.arm === 'folded_orig' && m.armHit) ? 'rgba(248,81,73,0.26)' : C.armFill;
+          ctx.strokeStyle = (state.arm === 'folded_orig' && m.armHit) ? C.err : C.armStroke;
+          ctx.lineWidth = 1.4;
+          const rx = toX(b.y1), ry = toY(b.x1);
+          const rw = toX(b.y0) - toX(b.y1), rh = toY(b.x0) - toY(b.x1);
+          ctx.fillRect(rx, ry, rw, rh);
+          ctx.strokeRect(rx, ry, rw, rh);
+        }
+
+        // 右侧夹爪与 350mm 地石
+        const cf = GEO.clawFingers;
+        ctx.fillStyle = C.clawFill;
+        ctx.strokeStyle = C.clawStroke;
+        ctx.fillRect(toX(cf.y0), toY(cf.x1), toX(cf.y1) - toX(cf.y0), toY(cf.x0) - toY(cf.x1));
+        ctx.strokeRect(toX(cf.y0), toY(cf.x1), toX(cf.y1) - toX(cf.y0), toY(cf.x0) - toY(cf.x1));
+
+        if (state.withBlock) {
+          const bk = GEO.block;
+          ctx.fillStyle = C.blockFill;
+          ctx.strokeStyle = C.blockStroke;
+          ctx.lineWidth = 2;
+          ctx.fillRect(toX(bk.y0), toY(bk.x1), toX(bk.y1) - toX(bk.y0), toY(bk.x0) - toY(bk.x1));
+          ctx.strokeRect(toX(bk.y0), toY(bk.x1), toX(bk.y1) - toX(bk.y0), toY(bk.x0) - toY(bk.x1));
+          ctx.fillStyle = C.blockStroke;
+          ctx.font = '700 11.5px "Microsoft YaHei", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('350×350 地石', toX(-480), toY(0));
+        }
+
+        // 前横梁 M1 兜底参考虚框
+        ctx.save();
+        ctx.setLineDash([4, 3]);
+        ctx.strokeStyle = C.warn;
+        ctx.lineWidth = 1.4;
+        ctx.strokeRect(toX(32.5), toY(275 + 32.5), 65 * scale, 65 * scale);
+        ctx.fillStyle = C.warn;
+        ctx.font = '10.5px "Microsoft YaHei", sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText('M1 兜底位 (+275, 0)', toX(-42), toY(278));
+        ctx.restore();
+
+        // 当前 MID-360 俯视本体 (65×65 mm) + 航插尾线朝 -X
+        const lx = toX(state.y);
+        const ly = toY(state.x);
+        const sz = 65 * scale;
+        ctx.fillStyle = m.armHit ? 'rgba(248,81,73,0.9)' : C.lidarFill;
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 1.8;
+        ctx.fillRect(lx - sz / 2, ly - sz / 2, sz, sz);
+        ctx.strokeRect(lx - sz / 2, ly - sz / 2, sz, sz);
+        // 航插出线方向 (-X 向下)
+        ctx.strokeStyle = '#ef4444';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath(); ctx.moveTo(lx, ly + sz / 2); ctx.lineTo(lx, ly + sz / 2 + 38 * scale); ctx.stroke();
+        ctx.fillStyle = '#ef4444';
+        ctx.font = '700 10.5px "Microsoft YaHei", sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText('航插尾线朝 -X', lx + 6, ly + sz / 2 + 24 * scale);
+
+        // 光心点
+        ctx.beginPath(); ctx.arc(lx, ly, 4.5, 0, Math.PI * 2); ctx.fillStyle = '#f97316'; ctx.fill();
+
+        // 方向标签
+        ctx.fillStyle = '#d97706';
+        ctx.font = '700 12px "Microsoft YaHei", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('▲ +X 车头（干净无机构边）', cx, 22);
+        ctx.fillStyle = C.muted;
+        ctx.fillText('▼ -X 车尾（外伸双万向轮）', cx, h - 10);
+        ctx.textAlign = 'left';
+        ctx.fillText('← +Y 左侧机械臂', 14, h / 2);
+        ctx.textAlign = 'right';
+        ctx.fillText('右侧夹爪/抱石 -Y →', w - 14, h / 2);
+      }
+
+      // ================================================================
+      // 8. 视图 D：交互 3D 透视旋转画布（支持拖拽旋转 + 滚轮缩放）
+      // ================================================================
+      function draw3DView(ctx, w, h, m, C) {
+        const cyaw = Math.cos(state.yaw3d), syaw = Math.sin(state.yaw3d);
+        const cel = Math.cos(state.el3d), sel = Math.sin(state.el3d);
+        const camDist = 2300 / state.zoom3d;
+        const fov = Math.min(w, h) * 1.45;
+        const centerZ = 270;
 
         function proj(x, y, z) {
-          const dx = x - target[0], dy = y - target[1], dz = z - target[2];
-          const zc = Math.max(45, D + dx * fx + dy * fy + dz * fz);
-          const xc = dx * rx + dy * ry + dz * rz;
-          const yc = dx * upx + dy * upy + dz * upz;
-          const k = basePx * (D / zc);
-          return [cx0 + xc * k, cy0 - yc * k];
+          const zc = z - centerZ;
+          // 绕 Z 转 yaw3d，再仰角 el3d
+          const rx = x * cyaw - y * syaw;
+          const ry = x * syaw + y * cyaw;
+          const u = ry;
+          const v = zc * cel - rx * sel;
+          const depth = rx * cel + zc * sel + camDist;
+          const k = fov / Math.max(250, depth);
+          return { x: w * 0.5 + u * k, y: h * 0.54 - v * k, depth };
         }
 
-        // 1. 地面 40 cm 网格与坐标轴
-        mCtx.strokeStyle = col.grid;
-        mCtx.lineWidth = 1;
-        mCtx.beginPath();
-        for (let gx = -80; gx <= 280; gx += 40) {
-          const [x1, y1] = proj(gx, -160, 0), [x2, y2] = proj(gx, 160, 0);
-          mCtx.moveTo(x1, y1); mCtx.lineTo(x2, y2);
-        }
-        for (let gy = -160; gy <= 160; gy += 40) {
-          const [x1, y1] = proj(-80, gy, 0), [x2, y2] = proj(280, gy, 0);
-          mCtx.moveTo(x1, y1); mCtx.lineTo(x2, y2);
-        }
-        mCtx.stroke();
-
-        // 车心地面坐标轴示意 (+X前, +Y左)
-        const [o0x, o0y] = proj(0, 0, 0.5);
-        const [axX, axY] = proj(75, 0, 0.5);
-        mCtx.strokeStyle = col.accent;
-        mCtx.lineWidth = 1.8;
-        mCtx.beginPath(); mCtx.moveTo(o0x, o0y); mCtx.lineTo(axX, axY); mCtx.stroke();
-        mCtx.fillStyle = col.accent;
-        mCtx.font = 'bold 11px sans-serif';
-        mCtx.fillText('+X 车头', axX + 4, axY + 3);
-
-        // 2. 收集所有三维实体长方体并按中心距离从远到近排序绘制 (画家算法)
-        const solidItems = [];
-        for (const fb of fieldBoxes) {
-          solidItems.push({ box: fb, stroke: col.ok, fill: col.fieldFill });
-        }
-        for (const rb of currentRearBoxes()) {
-          solidItems.push({ box: rb, stroke: col.muted, fill: col.chassis });
-        }
-        // 前上支架立柱
-        if (m.mountCenterZ > 20) {
-          solidItems.push({
-            box: { xmin: state.lx - 2.5, xmax: state.lx + 2.5, ymin: -3, ymax: 3, zmin: 20, zmax: m.mountCenterZ },
-            stroke: col.muted, fill: col.chassis
-          });
-        }
-        // 抱持方块
-        solidItems.push({ box: m.blk, stroke: col.err, fill: col.blockFill });
-
-        solidItems.sort((a, b) => {
-          const da = camDepth((a.box.xmin + a.box.xmax) / 2, (a.box.ymin + a.box.ymax) / 2, (a.box.zmin + a.box.zmax) / 2);
-          const db = camDepth((b.box.xmin + b.box.xmax) / 2, (b.box.ymin + b.box.ymax) / 2, (b.box.zmin + b.box.zmax) / 2);
-          return db - da;
-        });
-
-        function drawSolidBox(b, stroke, fill) {
-          const raw = [
-            [b.xmin, b.ymin, b.zmin], [b.xmax, b.ymin, b.zmin], [b.xmax, b.ymax, b.zmin], [b.xmin, b.ymax, b.zmin],
-            [b.xmin, b.ymin, b.zmax], [b.xmax, b.ymin, b.zmax], [b.xmax, b.ymax, b.zmax], [b.xmin, b.ymax, b.zmax]
-          ];
-          const vs = raw.map(v => proj(...v));
-          const faces = [
+        const faces = [];
+        function addBox(x0, x1, y0, y1, z0, z1, fill, stroke, alpha = 1) {
+          const pts = [
+            [x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0],
+            [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]
+          ].map(p => proj(p[0], p[1], p[2]));
+          const quads = [
             [0, 1, 2, 3], [4, 5, 6, 7],
-            [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]
+            [0, 1, 5, 4], [2, 3, 7, 6],
+            [1, 2, 6, 5], [0, 3, 7, 4]
           ];
-          faces.sort((fa, fb2) => {
-            const ca = fa.reduce((s, idx) => s + camDepth(...raw[idx]), 0) / 4;
-            const cb = fb2.reduce((s, idx) => s + camDepth(...raw[idx]), 0) / 4;
-            return cb - ca;
-          });
-          // 绘制近侧可见面填充与棱线
-          for (const f of faces.slice(3)) {
-            mCtx.fillStyle = fill;
-            mCtx.beginPath();
-            f.forEach((idx, i) => i === 0 ? mCtx.moveTo(...vs[idx]) : mCtx.lineTo(...vs[idx]));
-            mCtx.closePath();
-            mCtx.fill();
-          }
-          const edges = [[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]];
-          mCtx.strokeStyle = stroke;
-          mCtx.lineWidth = 1.25;
-          mCtx.beginPath();
-          for (const [i1, i2] of edges) {
-            mCtx.moveTo(...vs[i1]);
-            mCtx.lineTo(...vs[i2]);
-          }
-          mCtx.stroke();
-        }
-
-        for (const item of solidItems) {
-          drawSolidBox(item.box, item.stroke, item.fill);
-        }
-
-        // 3. 绘制倾斜的 MID-360 三维本体盒子 (6.5×6.5×6.0 cm)
-        const ox = state.lx, oy = 0, oz = state.h;
-        const pRad = state.pitch * Math.PI / 180;
-        const lidarRaw = [];
-        for (const cz of [-3.65, 2.35]) {
-          for (const [cx, cy2] of [[-3.25, -3.25], [3.25, -3.25], [3.25, 3.25], [-3.25, 3.25]]) {
-            lidarRaw.push([
-              ox + cx * Math.cos(pRad) + cz * Math.sin(pRad),
-              oy + cy2,
-              oz - cx * Math.sin(pRad) + cz * Math.cos(pRad)
-            ]);
-          }
-        }
-        const lvs = lidarRaw.map(v => proj(...v));
-        mCtx.fillStyle = col.accent;
-        mCtx.globalAlpha = 0.82;
-        for (const f of [[4,5,6,7],[1,2,6,5],[0,1,5,4],[2,3,7,6]]) {
-          mCtx.beginPath();
-          f.forEach((idx, i) => i === 0 ? mCtx.moveTo(...lvs[idx]) : mCtx.lineTo(...lvs[idx]));
-          mCtx.closePath();
-          mCtx.fill();
-        }
-        mCtx.globalAlpha = 1;
-        mCtx.strokeStyle = '#ffffff';
-        mCtx.lineWidth = 1;
-        mCtx.beginPath();
-        for (const [i1, i2] of [[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]]) {
-          mCtx.moveTo(...lvs[i1]); mCtx.lineTo(...lvs[i2]);
-        }
-        mCtx.stroke();
-
-        // 4. 画 700×700×700 mm 开赛初始限高虚线立体顶框
-        mCtx.save();
-        mCtx.setLineDash([5, 4]);
-        mCtx.strokeStyle = col.warn;
-        mCtx.lineWidth = 1.4;
-        mCtx.beginPath();
-        [[-35,-35,70],[35,-35,70],[35,35,70],[-35,35,70],[-35,-35,70]].forEach((p, i) => {
-          const [px, py] = proj(...p);
-          i === 0 ? mCtx.moveTo(px, py) : mCtx.lineTo(px, py);
-        });
-        mCtx.stroke();
-        mCtx.restore();
-        const [w70x, w70y] = proj(-35, 35, 72);
-        mCtx.fillStyle = col.warn;
-        mCtx.font = '11.5px sans-serif';
-        mCtx.fillText('700×700×700 mm 开赛框顶面', w70x, w70y - 4);
-
-        // 5. 绘制 360° 立体激光扫描射线锥与碰撞光斑
-        const [pox, poy] = proj(ox, oy, oz);
-        const rotDeg = state.anim ? state.phase * 22 : 0;
-
-        for (const [elDeg, stepDeg] of [[-7, 10], [4, 15], [18, 24]]) {
-          for (let deg = 0; deg < 360; deg += stepDeg) {
-            const azRay = (deg + rotDeg) * Math.PI / 180;
-            const [dx, dy, dz] = lidarRayDir(azRay, elDeg, state.pitch);
-            let bestT = 250, hit = 'free';
-            if (dz < -1e-4) {
-              const tg = (0 - oz) / dz;
-              if (tg > 0 && tg < bestT) { bestT = tg; hit = 'ground'; }
-            }
-            for (const fb of fieldBoxes) {
-              const tf = rayAABB(ox, oy, oz, dx, dy, dz, fb);
-              if (tf < bestT) { bestT = tf; hit = 'field'; }
-            }
-            for (const sb of m.selfBoxes) {
-              const ts = rayAABB(ox, oy, oz, dx, dy, dz, sb);
-              if (ts < bestT) { bestT = ts; hit = 'self'; }
-            }
-            const [pex, pey] = proj(ox + bestT * dx, oy + bestT * dy, oz + bestT * dz);
-            mCtx.beginPath();
-            mCtx.moveTo(pox, poy);
-            mCtx.lineTo(pex, pey);
-            if (hit === 'self') {
-              mCtx.strokeStyle = col.err;
-              mCtx.globalAlpha = 0.92;
-              mCtx.lineWidth = 1.9;
-            } else if (hit === 'field') {
-              mCtx.strokeStyle = col.ok;
-              mCtx.globalAlpha = 0.82;
-              mCtx.lineWidth = 1.4;
-            } else {
-              mCtx.strokeStyle = col.accent;
-              mCtx.globalAlpha = elDeg === -7 ? 0.42 : 0.22;
-              mCtx.lineWidth = 1.0;
-            }
-            mCtx.stroke();
-            mCtx.globalAlpha = 1;
-
-            if (hit === 'self' || hit === 'field') {
-              mCtx.fillStyle = hit === 'self' ? col.err : col.ok;
-              mCtx.beginPath();
-              mCtx.arc(pex, pey, hit === 'self' ? 3.2 : 2.6, 0, Math.PI * 2);
-              mCtx.fill();
-            } else if (hit === 'ground' && elDeg === -7) {
-              mCtx.fillStyle = col.accent;
-              mCtx.globalAlpha = 0.55;
-              mCtx.beginPath();
-              mCtx.arc(pex, pey, 1.8, 0, Math.PI * 2);
-              mCtx.fill();
-              mCtx.globalAlpha = 1;
-            }
+          for (const q of quads) {
+            const d = (pts[q[0]].depth + pts[q[1]].depth + pts[q[2]].depth + pts[q[3]].depth) / 4;
+            faces.push({ pts: q.map(i => pts[i]), depth: d, fill, stroke, alpha });
           }
         }
 
-        // 光心高亮点
-        mCtx.fillStyle = '#ffffff';
-        mCtx.beginPath();
-        mCtx.arc(pox, poy, 3.2, 0, Math.PI * 2);
-        mCtx.fill();
+        // 地面参考网格 (Z=0)
+        ctx.strokeStyle = C.grid;
+        ctx.lineWidth = 1;
+        for (let g = -600; g <= 600; g += 200) {
+          const a = proj(g, -700, 0), b = proj(g, 600, 0);
+          ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+          const c = proj(-600, g, 0), d = proj(600, g, 0);
+          ctx.beginPath(); ctx.moveTo(c.x, c.y); ctx.lineTo(d.x, d.y); ctx.stroke();
+        }
 
-        mCtx.fillStyle = col.muted;
-        mCtx.font = '12px sans-serif';
-        mCtx.fillText('鼠标左键拖拽旋转 · 滚轮缩放 · 双击画面恢复默认立体视角', 14, H - 12);
+        // 700mm 检录红框顶圈
+        ctx.save();
+        ctx.setLineDash([6, 4]);
+        ctx.strokeStyle = C.warn;
+        ctx.lineWidth = 1.4;
+        const limPts = [
+          proj(350, 350, 700), proj(350, -350, 700),
+          proj(-350, -350, 700), proj(-350, 350, 700)
+        ];
+        ctx.beginPath();
+        limPts.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y));
+        ctx.closePath(); ctx.stroke();
+        ctx.restore();
+
+        // 主车架、四立柱、万向轮、大臂座、机械臂、夹爪、抱石、支架与雷达
+        addBox(-300.9, 300.9, -281, 274, 158.4, 257.4, C.chassisFill, C.chassisStroke, 0.9);
+        addBox(298, 306, -90, 90, 236, 258, '#f59e0b', '#b45309', 1.0); // 车头橙标
+        for (const p of GEO.pillars) {
+          addBox(p.x0, p.x1, p.y0, p.y1, p.z0, p.z1, C.pillarFill, C.pillarStroke, 0.85);
+        }
+        addBox(-379, -281, -68, 68, 12, 165, 'rgba(100,116,139,0.35)', '#64748b', 0.85);
+        addBox(GEO.armBase.x0, GEO.armBase.x1, GEO.armBase.y0, GEO.armBase.y1, GEO.armBase.z0, GEO.armBase.z1, 'rgba(71,85,105,0.55)', '#475569', 0.9);
+        for (const b of getArmBoxes()) {
+          const isBad = state.arm === 'folded_orig' && m.armHit;
+          addBox(b.x0, b.x1, b.y0, b.y1, b.z0, b.z1, isBad ? 'rgba(248,81,73,0.35)' : C.armFill, isBad ? C.err : C.armStroke, 0.92);
+        }
+        addBox(GEO.clawFingers.x0, GEO.clawFingers.x1, GEO.clawFingers.y0, GEO.clawFingers.y1, GEO.clawFingers.z0, GEO.clawFingers.z1, C.clawFill, C.clawStroke, 0.88);
+        if (state.withBlock) {
+          const bk = GEO.block;
+          addBox(bk.x0, bk.x1, bk.y0, bk.y1, bk.z0, bk.z1, C.blockFill, C.blockStroke, 0.85);
+        }
+        if (!m.isFrontBeam) {
+          addBox(state.x - 20, state.x + 20, -270, 270, 257.4, 267.4, 'rgba(16,185,129,0.45)', C.bracketFill, 0.95);
+        }
+        addBox(m.baseX - 16, m.baseX + 16, state.y - 18, state.y + 18, 257.4, Math.max(268, m.baseZ), 'rgba(16,185,129,0.5)', C.bracketFill, 0.95);
+        addBox(m.lidarBox.x0, m.lidarBox.x1, m.lidarBox.y0, m.lidarBox.y1, m.lidarBox.z0, m.lidarBox.z1, m.armHit ? 'rgba(248,81,73,0.9)' : 'rgba(14,165,233,0.9)', '#ffffff', 1.0);
+
+        // 画家算法由远到近排序绘制
+        faces.sort((a, b) => b.depth - a.depth);
+        for (const f of faces) {
+          ctx.save();
+          ctx.globalAlpha = f.alpha;
+          ctx.beginPath();
+          ctx.moveTo(f.pts[0].x, f.pts[0].y);
+          for (let i = 1; i < f.pts.length; i++) ctx.lineTo(f.pts[i].x, f.pts[i].y);
+          ctx.closePath();
+          ctx.fillStyle = f.fill;
+          ctx.fill();
+          ctx.strokeStyle = f.stroke;
+          ctx.lineWidth = 1.1;
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // 3D 最低激光圆锥线框（直观看出前倾角下压与后向抬高）
+        const pOpt = proj(state.x, state.y, state.z);
+        const coneR = 680;
+        ctx.save();
+        ctx.strokeStyle = 'rgba(63,185,80,0.55)';
+        ctx.lineWidth = 1.2;
+        const ring = [];
+        for (let i = 0; i <= 36; i++) {
+          const az = (i / 36) * Math.PI * 2;
+          const el = (GEO.fovMinDeg - state.pitch * Math.cos(az)) * Math.PI / 180;
+          const px = state.x + coneR * Math.cos(el) * Math.cos(az);
+          const py = state.y + coneR * Math.cos(el) * Math.sin(az);
+          const pz = Math.max(0, state.z + coneR * Math.sin(el));
+          ring.push(proj(px, py, pz));
+        }
+        ctx.beginPath();
+        ring.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y));
+        ctx.stroke();
+        for (let i = 0; i < 36; i += 6) {
+          ctx.beginPath(); ctx.moveTo(pOpt.x, pOpt.y); ctx.lineTo(ring[i].x, ring[i].y); ctx.stroke();
+        }
+        ctx.restore();
+
+        // 坐标轴与车头标签
+        const pO = proj(0, 0, 0);
+        const pX = proj(460, 0, 0);
+        const pY = proj(0, 440, 0);
+        const pZ = proj(0, 0, 740);
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#f59e0b'; ctx.beginPath(); ctx.moveTo(pO.x, pO.y); ctx.lineTo(pX.x, pX.y); ctx.stroke();
+        ctx.strokeStyle = '#6366f1'; ctx.beginPath(); ctx.moveTo(pO.x, pO.y); ctx.lineTo(pY.x, pY.y); ctx.stroke();
+        ctx.strokeStyle = '#0ea5e9'; ctx.beginPath(); ctx.moveTo(pO.x, pO.y); ctx.lineTo(pZ.x, pZ.y); ctx.stroke();
+        ctx.font = '700 12px "Microsoft YaHei", sans-serif';
+        ctx.fillStyle = '#f59e0b'; ctx.fillText('+X 车头', pX.x + 4, pX.y);
+        ctx.fillStyle = '#6366f1'; ctx.fillText('+Y 左臂', pY.x + 4, pY.y);
+        ctx.fillStyle = '#0ea5e9'; ctx.fillText('+Z 700mm', pZ.x + 4, pZ.y);
       }
 
-      // 绘制右侧俯视 360° 扇区遮挡图
-      function drawTopView(m, col) {
-        const dpr = window.devicePixelRatio || 1;
-        const W = topCv.clientWidth || 280;
-        const H = topCv.clientHeight || 270;
-        topCv.width = W * dpr;
-        topCv.height = H * dpr;
-        tCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        tCtx.clearRect(0, 0, W, H);
+      // ================================================================
+      // 9. 右栏 360° 极坐标净空图
+      // ================================================================
+      function drawPolar(ctx, w, h, m, C) {
+        ctx.clearRect(0, 0, w, h);
+        ctx.fillStyle = C.bg;
+        ctx.fillRect(0, 0, w, h);
 
-        // 俯视图：车头朝上 (+X -> 屏幕向上, +Y左 -> 屏幕向左)
-        const sc = Math.min(W, H) / 210;
-        const cx = W / 2;
-        const cy = H * 0.56;
-        const tx = (x, y) => [cx - y * sc, cy - x * sc];
+        const cx = w / 2, cy = h / 2 + 4;
+        const r = Math.min(w, h) * 0.37;
 
-        // 1. 360° 扇区环 (以雷达为圆心)
-        const [lxScreen, lyScreen] = tx(state.lx, 0);
-        const R = 78 * sc;
-        for (let deg = 0; deg < 360; deg += 2) {
-          const blocked = m.azBlocked[deg];
-          // 方位角 deg: 0朝+X(屏幕上方 -PI/2), +deg逆时针(屏幕逆时针)
-          const a1 = -Math.PI / 2 - (deg + 2) * Math.PI / 180;
-          const a2 = -Math.PI / 2 - deg * Math.PI / 180;
-          tCtx.beginPath();
-          tCtx.moveTo(lxScreen, lyScreen);
-          tCtx.arc(lxScreen, lyScreen, R, a1, a2);
-          tCtx.closePath();
-          tCtx.fillStyle = blocked ? 'rgba(248,81,73,0.28)' : 'rgba(63,185,80,0.14)';
-          tCtx.fill();
+        // 同心圆
+        ctx.strokeStyle = C.grid;
+        ctx.lineWidth = 1;
+        for (const k of [0.35, 0.7, 1.0]) {
+          ctx.beginPath(); ctx.arc(cx, cy, r * k, 0, Math.PI * 2); ctx.stroke();
+        }
+        ctx.beginPath();
+        ctx.moveTo(cx - r - 8, cy); ctx.lineTo(cx + r + 8, cy);
+        ctx.moveTo(cx, cy - r - 8); ctx.lineTo(cx, cy + r + 8);
+        ctx.stroke();
 
-          tCtx.beginPath();
-          tCtx.arc(lxScreen, lyScreen, R, a1, a2);
-          tCtx.strokeStyle = blocked ? col.err : col.ok;
-          tCtx.lineWidth = 3;
-          tCtx.stroke();
+        // 绘制 180 个方位扇区（0° = +X 朝上，+90° = +Y 朝左）
+        const step = (Math.PI * 2) / m.sectors.length;
+        for (const s of m.sectors) {
+          // 屏幕角：车头 +X 在正上方 (-PI/2)，+Y 在左侧 (-PI)
+          const mid = -Math.PI / 2 - (s.azDeg * Math.PI / 180);
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          ctx.arc(cx, cy, r, mid - step / 2, mid + step / 2);
+          ctx.closePath();
+          ctx.fillStyle = s.hitTag ? 'rgba(248,81,73,0.42)' : 'rgba(63,185,80,0.28)';
+          ctx.fill();
+
+          // 外圈加粗色弧
+          ctx.beginPath();
+          ctx.arc(cx, cy, r + 4, mid - step / 2, mid + step / 2);
+          ctx.strokeStyle = s.hitTag ? C.err : C.ok;
+          ctx.lineWidth = 4;
+          ctx.stroke();
         }
 
-        // 2. 底盘外框 65x65 cm
-        const [c0x, c0y] = tx(32.5, 32.5);
-        tCtx.fillStyle = col.chassis;
-        tCtx.strokeStyle = col.muted;
-        tCtx.lineWidth = 1.4;
-        tCtx.fillRect(c0x, c0y, 65 * sc, 65 * sc);
-        tCtx.strokeRect(c0x, c0y, 65 * sc, 65 * sc);
+        // 中心小车方向示意
+        ctx.fillStyle = C.lidarFill;
+        ctx.beginPath(); ctx.arc(cx, cy, 6, 0, Math.PI * 2); ctx.fill();
 
-        // 3. 抱持方块俯视框
-        const blk = m.blk;
-        const [bx, by] = tx(blk.xmax, blk.ymax);
-        tCtx.fillStyle = col.blockFill;
-        tCtx.strokeStyle = col.err;
-        tCtx.lineWidth = 1.4;
-        tCtx.fillRect(bx, by, (blk.ymax - blk.ymin) * sc, (blk.xmax - blk.xmin) * sc);
-        tCtx.strokeRect(bx, by, (blk.ymax - blk.ymin) * sc, (blk.xmax - blk.xmin) * sc);
-
-        // 4. 雷达位置与车头箭头
-        tCtx.fillStyle = col.accent;
-        tCtx.fillRect(lxScreen - 3.25 * sc, lyScreen - 3.25 * sc, 6.5 * sc, 6.5 * sc);
-        tCtx.fillStyle = '#ffffff';
-        tCtx.beginPath();
-        tCtx.arc(lxScreen, lyScreen, 2.5, 0, Math.PI * 2);
-        tCtx.fill();
-
-        tCtx.fillStyle = col.fg;
-        tCtx.font = 'bold 12px sans-serif';
-        tCtx.fillText('▲ 车头 (+X)', cx - 32, 18);
-        tCtx.fillStyle = col.muted;
-        tCtx.font = '11px sans-serif';
-        tCtx.fillText('车尾 (−X)', cx - 24, H - 10);
+        ctx.fillStyle = C.text;
+        ctx.font = '700 11px "Microsoft YaHei", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('+X 车头', cx, cy - r - 14);
+        ctx.fillText('-X 车尾', cx, cy + r + 20);
+        ctx.textAlign = 'right';
+        ctx.fillText('+Y 左臂', cx - r - 10, cy + 4);
+        ctx.textAlign = 'left';
+        ctx.fillText('-Y 抱石', cx + r + 10, cy + 4);
       }
 
-      function renderAll() {
-        const m = computeMetrics();
-        const col = themeColors();
-        updateReadouts(m);
-        if (state.view === 'side') {
-          drawSideView(m, col);
+      // ================================================================
+      // 10. UI 更新与主渲染循环
+      // ================================================================
+      function updateUI(m) {
+        outZ.textContent = `${state.z} mm`;
+        outPitch.textContent = `${state.pitch.toFixed(1)}°`;
+        outX.textContent = `${state.x > 0 ? '+' : ''}${state.x} mm`;
+        outY.textContent = `${state.y > 0 ? '+' : ''}${state.y} mm`;
+
+        document.getElementById('sumZ').textContent = `${state.z.toFixed(1)} / ${m.baseZ.toFixed(1)} mm`;
+        document.getElementById('sumPost').textContent = `上层铝管顶面 (257.4 mm) 之上支架净高 ${m.postH.toFixed(1)} mm`;
+
+        const cardTop = document.getElementById('cardTop');
+        document.getElementById('sumTop').textContent = `${m.topZ.toFixed(1)} mm（余 ${m.margin700 >= 0 ? '+' : ''}${m.margin700.toFixed(1)} mm）`;
+        cardTop.className = `metric-card ${m.margin700 < 0 ? 'err' : (m.margin700 < 30 ? 'warn' : 'ok')}`;
+
+        const cardArm = document.getElementById('cardArm');
+        const banner = document.getElementById('statusBanner');
+        const stText = document.getElementById('statusText');
+        const stSub = document.getElementById('statusSub');
+
+        if (m.pillarHit) {
+          cardArm.className = 'metric-card err';
+          document.getElementById('sumClash').textContent = '✗ 与四角齿条立柱碰撞';
+          document.getElementById('sumClashSub').textContent = '请移回四柱中心净井或前横梁位置';
+          banner.className = 'status-banner err';
+          stText.textContent = '✗ 结构碰撞：雷达机身侵入四角 45° 齿条立柱包络！';
+          stSub.textContent = '请调回居中 X=0 / Y=0 或前横梁 X=+275 mm';
+        } else if (m.armHit) {
+          cardArm.className = 'metric-card err';
+          document.getElementById('sumClash').textContent = '⚠ 与 115° 估算折臂重叠';
+          document.getElementById('sumClashSub').textContent = 'arm_folded 经中心 Z=382–471 mm，须改靠左收折或退 M1';
+          banner.className = 'status-banner err';
+          stText.textContent = '⚠ 机械重点核查：当前 115° 估算折臂 (arm_folded.stl) 与居中雷达空间重合！';
+          stSub.textContent = '请左侧切换“改靠左避让收折”验证方案，或切顶部“兜底 M1 前横梁”零改机械臂';
+        } else if (m.rearMinDeg >= 10) {
+          cardArm.className = 'metric-card warn';
+          document.getElementById('sumClash').textContent = '✓ 无机械碰撞（但倾角过大）';
+          document.getElementById('sumClashSub').textContent = '后向最低射线过高，背对 L2 作业时易丢墙漂移';
+          banner.className = 'status-banner warn';
+          stText.textContent = `⚠ 视野风险：前倾 ${state.pitch.toFixed(1)}° 使后向最低射线抬至 +${m.rearMinDeg.toFixed(1)}°，背对 L2 易发散！`;
+          stSub.textContent = '24 组实测推荐俯倾保持 10°（居中）或 15°（前横梁）';
         } else {
-          draw3DView(m, col);
+          cardArm.className = 'metric-card ok';
+          document.getElementById('sumClash').textContent = '✓ 中心与四柱全净空';
+          document.getElementById('sumClashSub').textContent = m.isFrontBeam ? '前横梁装位与左侧折臂完全错开' : '已避开机械臂与四柱，可直接按图出支架';
+          banner.className = 'status-banner ok';
+          stText.textContent = `✓ 结构净空通过：${m.mountType}，底座 Z=${m.baseZ.toFixed(1)} mm，顶高 ${m.topZ.toFixed(1)} mm（开赛余量 +${m.margin700.toFixed(1)} mm）`;
+          stSub.textContent = `360° 无遮挡扇区 ${m.clearPct.toFixed(0)}%，后向最低 +${m.rearMinDeg.toFixed(1)}° 稳锁 L2 台阶`;
         }
-        drawTopView(m, col);
+
+        const cardFov = document.getElementById('cardFov');
+        document.getElementById('sumAngles').textContent = `前 ${m.frontMinDeg.toFixed(1)}° / 后 ${m.rearMinDeg >= 0 ? '+' : ''}${m.rearMinDeg.toFixed(1)}°`;
+        cardFov.className = `metric-card ${m.rearMinDeg >= 10 ? 'err' : 'ok'}`;
+        document.getElementById('sumPerf').textContent =
+          PRESETS[state.preset] ? PRESETS[state.preset].perf : '自定义调试参数（建议落在 M5 或 M1 附近以保持实测精度）';
+
+        // 左栏 CAD 换算表
+        document.getElementById('cadOpt').textContent = `(${state.x.toFixed(1)}, ${state.y.toFixed(1)}, ${state.z.toFixed(1)}) mm`;
+        document.getElementById('cadBaseX').textContent = `${m.baseX >= 0 ? '+' : ''}${m.baseX.toFixed(1)} mm`;
+        document.getElementById('cadBaseZ').textContent = `${m.baseZ.toFixed(1)} mm`;
+        document.getElementById('cadPostH').textContent = `${m.postH.toFixed(1)} mm`;
+        document.getElementById('cadTopZ').textContent = `${m.topZ.toFixed(1)} mm`;
+        document.getElementById('cadMountType').textContent = m.mountType;
+        document.getElementById('cadGround').textContent = Number.isFinite(m.groundDistM) ? `${m.groundDistM.toFixed(2)} m` : '水平/仰射';
+
+        // 右栏极坐标统计
+        document.getElementById('statClearPct').textContent = `${m.clearPct.toFixed(1)}%`;
+        document.getElementById('statBlockSrc').textContent = m.topBlockers;
       }
 
-      // 事件绑定
-      const sliders = [
-        [inpH, 'h'], [inpPitch, 'pitch'], [inpX, 'lx'], [inpRearH, 'rearH'], [inpBlkX, 'blkFrontX']
-      ];
-      for (const [el, key] of sliders) {
-        syncRangeProgress(el);
-        el.addEventListener('input', () => {
-          state[key] = Number(el.value);
-          syncRangeProgress(el);
-          document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
-          renderAll();
+      let lastMetrics = computeMetrics();
+      function renderAll() {
+        const C = themeColors();
+        lastMetrics = computeMetrics();
+        updateUI(lastMetrics);
+
+        const dm = fitCanvas(mainCv);
+        mCtx.save();
+        mCtx.scale(dm.dpr, dm.dpr);
+        mCtx.fillStyle = C.bg;
+        mCtx.fillRect(0, 0, dm.w, dm.h);
+
+        if (state.view === 'front') drawFrontView(mCtx, dm.w, dm.h, lastMetrics, C);
+        else if (state.view === 'side') drawSideView(mCtx, dm.w, dm.h, lastMetrics, C);
+        else if (state.view === 'top') drawTopView(mCtx, dm.w, dm.h, lastMetrics, C);
+        else draw3DView(mCtx, dm.w, dm.h, lastMetrics, C);
+        mCtx.restore();
+
+        const dp = fitCanvas(polarCv);
+        pCtx.save();
+        pCtx.scale(dp.dpr, dp.dpr);
+        drawPolar(pCtx, dp.w, dp.h, lastMetrics, C);
+        pCtx.restore();
+      }
+
+      let rafId = null;
+      function tick() {
+        if (!state.anim || !state.visible) {
+          rafId = null;
+          return;
+        }
+        state.phase += 0.03;
+        renderAll();
+        rafId = requestAnimationFrame(tick);
+      }
+      function ensureLoop() {
+        if (state.anim && state.visible && !rafId) {
+          rafId = requestAnimationFrame(tick);
+        }
+      }
+
+      // 离屏自动暂停动画（Modern Web Guidance: contentvisibilityautostatechange + IntersectionObserver 回退）
+      if ('contentVisibility' in document.documentElement.style && stageCard) {
+        stageCard.addEventListener('contentvisibilityautostatechange', (ev) => {
+          state.visible = !ev.skipped;
+          if (state.visible) { renderAll(); ensureLoop(); }
         });
+      } else if ('IntersectionObserver' in window && stageCard) {
+        new IntersectionObserver((entries) => {
+          state.visible = entries[0].isIntersecting;
+          if (state.visible) { renderAll(); ensureLoop(); }
+        }, { rootMargin: '180px' }).observe(stageCard);
       }
 
-      function applyPreset(name) {
-        if (name === 'rec20') {
-          Object.assign(state, { h: 60, pitch: 20, lx: 18, rearH: 50, blkFrontX: 57, mode: 'earth' });
-        } else if (name === 'rec15') {
-          Object.assign(state, { h: 60, pitch: 15, lx: 18, rearH: 50, blkFrontX: 57, mode: 'earth' });
-        } else if (name === 'mid10') {
-          Object.assign(state, { h: 44, pitch: 10, lx: 0, rearH: 50, blkFrontX: 57, mode: 'earth' });
-        }
-        inpH.value = state.h;
-        inpPitch.value = state.pitch;
-        inpX.value = state.lx;
-        inpRearH.value = state.rearH;
-        inpBlkX.value = state.blkFrontX;
-        sliders.forEach(([el]) => syncRangeProgress(el));
-        document.querySelectorAll('.mode-btn').forEach(b => b.classList.toggle('active', b.dataset.mode === state.mode));
+      // ================================================================
+      // 11. 交互事件绑定
+      // ================================================================
+      function applyPreset(key) {
+        const p = PRESETS[key];
+        if (!p) return;
+        state.preset = key;
+        state.x = p.x; state.y = p.y; state.z = p.z; state.pitch = p.pitch;
+        inpX.value = p.x; inpY.value = p.y; inpZ.value = p.z; inpPitch.value = p.pitch;
+        document.querySelectorAll('.preset-btn').forEach(btn => {
+          const on = btn.dataset.preset === key;
+          btn.classList.toggle('active', on);
+          btn.setAttribute('aria-pressed', String(on));
+        });
         renderAll();
       }
 
       document.querySelectorAll('.preset-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-          document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
-          btn.classList.add('active');
-          applyPreset(btn.dataset.preset);
+        btn.addEventListener('click', () => applyPreset(btn.dataset.preset));
+      });
+
+      function onManualInput() {
+        state.preset = 'custom';
+        state.z = Number(inpZ.value);
+        state.pitch = Number(inpPitch.value);
+        state.x = Number(inpX.value);
+        state.y = Number(inpY.value);
+        document.querySelectorAll('.preset-btn').forEach(b => {
+          b.classList.remove('active');
+          b.setAttribute('aria-pressed', 'false');
         });
-      });
+        renderAll();
+      }
+      [inpZ, inpPitch, inpX, inpY].forEach(el => el.addEventListener('input', onManualInput));
 
-      document.getElementById('resetBtn').addEventListener('click', () => {
-        document.querySelectorAll('.preset-btn').forEach(b => b.classList.toggle('active', b.dataset.preset === 'rec20'));
-        applyPreset('rec20');
-      });
-
-      document.querySelectorAll('.mode-btn').forEach(btn => {
+      document.querySelectorAll('.arm-btn').forEach(btn => {
         btn.addEventListener('click', () => {
-          state.mode = btn.dataset.mode;
-          document.querySelectorAll('.mode-btn').forEach(b => b.classList.toggle('active', b === btn));
+          state.arm = btn.dataset.arm;
+          document.querySelectorAll('.arm-btn').forEach(b => {
+            const on = b === btn;
+            b.classList.toggle('active', on);
+            b.setAttribute('aria-pressed', String(on));
+          });
           renderAll();
         });
       });
 
+      document.querySelectorAll('.blk-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.withBlock = btn.dataset.blk === '1';
+          document.querySelectorAll('.blk-btn').forEach(b => {
+            const on = b === btn;
+            b.classList.toggle('active', on);
+            b.setAttribute('aria-pressed', String(on));
+          });
+          renderAll();
+        });
+      });
+
+      const VIEW_TITLES = {
+        front: '2. 正视 Y–Z 剖面（面向车头 +X，直观核查折臂干涉与抱石）',
+        side:  '2. 侧视 X–Z 剖面（+X 车头朝右，核查前倾视锥、航插与 L2 台阶）',
+        top:   '2. 俯视 X–Y 平面（+X 车头朝上，核查 305×308 中心方井与横担）',
+        '3d':  '2. 3D 交互立体视图（鼠标拖拽旋转 / 滚轮缩放）'
+      };
       document.querySelectorAll('.view-btn').forEach(btn => {
         btn.addEventListener('click', () => {
           state.view = btn.dataset.view;
-          document.querySelectorAll('.view-btn').forEach(b => b.classList.toggle('active', b === btn));
-          document.getElementById('stageTitle').textContent =
-            state.view === 'side'
-              ? '2. 侧视 1:1 比例尺激光视锥与机构干涉剖面'
-              : '2. 三维立体 360°×59° 激光扫描锥与遮挡预览（可鼠标拖拽旋转）';
+          document.getElementById('stageTitle').textContent = VIEW_TITLES[state.view];
+          document.getElementById('cam3dBar').classList.toggle('show', state.view === '3d');
+          document.querySelectorAll('.view-btn').forEach(b => {
+            const on = b === btn;
+            b.classList.toggle('active', on);
+            b.setAttribute('aria-pressed', String(on));
+          });
           renderAll();
         });
       });
 
       const animBtn = document.getElementById('animBtn');
+      animBtn.classList.toggle('active', state.anim);
+      animBtn.setAttribute('aria-pressed', String(state.anim));
       animBtn.addEventListener('click', () => {
         state.anim = !state.anim;
         animBtn.classList.toggle('active', state.anim);
+        animBtn.setAttribute('aria-pressed', String(state.anim));
+        renderAll();
+        ensureLoop();
       });
 
-      // 3D 拖拽旋转、滚轮缩放与双击复位
-      mainCv.addEventListener('pointerdown', e => {
+      document.getElementById('themeBtn').addEventListener('click', () => {
+        const cur = document.documentElement.dataset.theme;
+        const isDarkNow = cur === 'dark' || (!cur && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.dataset.theme = isDarkNow ? 'light' : 'dark';
+        renderAll();
+      });
+
+      // 3D 视角预设与拖拽缩放
+      const CAM_PRESETS = {
+        iso:   { yaw: -0.68, el: 0.42, zoom: 1.0 },
+        front: { yaw: 0.0,   el: 0.08, zoom: 1.08 },
+        side:  { yaw: -1.57, el: 0.08, zoom: 1.05 },
+        top:   { yaw: 0.0,   el: 1.48, zoom: 1.0 }
+      };
+      document.querySelectorAll('.cam-preset').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const c = CAM_PRESETS[btn.dataset.cam];
+          state.yaw3d = c.yaw; state.el3d = c.el; state.zoom3d = c.zoom;
+          renderAll();
+        });
+      });
+
+      mainCv.addEventListener('pointerdown', (e) => {
         if (state.view !== '3d') return;
         state.dragging = true;
         state.lastX = e.clientX;
         state.lastY = e.clientY;
         mainCv.setPointerCapture(e.pointerId);
       });
-      mainCv.addEventListener('pointermove', e => {
+      mainCv.addEventListener('pointermove', (e) => {
         if (!state.dragging || state.view !== '3d') return;
         const dx = e.clientX - state.lastX;
         const dy = e.clientY - state.lastY;
         state.lastX = e.clientX;
         state.lastY = e.clientY;
-        state.yaw3d -= dx * 0.009;
-        state.el3d = Math.max(0.05, Math.min(1.38, state.el3d + dy * 0.008));
+        state.yaw3d += dx * 0.009;
+        state.el3d = Math.max(-0.2, Math.min(1.52, state.el3d + dy * 0.009));
         renderAll();
       });
       mainCv.addEventListener('pointerup', () => { state.dragging = false; });
-      mainCv.addEventListener('wheel', e => {
+      mainCv.addEventListener('wheel', (e) => {
         if (state.view !== '3d') return;
         e.preventDefault();
-        const factor = e.deltaY < 0 ? 1.09 : 0.92;
-        state.zoom3d = Math.max(0.45, Math.min(2.6, state.zoom3d * factor));
+        state.zoom3d = Math.max(0.65, Math.min(1.8, state.zoom3d * (e.deltaY > 0 ? 0.92 : 1.08)));
         renderAll();
       }, { passive: false });
-      mainCv.addEventListener('dblclick', () => {
-        if (state.view !== '3d') return;
-        state.yaw3d = -0.88;
-        state.el3d = 0.46;
-        state.zoom3d = 1.0;
-        renderAll();
+
+      // 一键复制机械交接参数单
+      document.getElementById('copyBtn').addEventListener('click', async () => {
+        const m = lastMetrics;
+        const spec = [
+          '【R2 视觉→机械 Livox MID-360 安装交接参数单（2026-12-12）】',
+          `1. 选定方案：${PRESETS[state.preset] ? PRESETS[state.preset].name : '自定义参数'}`,
+          '2. 基准坐标系：以底盘四轮着地行驶面为 Z=0，四舵轮主框中心为 XY=0；+X=干净无机构边（车头），+Y=左侧机械臂，-Y=右侧地块夹爪。',
+          `3. 光学中心目标坐标：X = ${state.x.toFixed(1)} mm，Y = ${state.y.toFixed(1)} mm，Z = ${state.z.toFixed(1)} mm（建议支架高度开腰型孔支持 430–460 mm 调节）。`,
+          `4. 安装倾角：绕 +Y 轴向车头 (+X) 俯倾 ${state.pitch.toFixed(1)}°（建议侧耳开 8°–15° 弧形微调槽，实测后锁死）。`,
+          `5. 支架与加工换算：安装方式为「${m.mountType}」；MID-360 底面中心位于 X = ${m.baseX.toFixed(1)} mm、Z = ${m.baseZ.toFixed(1)} mm（距上层铝管顶面 257.4 mm 净高 ${m.postH.toFixed(1)} mm）；外壳最高点 ${m.topZ.toFixed(1)} mm（距 700 mm 开赛限高余量 +${m.margin700.toFixed(1)} mm，免折叠）。`,
+          '6. 机身尺寸与孔位：65 × 65 × 60 mm（265 g），光心距底面 36.5 mm；底面 4×M3 孔距严格按 Livox 官方 3D STEP 图纸加工（锁深 ≤5 mm）。',
+          '7. 走线与刚度红线：航插尾线朝车尾 -X 出线并留 ≥40 mm 弯曲半径；全刚性硬连接+三角筋，严禁软减振垫；电控/封板压低至 Z≤320 mm；半球光窗四周零遮挡。',
+          '8. 中心净空核对：当前估算 115° 收折臂 arm_folded 在中心 Z=382–471 mm 与居中 440 mm 雷达冲突；请优先确认左侧臂可改为靠 +Y 侧收折，若无法让位则启用 M1 前横梁 (+275, 0, 400 mm / 15°) 兜底。'
+        ].join('\n');
+        const statusEl = document.getElementById('copyStatus');
+        try {
+          await navigator.clipboard.writeText(spec);
+          statusEl.textContent = '已复制到剪贴板，可直接粘贴发给机械组！';
+        } catch {
+          const ta = document.createElement('textarea');
+          ta.value = spec;
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          ta.remove();
+          statusEl.textContent = '已复制参数单（兼容模式）。';
+        }
+        setTimeout(() => { statusEl.textContent = ''; }, 3500);
       });
 
-      // 监听系统暗色模式实时切换
-      const mq = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
-      if (mq && mq.addEventListener) mq.addEventListener('change', renderAll);
       window.addEventListener('resize', renderAll);
-
-      // 动画循环
-      function tick() {
-        if (state.anim) {
-          state.phase += 0.035;
-          renderAll();
-        }
-        requestAnimationFrame(tick);
-      }
-
       renderAll();
-      requestAnimationFrame(tick);
+      ensureLoop();
     })();
   </script>
 </body>

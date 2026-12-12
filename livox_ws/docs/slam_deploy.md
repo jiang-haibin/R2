@@ -449,3 +449,34 @@ map → odom                     仅旧地图定位模式，由定位器发布
 当前可确认的是源码结构与接口设计可行；仍待确认的是共同环境编译、传感器时间、地图质量、车体标定、重定位成功率及整车稳定性。没有现场旧地图时只能另做已知起点初始化与漂移校正方案，不能认为换成 MID-360 或共用工程就自动免预建图。
 
 本轮仅维护这份 FAST-LIO2 指南和 [Point-LIO 指南](point_lio_guide.md)，保留驱动历史记录；未创建或保留运行脚本与配置工程。
+
+---
+
+## 9. 2026-12-12 冻结先验图模式（Prior-Map FAST-LIO2）合入说明
+
+为解决无外墙或朝向空旷区域时的长期漂移问题，2026-12-12 经用户授权在上位机3 正式 `/home/rc/lio_ws/src/FAST_LIO_ROS2/src/laserMapping.cpp` 中合入静态先验地图冻结模式，并使用 `bash ~/lio_ws/scripts/build_ros.sh --packages-select fast_lio` 隔离编译通过（`40.7 s`，合入后文件 SHA-256 前 16 位 `209eb5bb08304e6d`）。原版源码与完整 diff 补丁备份于上位机3 `/home/rc/robot_data/deployment/prior-fastlio-merge-20261212/{laserMapping.cpp.orig,prior_fastlio.patch}`。
+
+### 9.1 源码改造清单（`lio_ws/src/FAST_LIO_ROS2/src/laserMapping.cpp`）
+
+1. **全局变量与 ROS 2 参数声明/读取**（`L124–L129`、`L849–L854`、`L891–L896`）：新增 6 个 `prior.*` 参数，默认关闭且门限维持 `5.0`，保证不开启时与原版行为逐字节一致。
+2. **IESKF 平面近邻最大平方距离参数化**（`L723`）：将 `h_share_model()` 中硬编码的 `pointSearchSqDis[NUM_MATCH_POINTS - 1] > 5` 替换为 `> prior_max_match_sq_dist`，冻结先验模式下收紧至 `0.64`（`0.8 m` 半径），抑制动态抱石、人墙或空旷区远点跨区误匹配。
+3. **禁用局部滑窗裁图**（`L1017`）：改为 `if (!freeze_prior_map) lasermap_fov_segment();`，保留完整先验场图。
+4. **首帧静态先验 `ikd-Tree` 初始化**（`L1027–L1068`）：当 `freeze_prior_map && !prior_map_path.empty()` 时，首帧通过 `pcl::io::loadPCDFile` 载入 `PointXYZI` 先验点云，依据 `prior.init_pos/quat` 构造 `T_map_camera_init` 并做逆变换 `p_c = R_cm * (p_m - t_mc)` 映射至 `camera_init`，再按 `prior.voxel_size` 体素滤波一次性构建静态 `ikdtree`。
+5. **禁用增量写图实现冻结**（`L1135`）：改为 `if (!freeze_prior_map) map_incremental();`，每帧仅执行 IMU 前向传播 + IESKF 点面紧耦合更新而不向地图追加新点。
+
+### 9.2 新增 ROS 2 参数与默认兼容性
+
+| 参数名 | 默认值 | 说明 |
+| --- | --- | --- |
+| `prior.freeze_map` | `false` | 冻结先验地图总开关；默认 `false` 时 **100% 退化为原版 FAST-LIO2**，不影响实机日常扫图与历史启动入口 |
+| `prior.map_path` | `""` | 赛前先验 `.pcd` 绝对路径（`PointXYZI`） |
+| `prior.voxel_size` | `0.06` | 构建静态 `ikd-Tree` 前的体素降采样分辨率（m；仿真验证推荐 `0.05`） |
+| `prior.max_match_sq_dist` | `5.0` | IESKF 平面近邻最大平方距离门限（`m²`；默认 `5.0` 与原版完全一致；冻结先验模式下推荐收紧至 `0.64` 即 `0.8 m` 半径，防止空旷区或动态地石跨区误匹配） |
+| `prior.init_pos` | `[0.0, 0.0, 0.0]` | 初始时刻雷达光心在 `map` 下的位置 `t_map_camera_init`（`[x, y, z]`，单位 m） |
+| `prior.init_quat` | `[0.0, 0.0, 0.0, 1.0]` | 初始时刻雷达光心在 `map` 下的姿态四元数 `q_map_camera_init`（`[qx, qy, qz, qw]`） |
+
+### 9.3 联动接入与实机迁移边界
+
+- **仿真侧联动接入**：`r2_sim_ws/launch/field.launch.py` 在 `prior_fastlio:=true`（默认）时自动按出生位姿与雷达外参计算 `T_map_camera_init` 注入上述参数，并与旧双层 `prior_pcd_reloc`（`--legacy-reloc`）保持互斥并存；`lio_odom_bridge.py` 直接将 `/Odometry` 经固定 `T_map_camera_init` 输出为 `map → odom → base_link` 及 `/r2_nav/odom`，不再叠加外挂点云重定位节点。
+- **验收数据（2026-12-12 上位机3 域 `87`）**：居中 `44 cm / 10°` + `prior_fastlio` 完成 37 步 3D 物理双公共区落石闭环（`dual_shared_place.yaml`），交接区 `-90°` 朝空旷抓石真值误差 `0.55–0.57 cm`，南/北双块均 `0.0°` 落入 `500 mm` 绿框得分（余量 `+2.12 / +4.19 cm`）。
+- **实机启用前提（待验证）**：真车人工摆车存在约 `5–10 cm / 3–5°` 初值偏置，正式实机启用前必须补齐开机静置粗对齐（或首帧初值配准注入 `prior.init_pos/quat`），并确保赛前扫图 `.pcd` 已剔除动态人墙/石块且精确调平至场地 `map`。

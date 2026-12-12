@@ -94,9 +94,45 @@ ros2 launch ~/lio_ws/launch/scan.launch.py [algorithm:=fast|point] [save_pcd:=tr
 | **环境加载** | `source ~/lio_ws/scripts/activate_ros.sh` | 底层调用 `~/scripts/ros_env.sh --profile real`，一次性加载 Humble + `livox_ws` + `lio_ws`，默认锁实机域 `81`、`ROS_LOCALHOST_ONLY=1`（`~/livox_ws/scripts/activate_ros.sh` 只加载驱动不含定位包） |
 | **CustomMsg 驱动**（给算法用） | `ros2 launch livox_ros_driver2 msg_MID360_launch.py` | `xfer_format=1`，发 `livox_ros_driver2/msg/CustomMsg`，不启 RViz；FAST / Point 必须用这种格式 |
 | **PointCloud2 驱动**（单看原始点云） | `ros2 launch livox_ros_driver2 rviz_MID360_launch.py` | `xfer_format=0`，发标准 `PointCloud2`（`livox_frame`）并自带 RViz；**纯驱动不发 `/tf`**（RViz 提示 `No tf data` 属正常），且**不能与定位算法或 `scan.launch.py` 同时开** |
-| **FAST-LIO2 节点** | `ros2 run fast_lio fastlio_mapping --ros-args --params-file "$HOME/lio_ws/config/fastlio/mid360.yaml"` | `save_pcd:=true` 等价于追加 `-p publish.map_en:=true -p pcd_save.pcd_save_en:=true -p map_file_path:=<路径>`；支持 `prior.freeze_map:=true` 冻结先验图定位（默认 `false` 不影响扫图） |
+| **FAST-LIO2 节点** | `ros2 run fast_lio fastlio_mapping --ros-args --params-file "$HOME/lio_ws/config/fastlio/mid360.yaml"` | `save_pcd:=true` 等价于追加 `-p publish.map_en:=true -p pcd_save.pcd_save_en:=true -p map_file_path:=<路径>`；支持冻结先验图定位（见下节 2.2，默认 `prior.freeze_map:=false` 不影响扫图） |
 | **Point-LIO 节点** | `ros2 run point_lio pointlio_mapping --ros-args --params-file "$HOME/lio_ws/config/pointlio/mid360.yaml"` | `save_pcd:=true` 等价于追加 `-p pcd_save.pcd_save_en:=true`（退出写到 `~/lio_ws/src/Point-LIO/PCD/scans.pcd`） |
 | **RViz 界面** | `rviz2 -d "$HOME/lio_ws/config/scan.rviz"` | 兼容两套算法的 `/cloud_registered` 与 `/path`（勿用 `point_lio` 自带的 ROS 1 旧版 `loam_livox.rviz`） |
+
+### 2.2 冻结先验图定位模式（`Prior-Map FAST-LIO2`，2026-12-12 合入）
+
+针对赛场无外墙、雷达朝向空旷区域时增量建图 `FAST-LIO2` 易发生长期漂移的问题，2026-12-12 已将**单系统冻结先验图模式**合入源码 [`src/FAST_LIO_ROS2/src/laserMapping.cpp`](src/FAST_LIO_ROS2/src/laserMapping.cpp)（原版与补丁备份于上位机3 `/home/rc/robot_data/deployment/prior-fastlio-merge-20261212/`）。
+
+**源码 5 处核心修改（`laserMapping.cpp`）**：
+1. **新增 6 个 ROS 2 参数声明与读取**（`L124–L129`、`L849–L854`、`L891–L896`）：默认 `prior.freeze_map=false`、`prior.max_match_sq_dist=5.0`，关闭时 **100% 退化为原版 FAST-LIO2**，不影响日常扫图。
+2. **首帧预加载先验 PCD 并构建静态 `ikd-Tree`**（`L1027–L1068`）：开启 `prior.freeze_map=true` 且指定 `prior.map_path` 后，节点首帧直接加载场地 `.pcd`（`PointXYZI`），按 `inv(T_map_camera_init)`（由 `prior.init_pos` / `prior.init_quat` 给出）变换到 `camera_init` 坐标系，经 `prior.voxel_size` 体素降采样后一次性调用 `ikdtree.Build(...)`。
+3. **关闭滑窗删除**（`L1017`）：`if (!freeze_prior_map) lasermap_fov_segment();`，防止先验点云被局部滑动窗口裁掉。
+4. **关闭增量写图实现地图冻结**（`L1135`）：`if (!freeze_prior_map) map_incremental();`，使每一帧都在 IESKF 迭代内部直接对冻结的场地静态先验地图做紧耦合点面残差更新，彻底消除增量漂移、动态地石污染地图以及外挂重定位后端的跳变与延迟。
+5. **可配置平面近邻距离门限**（`L723`）：将原硬编码 `pointSearchSqDis[...] > 5` 改为 `> prior_max_match_sq_dist`；冻结先验模式下推荐收紧至 `0.64`（`0.8 m` 半径），抑制抱石/动态遮挡或空旷远点跨区误匹配。
+
+**新增参数表**：
+
+| 参数名 | 默认值 | 冻结先验推荐值 | 说明 |
+| --- | --- | --- | --- |
+| `prior.freeze_map` | `false` | `true` | 冻结先验图总开关（`false` 时完全等价原版 FAST-LIO2） |
+| `prior.map_path` | `""` | `<场地.pcd绝对路径>` | 赛前先验点云路径（`PointXYZI`） |
+| `prior.voxel_size` | `0.06` | `0.05` | 构建静态 `ikd-Tree` 的体素分辨率（m） |
+| `prior.max_match_sq_dist` | `5.0` | `0.64` | IESKF 平面近邻最大平方距离门限（`m²`，`0.64` 即 `0.8 m`） |
+| `prior.init_pos` | `[0.0, 0.0, 0.0]` | `[x, y, z]` | 初始雷达光心在 `map` 中的位置 `t_map_camera_init`（m） |
+| `prior.init_quat` | `[0.0, 0.0, 0.0, 1.0]` | `[qx, qy, qz, qw]` | 初始雷达光心在 `map` 中的姿态四元数 `q_map_camera_init` |
+
+**独立启动示例（供仿真/实机调试）**：
+```bash
+source ~/lio_ws/scripts/activate_ros.sh
+ros2 run fast_lio fastlio_mapping --ros-args \
+  --params-file "$HOME/lio_ws/config/fastlio/mid360.yaml" \
+  -p prior.freeze_map:=true \
+  -p prior.map_path:="$HOME/r2_sim_ws/maps/field.pcd" \
+  -p prior.voxel_size:=0.05 \
+  -p prior.max_match_sq_dist:=0.64 \
+  -p prior.init_pos:="[-4.40, -5.00, 0.44]" \
+  -p prior.init_quat:="[0.0, 0.087156, 0.0, 0.996195]"
+```
+> **实机启用边界**：仿真中 `r2_sim_ws/launch/field.launch.py` 会按出生位姿和雷达外参自动计算 `prior.init_pos/quat`（`localization: prior_fastlio` 为当前仿真默认）；实机赛场因人工摆车存在约 `5–10 cm / 3–5°` 初值偏差，真车启用前需补齐开机静置粗对齐并保证赛前扫图 `.pcd` 已清理动态人墙且与 `map` 精确调平。详情见 [FAST-LIO2 部署与冻结先验图改造记录](../livox_ws/docs/slam_deploy.md#9-2026-12-12-冻结先验图模式prior-map-fast-lio2合入说明)。
 
 ---
 
