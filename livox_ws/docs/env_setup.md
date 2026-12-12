@@ -1,10 +1,10 @@
 # MID-360 安装、配置与排查
 
-上位机3日常启停使用 [MID-360 使用说明](README.md)。本页用于从零装机、换雷达、排查数据，以及录包回放。2026-09-27 的接入和 2026-11-30 的驱动修复均有独立记录。[首次接入](env_setup.md) · [正式部署与复验](slam_deploy.md#正式部署与复验)
+上位机3日常启停使用 [MID-360 使用说明](README.md)。本页用于从零装机、换雷达、排查数据，以及录包回放。2026-11-30 的驱动退出修复与复验记录见 [正式部署与复验](slam_deploy.md#正式部署与复验)。
 
 ## 1. 当前前提与版本
 
-上位机3为 Ubuntu 22.04.5 / amd64，账户 `rc`，家目录 `/home/rc`。2026-11-30 实测雷达专用有线口为 `enp3s0`。日常使用的 `~/lio_ws/scripts/activate_ros.sh` 会一起加载 Humble、Livox 和定位包。从零搭建时，在定位包安装好之前，可用 `~/livox_ws/scripts/activate_ros.sh` 单独确认驱动安装。[硬件记录](../../hardware.md) · [软件记录](../../software_status.md)
+上位机3为 Ubuntu 22.04.5 / amd64，账户 `rc`，家目录 `/home/rc`。2026-11-30 实测雷达专用有线口为 `enp3s0`。日常使用的 `~/lio_ws/scripts/activate_ros.sh` 会一起加载 Humble、Livox 和定位包。从零搭建时，在定位包安装好之前，可用 `~/livox_ws/scripts/activate_ros.sh` 单独确认驱动安装。[仓库总览](../../README.md) · [软件架构](../../docs/architecture.md)
 
 上位机3使用以下版本。
 
@@ -47,7 +47,7 @@ ls -l /usr/local/lib/liblivox_lidar_sdk* /usr/local/include/livox_lidar* 2>/dev/
 
 有安装区时预期 ROS 为 `humble` / `2`。发现已有源码、配置或 SDK 库时，先核对版本和现场改动。第 4、5 节的克隆命令用于全新 Livox 环境。
 
-如 `/opt/ros/humble/setup.bash` 不存在，先按 [上位机3首次部署手册](../upper_computer_3_initial_deployment/README.md) 的 ROS 安装章节完成基础环境；已安装 Humble 时跳过安装 ROS，不运行 FishROS，也不另装 ROS 1。
+如 `/opt/ros/humble/setup.bash` 不存在，先按 ROS 2 Humble 官方 Debian 安装指南与 [仓库环境配置说明](../../README.md#5-本地电脑仿真环境配置指南) 完成基础环境；已安装 Humble 时跳过安装 ROS，不运行 FishROS，也不另装 ROS 1。
 
 ## 3. 准备工具与目录
 
@@ -82,7 +82,7 @@ git rev-parse HEAD
 git describe --tags --exact-match
 ```
 
-第 5 节的脚本会在 Livox 工作空间内构建组件专用 SDK。9 月安装到 `/usr/local` 的 SDK 历史配置见[接入记录](env_setup.md)。[SDK2 v1.3.1](https://github.com/Livox-SDK/Livox-SDK2/tree/v1.3.1)
+第 5 节的脚本会在 Livox 工作空间内构建组件专用 SDK（早期 9 月安装到 `/usr/local` 的系统级 SDK 仅留作历史兼容，不再作为驱动构建入口）。[SDK2 v1.3.1](https://github.com/Livox-SDK/Livox-SDK2/tree/v1.3.1)
 
 ## 5. 构建 ROS 2 驱动
 

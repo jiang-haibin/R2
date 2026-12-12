@@ -6,11 +6,11 @@
 
 ## 1. 与官方原装 Nav2 的 5 处关键区别
 
-1. **无 AMCL**：`nav2.launch.py` 仅单启 `map_server` + 生命周期管理，由外部定位（仿真阶段 1 `sim_ideal_odom` / 阶段 2 与实车 `lio_bringup` + 旧图匹配）单发布 `map → odom → base_link`。
+1. **无 AMCL**：`nav2.launch.py` 仅单启 `map_server` + 生命周期管理，由外部定位（仿真默认冻结先验图 `Prior-Map FAST-LIO2` / 对照 `sim_ideal_odom` / 实车 `lio_bringup`）单发布 `map → odom → base_link`。
 2. **极简行为树删 `BackUp` / `Spin`**：加载 `config/bt_navigate_simple.xml`，彻底禁止遇阻向车尾雷达盲区倒车或原地自旋；遇阻直接失败上报交 `r2_task` 切 `MODE_STOP`。
 3. **动态矩形 `footprint`**：禁用圆形 `robot_radius`，改用矩形多边形（当前暂按 `0.65 × 0.65 m` 外廓 + `0.02 m` padding，机械出图后按实测替换）与 `allow_unknown: false` 防越台沿。
-4. **STVL 时间衰减消鬼影**：高台四周无远墙，开 `use_stvl:=true` 时局部层改用 `SpatioTemporalVoxelLayer`（`voxel_decay: 0.8 s`、`clearing: false`），配合 `cloud_filter` 在 `base_footprint` 截 `z_rel ∈ [0.08, 1.20] m` 并执行 `Self-CropBox` 剔除车体/抱石点。
-5. **舵轮全向 DWB + 错开 `/cmd_vel_nav` 撞名**：启用 `vy ∈ [-0.25, +0.25] m/s`，速度上限与 `r2_mcu/config/mcu.yaml` 对齐；重映射为 `controller_server → /cmd_vel_nav_raw → velocity_smoother → /cmd_vel_nav → r2_mcu`。
+4. **STVL 时间衰减消鬼影**：高台四周无远墙，开 `use_stvl:=true` 时局部层改用 `SpatioTemporalVoxelLayer`（`voxel_decay: 0.8 s`、`clearing: false`），配合 `cloud_filter` 在 `base_footprint` 截 `z_rel ∈ [0.08, 1.20] m` 并执行包络盒过滤剔除车体与右侧抱石点（保留车外交接区与已建石塔）。
+5. **舵轮全向 DWB 分档限速 + 错开 `/cmd_vel_nav` 撞名**：启用全向横移 `vy`，支持 `speed_profile:=auto` 按地图自动分档（台上 `L1`/`L2` 默认 `±0.50 m/s, 1.10 rad/s`，台下 `ground` 自动升至 `±0.80 m/s, 1.50 rad/s`，高速测试 `fast` `±1.20 m/s, 2.20 rad/s`，上限与 `r2_mcu/config/mcu.yaml` 对齐）；重映射为 `controller_server → /cmd_vel_nav_raw → velocity_smoother → /cmd_vel_nav → r2_mcu`。
 
 ## 2. 构建与启动
 
@@ -38,9 +38,11 @@ ros2 launch r2_nav nav2.launch.py \
 | `params_file` | `<r2_nav>/config/nav2_l1.yaml` | 裁剪版主参数文件 |
 | `use_sim_time` | `true` | 仿真用 `true`，上实车改为 `false` |
 | `use_stvl` | `false` | 设为 `true` 叠加 `nav2_stvl_override.yaml` 并拉起 `cloud_filter` |
+| `speed_profile` | `auto` | 速度档位：`auto`（`ground.yaml` 用 `0.80 m/s`，台上用 `0.50 m/s`）/ `platform` / `ground` / `fast`（`1.20 m/s`） |
 | `lidar_points_topic` | `/livox/lidar/points` | `cloud_filter` 订阅的输入 `PointCloud2` 话题 |
-| `carrying_block` | `false` | 是否默认开启右侧（`-Y`）`350 mm` 抱石 `Self-CropBox` 自裁盒 |
+| `carrying_block` | `false` | 是否默认开启右侧（`-Y`）`350 mm` 抱石包络盒 |
 | `autostart` | `true` | 是否由 `lifecycle_manager_navigation` 自动配置并激活全部 5 个节点 |
+| `lifecycle_delay_sec` | `1.5` | 生命周期管理器延迟激活秒数（避免与前置节点启动竞态） |
 
 ## 3. 常用运行操作
 
@@ -56,10 +58,10 @@ ros2 service call /map_server/load_map nav2_msgs/srv/LoadMap "{map_url: '$HOME/r
 ros2 service call /global_costmap/clear_entirely_global_costmap nav2_msgs/srv/ClearEntireCostmap '{}'
 ros2 service call /local_costmap/clear_entirely_local_costmap nav2_msgs/srv/ClearEntireCostmap '{}'
 
-# 4. 运行中动态切换空爪 / 抱石点云自裁盒（use_stvl:=true 时有效；抬升叠塔时可热调 block_box 的 Z 区间）
+# 4. 运行中动态切换空爪 / 抱石点云包络盒（use_stvl:=true 时有效；先调 block_box 再开 carrying_block）
+ros2 param set /cloud_filter block_box "[-0.25, 0.25, -0.73, -0.23, 0.03, 0.88]"
 ros2 param set /cloud_filter carrying_block true
 ros2 param set /cloud_filter carrying_block false
-ros2 param set /cloud_filter block_box "[-0.21, 0.21, -0.69, -0.27, 0.35, 0.82]"
 ```
 
 ## 4. 离线自检与常见问题排查
@@ -76,5 +78,5 @@ ros2 param set /cloud_filter block_box "[-0.21, 0.21, -0.69, -0.27, 0.35, 0.82]"
 
 ## 5. 交互式原理图解（离线浏览器直接打开）
 
-- [`docs/interactive/dependency_dag.html`](../../../../docs/interactive/dependency_dag.html)：R2 扫图 → 定位 → Nav2 → `r2_mcu` 节点与话题/TF 依赖拓扑图（点击节点高亮上下游前驱与后继）。
-- [`docs/interactive/nav_sandbox.html`](../../../../docs/interactive/nav_sandbox.html)：全流程多坐标系交互沙盒（四幕演示赛前扫图对齐 `map`、启动与 TF 建立、Nav2 导航发速、动态漂移与重定位拉回；支持切换 `map`/`odom`/`base_link`/`mid360` 网格与实时观察车体坐标、速度指令）。
+- [`docs/interactive/dependency_dag.html`](../../../docs/interactive/dependency_dag.html)：R2 扫图 → 定位 → Nav2 → `r2_mcu` 节点与话题/TF 依赖拓扑图（点击节点高亮上下游前驱与后继）。
+- [`docs/interactive/nav_sandbox.html`](../../../docs/interactive/nav_sandbox.html)：全流程多坐标系交互沙盒（四幕演示赛前扫图对齐 `map`、启动与 TF 建立、Nav2 导航发速、动态漂移与重定位拉回；支持切换 `map`/`odom`/`base_link`/`mid360` 网格与实时观察车体坐标、速度指令）。

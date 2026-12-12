@@ -1,8 +1,9 @@
-# R2 点云定位与避障：排除脏数据干扰计划
+# R2 点云定位与避障：脏数据过滤与动态包络盒方案
 
-制定日期：2026-11-28。文档性质：**待实施技术计划**（本次仅制定方案与验收标准，尚未修改上位机3 `/home/rc/lio_ws`、`/home/rc/r2_ws` 或 `/home/rc/r2_sim_ws` 的运行代码与参数）。
+初版制定：2026-11-28；最近状态更新：**2026-12-12**。  
+文档性质：**部分已落地（防线 2 车体/抱石动态包络盒已合入 `FAST-LIO2` 与 `r2_nav` 并完成仿真验收；实车 10 秒点云包络标定工具已上线；防线 3 赛前离线底图清洗与在线场界外扩框待赛前实地扫图验证）**。
 
-关联文档：[上位机整体架构](../../docs/architecture.md) · [MID-360 统一 lio_ws 部署指南](slam_deploy.md) · [国赛场地仿真扫图](../../r2_sim_ws/README.md)。
+关联文档：[上位机整体架构](../../docs/architecture.md) · [MID-360 统一 lio_ws 部署指南](slam_deploy.md) · [国赛场地仿真手册](../../r2_sim_ws/README.md) · [实车包络标定工具](../../r2_ws/README.md#场景-5实车--仿真-10-秒点云活动包络盒标定tool)。
 
 ## 2026-11-29 比赛现场裁剪建议
 
@@ -14,7 +15,7 @@
 
 ## 1. 背景与事实依据
 
-2026-12-02 用户确认：**两套 MID-360 安装倾角与高度评估观点并列保留，待机械结构图确定后再仿真复核选定**——① **前上方刚性安装模型**（装于车体前上横梁、下方抱 `350 mm` 地石、后方机构略低、剔除 `8 cm` 矮边体素拟合失效并防江阴场外动态人墙）推荐向车头前倾 **`20°`（`15°–23°` 可调）**、光心高 **`58–63 cm`（中心 `60 cm`）**；② **居中简化外廓模型**（车体中心安装、光窗外露、将含 `8 cm` 矮木边在内的 43 个碰撞盒计为理想刚性面做静态配准）建议向车头前倾 **`10°`、光心高 `44 cm`（`43–46 cm` 可调）**。场内模型和假设的场外环境应分别核对，下文过滤框架同时兼容两组候选安装参数。
+2026-12-12 在上位机3 完成 60 组定位消融与 24 组真实 9-STL 自遮挡＋抱石双公共区落石闭环实测后，用户确认优选**正装居中 `44 cm / 10°`（光心距轮底行驶面 `440 mm`，若车体中心净空受限则零改支架回退前装 `40 cm / 15°`）＋冻结先验图 `Prior-Map FAST-LIO2`**；原 2026-12-02 前上方 `20° / 60 cm` 候选在背对 L2 作业时因后向盲区发散失败，不再优先推荐。下文过滤框架默认以居中 `44 cm / 10°` 为主口径，同时兼容前装 `40 cm / 15°` 兜底与任意外参配置。
 
 ### 1.1 场地模型、干扰假设与配置记录
 1. **本项目 V3 场地模型的固定结构特征**：内框为 `11.0 × 11.0 m`，木边框位于 `±5.50 ~ ±5.55 m`，高 `0.08 m`。L1 平台边缘位于 `±3.00 m`（顶高 `0.60 m`），传递区与斜坡外缘到 `±4.00 m`，L2 平台边缘到 `±1.50 m`（顶高 `0.90 m`）。场地正中心 `(0, 0)` 的 L2 中央柱基顶高 `1.70 m`（北侧 `(0, 4.25)` 另有 `0.50 m` 柱基），是全场跨区域可见性最好的核心竖直特征；配合任一直边立面即可消除绕柱旋转自由度。
@@ -22,10 +23,10 @@
    - **边线近侧（边线外约 `0 ~ 2 m`）**：仅在本方启动区外侧有操作手站位，另有 1~2 名执裁裁判沿边线走动，占角较小；
    - **隔离带外人墙与并排邻场（边线外约 `3 ~ 9 m`）**：赞助商广告围挡与隔离通道后方才有密集观赛人员及评委席，通道另一侧（约 `3 ~ 5 m` 外）并排布置相邻比赛场地；
    - **二楼满座阶梯看台（外围 `15 ~ 25 m`）**：高 `2.5 ~ 10 m` 的环抱式看台在比赛期间坐满观众并伴随大旗挥动。
-3. **现有默认配置尚未设防**：
-   - 当前仿真配置 [`mid360_fastlio.yaml`](../../r2_sim_ws/config/mid360_fastlio.yaml) 中 `blind: 0.15`（球半径仅 `15 cm`）、`det_range: 40.0`；
-   - 候选重定位配置（见 [算法部署指南第 6.2 节](slam_deploy.md#62-原生阶段的参数和运行)）默认 `scan_max_range: 100.0`。
-   - 旧稿在 20° 工况下记有“场外点超过 80%”“场边动态点超过两千”等描述。当前项目内未找到对应的场外场景与逐帧统计，现场占比待真机录包核验。靠边时场外人员可能比场内地标更近，单一距离上限无法区分二者。
+3. **当前配置进展与仍待实机补防项**：
+   - 仿真默认 [`mid360_fastlio.yaml`](../../r2_sim_ws/config/mid360_fastlio.yaml) 已于 2026-12-08 调优为 `G2_fine_balanced`（`blind: 0.15`、`det_range: 20.0`、`point_filter_num: 1`、`filter_size_surf: 0.06`、`filter_size_map: 0.10`）；
+   - **已落地防线 2**：2026-12-12 已在 `FAST_LIO_ROS2` 预处理入口合入 `envelope.*` 动态包络盒（车体常驻盒 + 抱石热更新盒），并与 `r2_nav` `/cloud_filter` 同步联动；同时冻结先验图 `prior.max_match_sq_dist=0.64` 可在 IESKF 内部天然拒收图外静止石块与远端异常点；
+   - **仍待实机核验**：真实赛场外围人墙、并排邻场与看台回波占比须在真机录包后核验，再决定赛前离线清洗范围与是否启用在线外扩场界缓冲框（备选 `lidar_localization_ros2` 模板默认 `scan_max_range: 100.0`）。
 
 ### 1.2 四类待排除脏数据及危害汇总
 
@@ -49,9 +50,9 @@ MID-360 原始输入 (/livox/lidar CustomMsg, 保留逐点 offset_time)
    │
    ▼ 车体系剔除已标定的自体回波，活动机构按当前状态选用包络
    │
-   ▼ FAST-LIO2 前端输出连续里程计和去畸变点云
-   ├──▶ NDT 旧图匹配：使用赛前清洗底图，在线场界框为可选对照
-   └──▶ Nav2 近场障碍：独立保留会进入车体运动范围的观测
+   ▼ FAST-LIO2 前端（冻结先验图 Prior-Map FAST-LIO2 靠 sq_dist=0.64 拒收图外石块与异物，输出连续里程计与去畸变点云）
+   ├──▶ 赛前离线清洗底图（clean_map.pcd，必要时叠加在线 ±6.00 m 外扩缓冲框对照）
+   └──▶ Nav2 近场障碍（r2_nav cloud_filter + STVL，滤除随车包络盒但完整保留场上石块与石塔）
 
 赛前 raw.pcd → 标定场地坐标 → 按实测固定结构选点 → clean_map.pcd
 ```
@@ -62,11 +63,11 @@ MID-360 原始输入 (/livox/lidar CustomMsg, 保留逐点 offset_time)
    - 按三维距离 $r=\|\mathbf{p}_L\|_2$ 检查盲区和可选量程上限。本次对照的近端阈值取 `0.15 m`，远端分别取 `40 m` 和 `10 m`。
    - `10 m` 是距离截断对照值。模型中 11 m 见方的场地对角线约 15.6 m。应按实际路线和可见结构验证上限，原始录包保留完整量程。
 
-2. **防线 2：车体系内盒挖空 `Self-CropBox`（`base_link`，剔除盒内）**
+2. **防线 2：车体系包络盒裁剪（`base_link`，剔除盒内，2026-12-12 已合入仿真与 `FAST_LIO_ROS2`）**
    - 变换公式：利用刚性安装标定外参 $\mathbf{T}_{BL} = (\mathbf{R}_{BL}, \mathbf{t}_{BL})$ 将雷达点转至车体系：
      $$\mathbf{p}_B = \mathbf{R}_{BL} \mathbf{p}_L + \mathbf{t}_{BL}$$
-   - 剔除条件：若 $\mathbf{p}_B \in [x_{\min}^B, x_{\max}^B] \times [y_{\min}^B, y_{\max}^B] \times [z_{\min}^B, z_{\max}^B]$，直接丢弃。
-   - 以实测底盘、夹爪、抱石当前占据的体积为依据。无论最终采用 `10° / 44 cm`（居中）还是 `20° / 60 cm`（前上方）试装，均须分别验证空载与抱石时的自体点和近处台阶，过大的全行程包络可能遮掉真实障碍。
+   - 剔除条件：若 $\mathbf{p}_B$ 落入常驻车体包络盒 `body_box`，或持石阶段（`carrying_block=true`）落入动态抱石包络盒 `block_box`，直接丢弃；未持石或释放落稳后立刻关闭 `block_box`，确保车外交接区待抓地石与公共区已建石塔完整保留。
+   - 仿真已按真车 STL 实测外廓校准为居中 `44 cm / 10°` 与右侧 `-Y` 抱石口径；实车装机后用 `r2_ws/tool/run_measure_envelope.sh --mode diff` 实测替换各轴边界，并验证底面 `z_min ≥ 0.03 m` 防误裁地板/斜坡。
 
 3. **防线 3：场地系外盒保留 `Field-CropBox`（`map`，外扩缓冲保留盒内）**
    - 坐标系约定：`map` 原点位于场地正中心，`+X` 东、`+Y` 北、`+Z` 竖直向上（红蓝双方外框完全中心对称，切换阵营无需修改裁剪框）。
@@ -83,24 +84,16 @@ MID-360 原始输入 (/livox/lidar CustomMsg, 保留逐点 offset_time)
 
 两种候选实现都需要保留通过筛选的点的逐点时间。
 
-- **方式 A（推荐，零通信开销）**：在 `lio_ws/src/FAST_LIO_ROS2/src/preprocess.cpp` 的 `Preprocess::avia_handler` 中增加距离上限与车体包络盒参数（补丁纳入版本记录）：
+- **方式 A（已落地，零通信开销）**：2026-12-12 已在 `lio_ws/src/FAST_LIO_ROS2/src/preprocess.{h,cpp}`（`avia_handler` 与 `mid360_handler`）及 `laserMapping.cpp` 中正式合入 `envelope.*` 动态包络盒过滤与运行期参数热更新（补丁脚本见 `r2_sim_ws/tools/patch_fastlio_envelope.py`，详细改造见 [部署指南第 10 节](slam_deploy.md#10-2026-12-12-预处理动态包络盒与看图模式-laser_map-清理合入说明)）：
 
 ```cpp
-// FAST_LIO_ROS2/src/preprocess.cpp (avia_handler 循环内)
-Eigen::Vector3d p_L(pl_orig.points[i].x, pl_orig.points[i].y, pl_orig.points[i].z);
-const double r_sq = p_L.squaredNorm();
-if (r_sq < blind * blind || r_sq > max_range * max_range) {
-    continue;  // 剔除盲区与超出本次配置量程的点
-}
-
-if (self_crop_enable) {
-    // 防线 2：转入 base_link 挖除底盘、门架与下方动态抱石包络
-    const Eigen::Vector3d p_B = R_base_lidar * p_L + t_base_lidar;
-    if (p_B.x() > self_min.x() && p_B.x() < self_max.x() &&
-        p_B.y() > self_min.y() && p_B.y() < self_max.y() &&
-        p_B.z() > self_min.z() && p_B.z() < self_max.z()) {
-        continue;
-    }
+// lio_ws/src/FAST_LIO_ROS2/src/preprocess.cpp（is_in_envelope 核心逻辑）
+const double bx = env_R[0]*x + env_R[1]*y + env_R[2]*z + env_t[0];
+const double by = env_R[3]*x + env_R[4]*y + env_R[5]*z + env_t[1];
+const double bz = env_R[6]*x + env_R[7]*y + env_R[8]*z + env_t[2];
+if (body_box_valid && in_box(bx, by, bz, body_box)) return true;          // 常驻车体包络盒
+if (envelope_carrying_block && block_box_valid && in_box(bx, by, bz, block_box)) {
+    return true;                                                           // 动态抱石包络盒（支持运行期热更新）
 }
 ```
 
@@ -141,12 +134,12 @@ if use_live_field_crop and prior_pose_valid:
 
 ### 3.4 配置文件拟修改清单
 
-| 配置文件 | 参数项 | 现有/模板值 | 计划修改值 | 目的 |
+| 配置文件 | 参数项 | 现有/当前值 | 计划/实车调整项 | 目的 |
 | --- | --- | --- | --- | --- |
-| `lio_ws/config/fastlio/mid360.yaml` | `mapping.det_range` | 仿真配置为 `40.0`，实机加载值另查 | 沿用已验配置 | 该分支用此量移动局部地图窗口，逐点量程过滤要在输入端单独实现。[固定版本实现](https://github.com/Ericsii/FAST_LIO_ROS2/blob/2fffc570a25d0df172720bac034fbdb6a13d2162/src/laserMapping.cpp#L237) |
-| `lio_ws/config/localization.yaml` | `scan_max_range` | 候选模板 `100.0` | 用同一录包对照后选定 | 检查远景影响及场内地标保留情况 |
-| `lio_ws/config/localization.yaml` | `map_path` | 原始 `map.pcd` | 清洗副本 `clean_map.pcd` | 赛前复核边框、固定地标及临时物残影 |
-| `lio_ws/config/filter.yaml`（待建） | `self_crop_box` / `field_crop_box` | 无 | 见第 5 节参数表 | 统一管理车体内盒与赛场外盒边界 |
+| `r2_sim_ws/config/mid360_fastlio.yaml` | `mapping.det_range` | 仿真当前已为 `20.0`（实机 `lio_ws/config/fastlio/mid360.yaml` 按现场核对） | 沿用已验配置 | 该分支用此量移动局部地图窗口，逐点量程过滤须在输入端单独实现 |
+| `FAST_LIO_ROS2`（`/laser_mapping`） | `envelope.*` / `prior.max_match_sq_dist` | `envelope.enable` 默认 `false`（仿真真车自动开启）；`prior.max_match_sq_dist=0.64` | 实车装机后实测填入 `lidar_pos`/`lidar_rpy_deg`/`body_box`/`block_box` | 入口零拷贝滤除随车车架与抱石，冻结先验图门限拒收图外石块与异物 |
+| `r2_nav`（`/cloud_filter`） | `body_box` / `block_box` / `carrying_block` | 真车 STL 仿真外廓默认（右侧 `-Y` 抱石） | 与 `/laser_mapping` 同步采用实车标定值 | 避免自家机构锁死 STVL，同时保留车外待抓石块与已建石塔 |
+| `lio_ws/config/localization.yaml`（备选） | `scan_max_range` / `map_path` | 备选 NDT 模板 `100.0` / `map.pcd` | 如启用旧 NDT 对照，换清洗副本 `clean_map.pcd` | 检查远景影响及场内地标保留情况 |
 
 ---
 
@@ -160,7 +153,7 @@ if use_live_field_crop and prior_pose_valid:
    - 在 `±5.8 m` 边线外放置若干高 `1.75 m` 的移动柱体（模拟走动裁判与操作手），在 `18 m` 外放置高墙（模拟看台）；
    - 在车体与雷达的安装关系中分别测试两套保留候选工况：居中简化模型（`10° / 44 cm`）与前上方抱石模型（`20° / 60 cm`，含 `15°` 对照）。
 2. **A/B 对照指标**：
-   - **静止举石测试**：车体静止、石块上下升降 `0.3 m`，开启 `Self-CropBox` 前后对比 `/Odometry` 位姿漂移（验收目标：开启后静止位姿波动 `< 1 cm`）；
+   - **静止举石与双公共区实测（防线 2 已于 2026-12-12 仿真通过）**：在 `r2_real_3d`（居中 `44 cm / 10°` + 右侧可动夹爪与真实 `350 mm` 刚体地石）上开启 `envelope.*` 后，抱石巡航（原始 `163.1` 点/帧）与高举二层（原始 `1166.2` 点/帧）在 `FAST-LIO2` `/cloud_registered_body` 中均严格滤至 `0.0` 点/帧，而抓前与释放后的车外地石分别完整保留 `16.8 / 17.2` 点/帧；37 步 `dual_shared_place.yaml` 全通关；
    - **贴边行进与取石测试。** 对同一条进场、爬坡、取石和转向录包，依次比较原图、仅清洗底图、清洗底图再加在线场界框。三组使用相同的初值和前端参数。以独立真值比较场地系底盘的水平位置和航向误差、错误校正次数及最长失锁时间。`lio_error.py` 单独检查 FAST-LIO2 里程计。另测人员探入路径时近场障碍是否始终可见。
    - **斜坡姿态核验。** 在模型的西侧斜坡驻留与行驶时，检查三维位姿变换能否保留 L1 台面和斜坡侧壁。
 
@@ -177,26 +170,25 @@ if use_live_field_crop and prior_pose_valid:
 
 ---
 
-## 5. 待机械与实车确认的参数清单
+## 5. 当前仿真默认与待实车标定的参数清单
 
-下表中的车体数值当前仅为离线仿真推演初值，**在机械定型和实测前不得直接当作实车终值写入生产配置**：
+下表中的仿真默认值已按机械组 SolidWorks 装配体 STL（居中 `44 cm / 10°`、右侧 `-Y` 夹爪抱石）在 Gazebo 验收，**实车装机定型后仍须用标定工具实测更新**：
 
-| 参数名 | 坐标系 | 当前仿真占位值 | 确认依据与测量时机 |
+| 参数名 | 坐标系 | 当前仿真默认值（2026-12-12） | 确认依据与测量时机 |
 | --- | --- | --- | --- |
-| `t_base_lidar` | `base_link` | 候选 A 前上方 `[+0.18, 0, 0.60] m`（`0.58–0.63 m`）；候选 B 居中 `[0, 0, 0.44] m`（`0.43–0.46 m`） | 高度相对轮下行驶面，待整车 CAD 出来后复算并在实车标定 |
-| `rpy_base_lidar` | `base_link` | 候选 A 前倾 `20°`（`15°–23°` 可调）；候选 B 前倾 `10°`（或 `15°`） | 两套观点并列保留，支架定型后标定三轴安装姿态 |
-| `self_crop_min_xyz` | `base_link` | `[-0.38, -0.36, -0.05] m` | 底盘后缘与左右最宽处外扩 `3 cm` |
-| `self_crop_max_xyz` | `base_link` | `[+0.48, +0.36, +0.78] m` | 夹爪抱石最前伸与最高举升状态外扩 `3 cm` |
-| `max_range` | `lidar_link` | `10.0 m` 仅作距离对照 | 核对各作业位置的远端地标与前端连续性 |
+| `envelope.lidar_pos` | `base_link` | 默认居中 `[0.0, 0.0, 0.44] m`（兜底前装 `[+0.275, 0.0, 0.40] m`） | 高度相对轮下行驶面，待实车装机后标定 |
+| `envelope.lidar_rpy_deg` | `base_link` | 默认居中 `[0.0, 10.0, 0.0]°`（兜底前装 `[0.0, 15.0, 0.0]°`） | 支架定型后标定三轴安装姿态 |
+| `envelope.body_box` / `body_box` | `base_link` | `[-0.41, 0.365, -0.44, 0.32, 0.02, 0.73] m` | 覆盖真车底盘、后万向轮（`X=-0.379`）与右侧外探夹爪（`Y=-0.407`），底面避开地板 |
+| `envelope.block_box` / `block_box` | `base_link` | 巡航默认 `[-0.21, 0.21, -0.69, -0.27, 0.03, 0.45] m`（抬升期按起止 Z 并集热更新，如 Z 上限至 `0.88 m`） | 右侧 `-Y` 抱持 `350 mm` 地石动态包络，抓起开、释放落稳关 |
+| `prior.max_match_sq_dist` | `camera_init` | `0.64 m²`（即 `0.8 m` 半径） | 冻结先验图模式下拒收图外静止石块与远端异常点 |
 | 离线定位底图 XYZ 保留范围 | `map` | 约 `±5.65 m`（实测复核） | 完整保留 `±5.55 m` 木边框外缘、台阶与两座柱基，切掉场外环境 |
 | 在线定位 XYZ 保留范围 | `map` | 候选外扩框 `±6.00 m`（默认按录包对照启用） | 留出约 `0.45 m` 预测位姿误差缓冲以保住木边框，同时切掉数米外人墙与邻场 |
 | 高度试值 | `map` | `[-0.10, +1.85] m` | 按场地高程、地标实测高度和调平误差复核；近场避障单独设置 |
 
-### 5.1 车体内盒 `Self-CropBox` 的 RViz 现场标定步骤
+### 5.1 实车车体与活动机构包络盒的现场标定步骤
 
-实车完成首版试装并标定好 `base_link` 到雷达的静态 TF 后，可直接在空地上通过点云残影读取自体包络边界，无需逐件手算复杂机构外形：
-
-1. 将机器人停在四周 `1.5 ~ 2.0 m` 内无障碍物的平整空地上，启动雷达驱动与静态 TF。
-2. 打开 RViz，`Fixed Frame` 设为 `base_link`，添加 `Grid`（`Cell Size = 0.10 m`），并将车体系点云显示项的 `Decay Time` 设为 `15 ~ 20 s`，使动作过程中的历史回波保留叠加。
-3. 分别记录**空载收回态**与**夹爪前伸、抱石升降及天石 180° 翻转（含 45° 对角最远位置）**两组的自体点云外缘（若全行程单盒过大遮挡近障，则按 `McuState` 机构状态分档切换包络）。
-4. 在俯视图与侧视图对照 `0.10 m` 网格读出边界，水平与上方仅留 `3 ~ 5 cm` 余量（避免靠近台阶或建塔对位时误切目标表面）；底面 `z_min` 需按实际 `base_link` 原点定义略高于轮下支承面约 `2 cm`，随后推行贴近台阶复核不会切掉车前地面与近处障碍。
+1. **首选自动标定工具（2026-12-12 上线）**：将机器人停在平地并启动雷达驱动，直接运行 `r2_ws/tool/run_measure_envelope.sh --mode diff --name claw`（前 3 秒静底建背景、后 10 秒活动单个机构），脚本自动摆平至 `base_link`、26-邻域去噪并强守 `z_min ≥ 0.03 m` 地板保护，直接输出推荐包络盒、`ros2 param set` 命令与 JSON 归档（`~/robot_data/calibration/`），详见 [`r2_ws/README.md`](../../r2_ws/README.md#场景-5实车--仿真-10-秒点云活动包络盒标定tool)。
+2. **RViz 网格目测复核（辅助对照）**：
+   - 将机器人停在四周 `1.5 ~ 2.0 m` 内无障碍物的平整空地上，启动雷达驱动与静态 TF；
+   - 打开 RViz，`Fixed Frame` 设为 `base_link`，添加 `Grid`（`Cell Size = 0.10 m`），并将车体系点云 `Decay Time` 设为 `15 ~ 20 s` 观察残影包络；
+   - 分别核对**空载收回态**与**右侧夹爪升降抱石 / 左侧机械臂全行程摆动**外缘，水平与上方仅留 `2 ~ 3 cm` 余量、底面保持 `z_min ≥ 0.03 m`，再推行贴近台阶复核不误裁车前地面与真实障碍。

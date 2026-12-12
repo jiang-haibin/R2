@@ -13,7 +13,7 @@ ros2 launch yolo_ws yolo.launch.py
 
 桌面显示画面：`ros2 launch yolo_ws yolo.launch.py show:=true`。默认不显示窗口、不保存视频。已有 ROS 相机节点时，订阅其图像：
 
-```Shell
+```bash
 ros2 launch yolo_ws yolo.launch.py \
   input_mode:=topic image_topic:=/camera/image_raw
 ```
@@ -41,4 +41,4 @@ ROS 参数文件位于 `src/yolo_ws/config/detector.yaml`；GPU 推理依赖位�
 
 2026-10-01 实机已通过构建、图像话题检测、时间戳及像素框、JPEG 预览、暂停恢复、过期过滤、真实相机 20 帧与桌面显示模式 5 帧检查；退出后相机释放，缺模型时返回错误。新机完整重装和整车并行仍未验收。
 
-旧过程说明与工具已移出日常目录，上位机归档在 `/home/rc/robot_data/deployment/yolo-history-20261001/`；本机保留在 `archive/`、`qa/`。本次实测原始记录位于上位机 `/home/rc/robot_data/deployment/yolo-ros2-staging-20261001/`。
+旧过程说明与工具已移出日常目录，上位机归档在 `/home/rc/robot_data/deployment/yolo-history-20261001/`，实测原始记录位于上位机 `/home/rc/robot_data/deployment/yolo-ros2-staging-20261001/`（不随轻量化代码仓库入 Git）。

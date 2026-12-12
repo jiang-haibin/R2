@@ -4,19 +4,15 @@
 
 ## 1. 日常启动
 
-在上位机打开两个终端。新终端已通过 `.bashrc` 自动加载功能包；如果终端在修改 `.bashrc` 之前就已打开，先执行一次：
+> **环境加载约定（2026-11-25 规范）**：上位机 `~/.bashrc` 保持干净，不自动 `source` ROS 或工作空间；`start_camera.sh` 已内置环境加载，其余调试终端统一先执行 `source ~/depth_ws/scripts/activate_ros.sh`（默认切入实机域 `ROS_DOMAIN_ID=81`、`ROS_LOCALHOST_ONLY=1`）。
 
-```bash
-source ~/.bashrc
-```
-
-终端1启动相机，并保持该终端运行：
+在上位机打开两个终端。终端 1 启动相机，并保持该终端运行：
 
 ```bash
 bash ~/depth_ws/scripts/start_camera.sh
 ```
 
-看到设备连接信息后，再运行终端2。正常设备信息包含：
+看到设备连接信息后，再运行终端 2。正常设备信息包含：
 
 ```text
 Device DaBai connected
@@ -24,15 +20,16 @@ Serial number: AU1472200CR
 Firmware version: RD2434
 ```
 
-默认开启彩色与原始深度，关闭IR与点云。一个相机只启动一个驱动实例。启动脚本使用系统ROS环境并固定本机序列号；加载 `.bashrc` 本身不会启动相机。
+默认开启彩色与原始深度，关闭 IR 与点云。一个相机只启动一个驱动实例。启动脚本使用系统 ROS 环境并固定本机序列号。
 
-终端2打印深度：
+终端 2 加载环境并打印深度：
 
 ```bash
-PYTHONNOUSERSITE=1 /usr/bin/python3 ~/depth_ws/scripts/depth_read.py
+source ~/depth_ws/scripts/activate_ros.sh
+/usr/bin/python3 ~/depth_ws/scripts/depth_read.py
 ```
 
-指定系统Python并关闭用户site目录，避免其他Python环境影响ROS依赖。读取脚本只订阅话题，必须先有相机驱动在发布数据。
+`activate_ros.sh` 已自动设置 `PYTHONNOUSERSITE=1` 并加载系统 Humble 与 `depth_ws`，避免 Conda 或推理虚拟环境干扰 ROS 依赖。读取脚本只订阅话题，必须先有相机驱动在发布数据。
 
 ## 2. 如何读输出
 
@@ -52,26 +49,27 @@ PYTHONNOUSERSITE=1 /usr/bin/python3 ~/depth_ws/scripts/depth_read.py
 
 深度0表示无效；`no valid depth in ROI`表示该邻域没有有效深度。该脚本读取画面中心，不会自动寻找篮筐柱；中心读数不等于目标柱、柱轴或篮筐中心距离。
 
-例如，改为每5帧打印一次，并使用半径20像素的中心邻域：
+例如，改为每 5 帧打印一次，并使用半径 20 像素的中心邻域（在同一已 `source ~/depth_ws/scripts/activate_ros.sh` 的终端中执行）：
 
 ```bash
-PYTHONNOUSERSITE=1 /usr/bin/python3 ~/depth_ws/scripts/depth_read.py --every 5 --roi 20
+/usr/bin/python3 ~/depth_ws/scripts/depth_read.py --every 5 --roi 20
 ```
 
 `--every`应为正整数，`--roi`应为非负且适合当前图像大小。默认参数已经实测；扩大区域可能把背景混入统计。
 
 ## 3. 查看深度图
 
-在上位机桌面环境的终端2执行：
+在上位机桌面环境的终端 2 执行：
 
 ```bash
-PYTHONNOUSERSITE=1 /usr/bin/python3 ~/depth_ws/scripts/depth_read.py --show
+source ~/depth_ws/scripts/activate_ros.sh
+/usr/bin/python3 ~/depth_ws/scripts/depth_read.py --show
 ```
 
-需要调整颜色显示范围时，例如显示0–5000 mm：
+需要调整颜色显示范围时，例如显示 0–5000 mm：
 
 ```bash
-PYTHONNOUSERSITE=1 /usr/bin/python3 ~/depth_ws/scripts/depth_read.py --show --range 5000
+/usr/bin/python3 ~/depth_ws/scripts/depth_read.py --show --range 5000
 ```
 
 `--range`只是可视化颜色映射上限，不能扩大硬件量程，也不是量程测试结果。显示需要桌面和OpenCV；无桌面的普通SSH终端使用不带 `--show` 的读取命令。退出用终端里的Ctrl+C，当前脚本没有处理q键退出。
@@ -84,9 +82,10 @@ PYTHONNOUSERSITE=1 /usr/bin/python3 ~/depth_ws/scripts/depth_read.py --show --ra
 bash ~/depth_ws/scripts/start_camera.sh enable_point_cloud:=true
 ```
 
-在有桌面且安装RViz2的另一终端执行：
+在有桌面且安装 RViz2 的另一终端执行：
 
 ```bash
+source ~/depth_ws/scripts/activate_ros.sh
 rviz2
 ```
 
@@ -119,6 +118,7 @@ SDK退出后可能没有恢复同机RGB端的uvcvideo绑定，导致其 `/dev/vi
 相机启动后，可在另一个终端查看：
 
 ```bash
+source ~/depth_ws/scripts/activate_ros.sh
 ros2 topic list
 ros2 topic hz /camera/depth/image_raw
 ros2 topic echo /camera/depth/camera_info --once

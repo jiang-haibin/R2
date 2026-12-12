@@ -8,7 +8,7 @@
 
 ```bash
 source ~/yolo_ws/scripts/activate_ncnn.sh
-python ~/yolo_ws/scripts/export_model.py --weights ~/robot_data/models/yolov8n.pt --output ~/yolo_ws/models/
+python ~/yolo_ws/scripts/export_model.py --weights ~/robot_data/models/yolo11n.pt --output ~/yolo_ws/models/
 ```
 
 详细参数说明见 [`../docs/technical_guide.md`](../docs/technical_guide.md)。

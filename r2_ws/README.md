@@ -1,6 +1,6 @@
 # R2 业务工作空间使用手册（`r2_ws`）
 
-运行环境：**上位机3**（Ubuntu 22.04 + ROS 2 Humble），部署路径 `/home/rc/r2_ws`，本机源码副本位于 `tasks/r2_workspace/r2_ws/`。
+运行环境：**上位机3**（Ubuntu 22.04 + ROS 2 Humble），部署路径 `/home/rc/r2_ws`，仓库源码位于 [`r2_ws/`](.)。
 
 > **与 `r2_sim_ws` 的分工**：
 > - 要在 **Gazebo 仿真（域 `87`）** 里跑 Nav2、遥控小车或扫图 → 直接看 `~/r2_sim_ws/README.md`，每个终端统一 `source ~/r2_sim_ws/scripts/activate_ros.sh`。
@@ -14,7 +14,7 @@
 | --- | --- | --- | --- |
 | `r2_msgs` | 纯接口定义：`McuState`、`McuAction`、`SetMode`（无运行节点） | 已构建并验证 | 下文接口表 |
 | `r2_mcu` | 速度模式仲裁（`STOP/NAV/ALIGN/MANUAL`）、限幅、0.25 s 超时停车与机构 Action 模拟（串口未接入） | `mock` 与 `sim` 均通过 | 见场景 2 |
-| `r2_start` | 最小通信启动入口（`comm.launch.py`）、静态 TF 发布与零依赖网页监控看板（`monitor`） | 通信已上机，监控待同步 | 见场景 2、3 |
+| `r2_start` | 最小通信启动入口（`comm.launch.py`）、静态 TF 发布与零依赖网页监控看板（`monitor`） | 通信与监控均已上机验证 | [`src/r2_start/README.md`](src/r2_start/README.md) |
 | `r2_nav` | 舵轮全向裁剪版 Nav2 配置、极简行为树（删 `BackUp/Spin`）、无 AMCL 启动入口与点云过滤（`cloud_filter`） | 域 87 仿真已通过 | [`src/r2_nav/README.md`](src/r2_nav/README.md) |
 
 ---
@@ -56,14 +56,14 @@ bash ~/r2_ws/scripts/build_ros.sh
     --report ~/robot_data/deployment/r2-initial-20261101/ros-check.json
   ```
 
-### 场景 3｜启动只读网页监控看板（`r2_monitor`，本机已验证，待同步上位机）
-**什么时候用**：在浏览器实时查看发车自检、速度拦截告警、V3 场地车位与任意 ROS 2 话题实时打印（默认 `http://127.0.0.1:8080`）。
+### 场景 3｜启动只读网页监控看板（`r2_monitor`）
+**什么时候用**：在浏览器实时查看发车自检、速度拦截告警、V3 场地车位与任意 ROS 2 话题实时打印（默认 `http://127.0.0.1:8080`，详细说明见 [`src/r2_start/README.md`](src/r2_start/README.md)）。
 
-- **Windows 本机无 ROS 离线演示**
+- **Windows 本机无 ROS 离线演示**（在仓库根目录运行）
   ```powershell
-  D:\miniconda\envs\yolo11\python.exe tasks\r2_workspace\r2_ws\src\r2_start\scripts\r2_monitor.py --demo --port 8080
+  python r2_ws\src\r2_start\scripts\r2_monitor.py --demo --port 8080
   ```
-- **上位机实机域 `81` 随通信一并启动**（同步重编 `r2_start` 后）
+- **上位机实机域 `81` 随通信一并启动**
   ```bash
   source ~/r2_ws/scripts/activate_ros.sh
   ros2 launch r2_start comm.launch.py monitor:=true monitor_port:=8080
@@ -78,7 +78,7 @@ bash ~/r2_ws/scripts/build_ros.sh
 直接按 `~/r2_sim_ws/README.md` 的 **「功能 1｜Nav2 鼠标指点导航」** 或 **「功能 2｜Nav2 一键自动验收」** 启动；`r2_nav` 的参数、动态切图、清残影和抱石自裁说明见 [`src/r2_nav/README.md`](src/r2_nav/README.md)。
 
 ### 场景 5｜实车 / 仿真 10 秒点云活动包络盒标定（`tool/`）
-**什么时候用**：真车装好 MID-360 后，或夹爪/机械臂改版后，需要精确标定 `base_link` 下的车体与活动机构 3D 自裁盒（供 `r2_nav` `/cloud_filter` 与 `FAST-LIO2` `preprocess.cpp` 去除自家机构点云）。
+**什么时候用**：真车装好 MID-360 后，或夹爪/机械臂改版后，需要精确标定 `base_link` 下的车体与活动机构 3D 包络盒（供 `r2_nav` `/cloud_filter` 与已合入 `FAST-LIO2` 预处理入口的 `envelope.*` 参数去除自家机构点云）。
 - 车停平地静止并启动雷达驱动（实机域 `81` 发 `/livox/lidar`），任意新终端无需先手动 `source`，直接一条命令运行：
   ```bash
   # 最推荐：前 3 秒静底建背景，后 10 秒单测某一个会动的机构（抗实验室杂物干扰）
@@ -92,7 +92,7 @@ bash ~/r2_ws/scripts/build_ros.sh
   bash ~/r2_ws/tool/run_measure_envelope.sh --sim
   bash ~/r2_ws/tool/run_measure_envelope.sh --demo
   ```
-- 默认采用居中 `44 cm / 10°` 外参（支持 `--lidar-mount front` 或 `--lidar-x/--lidar-height/--lidar-pitch-deg` 覆盖），自动兼容 `CustomMsg` / `PointCloud2`，经 26-邻域体素去噪与地板保护（`z_min ≥ 0.03 m`）后打印推荐裁剪盒、`ros2 param set` 命令、`preprocess.cpp` 参考片段，并自动保存 JSON 报告到 `~/robot_data/calibration/`。离线单测：`python3 -m unittest ~/r2_ws/tests/test_measure_envelope.py -v`。
+- 默认采用居中 `44 cm / 10°` 外参（支持 `--lidar-mount front` 或 `--lidar-x/--lidar-height/--lidar-pitch-deg` 覆盖），自动兼容 `CustomMsg` / `PointCloud2`，经 26-邻域体素去噪与地板保护（`z_min ≥ 0.03 m`）后打印推荐包络盒、`ros2 param set` 命令、`FAST-LIO2` 参数片段，并自动保存 JSON 报告到 `~/robot_data/calibration/`。离线单测：`python3 -m unittest ~/r2_ws/tests/test_measure_envelope.py -v`。
 
 ---
 
@@ -100,7 +100,7 @@ bash ~/r2_ws/scripts/build_ros.sh
 
 | 接口 | 类型 | 说明与安全约束 |
 | --- | --- | --- |
-| `/cmd_vel_nav` / `/cmd_vel_align` / `/cmd_vel_manual` | `geometry_msgs/msg/Twist` | 分路速度输入，仅接受当前模式对应通道；平面合速度模限 `0.3 m/s`、角速度限 `0.5 rad/s`（模拟联调值），`0.25 s` 无新帧自动清零（单调时钟看门狗，不受 `/clock` 暂停影响） |
+| `/cmd_vel_nav` / `/cmd_vel_align` / `/cmd_vel_manual` | `geometry_msgs/msg/Twist` | 分路速度输入，仅接受当前模式对应通道；当前 `mcu.yaml` 仿真/模拟联调限幅为平面合速度 `1.3 m/s`、角速度 `2.4 rad/s`（实车安全上限待电控标定后下调确认），`0.25 s` 无新帧自动清零（单调时钟看门狗，不受 `/clock` 暂停影响） |
 | `/set_mode` | `r2_msgs/srv/SetMode` | `0=STOP`、`1=NAV`、`2=ALIGN`、`3=MANUAL`；默认 `STOP`，每次切换清空旧速度，不沿用残留命令 |
 | `/mcu_state` | `r2_msgs/msg/McuState` | 发布下位机状态、当前模式、`commanded_velocity`（已受理命令，非真实轮速）及 `block_detected_valid`（当前恒为 `false`） |
 | `/mcu_action` | `r2_msgs/action/McuAction` | `GRAB/RELEASE/LIFT/FLIP` 模拟动作（默认 `0.2 s` 完成、`3.0 s` 超时）；受理即锁 `STOP`，执行中拒绝切非 `STOP`，结束仍保持 `STOP` |

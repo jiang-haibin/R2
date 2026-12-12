@@ -35,9 +35,9 @@ ros2 run r2_start monitor --ros-args -p port:=8080
   ```bash
   python3 ~/r2_ws/src/r2_start/scripts/r2_monitor.py --demo --port 8080
   ```
-- **Windows 本机**：
+- **Windows 本机**（在仓库根目录运行）：
   ```powershell
-  D:\miniconda\envs\yolo11\python.exe tasks\r2_workspace\r2_ws\src\r2_start\scripts\r2_monitor.py --demo --port 8080
+  python r2_ws\src\r2_start\scripts\r2_monitor.py --demo --port 8080
   ```
 
 ---

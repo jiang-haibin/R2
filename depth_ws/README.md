@@ -45,7 +45,7 @@ bash ~/depth_ws/scripts/start_camera.sh enable_point_cloud:=true
 | 构建耗时 | 46.3秒，Release，系统ROS/Python环境 |
 | 依赖检查 | 驱动与SDK无缺失动态库；dpkg审计和apt依赖检查通过 |
 
-新增13个缺少的系统依赖，未升级或移除已有包，清单见 `qa/package_changes.json`。用户批准后安装 `/etc/udev/rules.d/99-cup-dabai.rules`，仅匹配上述两个USB接口，0660、plugdev组读写；rc已属于该组。验收使用rc普通账户。
+新增 13 个缺少的系统依赖，未升级或移除已有包（完整清单留存于上位机原始验收归档 `package_changes.json`）。用户批准后安装 `/etc/udev/rules.d/99-cup-dabai.rules`，仅匹配上述两个 USB 接口，0660、`plugdev` 组读写；`rc` 已属于该组。验收使用 `rc` 普通账户。
 
 需要重新编译时：
 
@@ -53,7 +53,7 @@ bash ~/depth_ws/scripts/start_camera.sh enable_point_cloud:=true
 bash ~/depth_ws/scripts/build_ros.sh
 ```
 
-启动、构建脚本使用干净的系统ROS环境。构建和相机取流验收阶段，已有 YOLO、Odin、Livox 配置及 `.bashrc` 的检查前后哈希一致；随后按用户追加要求，仅在 `.bashrc` 末尾加入上述环境加载块。相机未设置开机自启。
+启动、构建脚本使用干净的系统 ROS 环境。2026-10-01 验收时曾临时在 `.bashrc` 末尾追加自动加载块；**2026-11-25 实施 `.bashrc` 零污染规范后该加载块已清理**，现统一通过 `source ~/depth_ws/scripts/activate_ros.sh`（或 `start_camera.sh`）加载。相机未设置开机自启。
 
 ## 输出与实测
 
@@ -85,13 +85,13 @@ bash ~/depth_ws/scripts/build_ros.sh
 
 ## 验收文件
 
-上位机原始验收记录保存在 `/home/rc/robot_data/deployment/depth-camera-20261001-172023`。
+上位机原始验收记录保存在 `/home/rc/robot_data/deployment/depth-camera-20261001-172023`（下列离线验收清单不随轻量化代码仓库入 Git）：
 
-- `qa/build.log`、`qa/build_status.json`：三包构建结果。
-- `qa/software_verification.json`、`qa/package_changes.json`：软件检查与新增依赖。
-- `qa/raw_stream_test/streams.json`、`qa/raw_stream_test/status.json`：基础取流结果。
-- `qa/pointcloud_test/streams.json`、`qa/pointcloud_test/status.json`、`qa/pointcloud_test/depth_reader.log`：点云和交接读取脚本结果。
-- `qa/usb_permissions_after.json`、`qa/rgb_kernel_restore.json`、`qa/final_verification.json`：权限、RGB接口恢复、源码与既有配置核验、设备释放结果。
-- `qa/bashrc_setup_result.json`：用户追加的终端自动加载配置、备份位置及新shell验证结果。原取流验收归档中的`.bashrc`哈希保留为追加修改前的历史记录。
+- `build.log`、`build_status.json`：三包构建结果。
+- `software_verification.json`、`package_changes.json`：软件检查与新增依赖。
+- `raw_stream_test/streams.json`、`raw_stream_test/status.json`：基础取流结果。
+- `pointcloud_test/streams.json`、`pointcloud_test/status.json`、`pointcloud_test/depth_reader.log`：点云和交接读取脚本结果。
+- `usb_permissions_after.json`、`rgb_kernel_restore.json`、`final_verification.json`：权限、RGB 接口恢复、源码与既有配置核验、设备释放结果。
+- `bashrc_setup_result.json`：2026-10-01 历史配置备份记录（对应 `.bashrc` 追加段已于 2026-11-25 清理并收敛至 `scripts/activate_ros.sh`）。
 
-记录归档 `qa/verification.tar.gz` 已与上位机SHA256核对一致。凭据未写入交付脚本、配置或日志文件。
+原始验收归档已与上位机 SHA-256 核对一致；凭据未写入交付脚本、配置或日志文件。

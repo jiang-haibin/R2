@@ -129,9 +129,9 @@
 
 ### 3.1 先核查旧环境
 
-依据 [软件现状](../../software_status.md) 和 [2026-09-27 记录](env_setup.md)，上位机3已有 Humble 和 livox_ws 的构建及短时取流证据。当日雷达口为 enp3s0、主机 192.168.1.50、雷达 192.168.1.102；这些不是今日实时状态。
+依据 [软件架构与现状](../../docs/architecture.md) 和 [安装与配置说明](env_setup.md)，上位机3已有 Humble 和 `livox_ws` 的构建及实机取流验证。2026-11-30 核对雷达口为 `enp3s0`、主机 `192.168.1.50`、雷达 `192.168.1.102`；接板或换雷达时仍以现场核查为准。
 
-CUP 与 RC 共机，先核查后台与手动实例。参见 [CUP 归档](D:/cup/README.md) 和 [使用指南](D:/cup/cup_ws/USAGE.md)。不因 CUP 结束而删除共享依赖、停服务或覆盖配置。
+CUP 与 RC 共机，实机工作前仍应核查后台与手动实例（同机 CUP 赛后归档位于本机离线资料目录，2026-12-09 已在上位机3 远程停用 CUP 自启依赖并复核 `cup.target` 为 `disabled/inactive`、无残留进程）。不因 CUP 结束而删除共享依赖或随意覆盖公共配置。
 
 以下命令均在上位机 Ubuntu Bash 执行：
 
@@ -480,3 +480,32 @@ map → odom                     仅旧地图定位模式，由定位器发布
 - **仿真侧联动接入**：`r2_sim_ws/launch/field.launch.py` 在 `prior_fastlio:=true`（默认）时自动按出生位姿与雷达外参计算 `T_map_camera_init` 注入上述参数，并与旧双层 `prior_pcd_reloc`（`--legacy-reloc`）保持互斥并存；`lio_odom_bridge.py` 直接将 `/Odometry` 经固定 `T_map_camera_init` 输出为 `map → odom → base_link` 及 `/r2_nav/odom`，不再叠加外挂点云重定位节点。
 - **验收数据（2026-12-12 上位机3 域 `87`）**：居中 `44 cm / 10°` + `prior_fastlio` 完成 37 步 3D 物理双公共区落石闭环（`dual_shared_place.yaml`），交接区 `-90°` 朝空旷抓石真值误差 `0.55–0.57 cm`，南/北双块均 `0.0°` 落入 `500 mm` 绿框得分（余量 `+2.12 / +4.19 cm`）。
 - **实机启用前提（待验证）**：真车人工摆车存在约 `5–10 cm / 3–5°` 初值偏置，正式实机启用前必须补齐开机静置粗对齐（或首帧初值配准注入 `prior.init_pos/quat`），并确保赛前扫图 `.pcd` 已剔除动态人墙/石块且精确调平至场地 `map`。
+
+---
+
+## 10. 2026-12-12 预处理动态包络盒与看图模式 `/Laser_map` 清理合入说明
+
+为遵循“随车移动的车架、升降夹爪与抱持地石在 `FAST-LIO2` 入口即滤除，车外交接区待抓地石与公共区已建石塔完整保留”的原则，并消除看图模式下 `/Laser_map` 累积拖尾叠加在冻结先验图上的干扰，2026-12-12 已通过可复现补丁 [`../../r2_sim_ws/tools/patch_fastlio_envelope.py`](../../r2_sim_ws/tools/patch_fastlio_envelope.py) 将动态包络盒过滤正式合入 `lio_ws/src/FAST_LIO_ROS2`（原文件备份于上位机3 `/home/rc/robot_data/deployment/fastlio-envelope-crop-20261212/`，`bash ~/lio_ws/scripts/build_ros.sh --packages-select fast_lio` 隔离编译 `39.7 s` 通过）。
+
+### 10.1 源码改造清单
+
+1. **预处理入口盒裁切（`src/preprocess.h`、`src/preprocess.cpp`）**：
+   - 在 `Preprocess` 类新增 `envelope_enable`、`envelope_carrying_block`、刚性外参 `(R_base_lidar, t_base_lidar)` 与两套轴对齐包络盒 `body_box` / `block_box`，提供 `set_envelope_extrinsic(...)`、`set_envelope_box(...)` 与 `is_in_envelope(x, y, z)`；
+   - 在 `avia_handler`（Livox `CustomMsg` 特征提取与直出双分支）与 `mid360_handler` 中原地执行 `p_base = R_base_lidar * p_lidar + t_base_lidar` 判断，保留全部通过筛选点的原始逐点 `offset_time`（`curvature`），零拷贝、不破坏运动去畸变。
+2. **ROS 2 参数、运行期热更新与看图模式清理（`src/laserMapping.cpp`）**：
+   - 新增 6 个 `envelope.*` 参数（默认 `envelope.enable=false`，不影响原扫图流程）；
+   - 注册 `add_on_set_parameters_callback`，在 `mtx_buffer` 锁保护下支持运行期原子热更新 `envelope.enable`、`envelope.carrying_block`、`envelope.body_box`、`envelope.block_box` 并拒绝非法数组或 `min >= max` 边界；
+   - 在 `map_publish_callback()` 中对 `freeze_prior_map == true` 提前返回，停发 `/Laser_map` 累加点云（普通扫图模式不受影响）。
+
+### 10.2 参数表与仿真验收结果
+
+| 参数名 | 默认值 | 说明 |
+| --- | --- | --- |
+| `envelope.enable` | `false` | 预处理包络盒总开关（`false` 时零开销关闭） |
+| `envelope.lidar_pos` | `[0.0, 0.0, 0.0]` | 雷达光心在 `base_link` 下的平移 `[x, y, z]`（m） |
+| `envelope.lidar_rpy_deg` | `[0.0, 0.0, 0.0]` | 雷达相对 `base_link` 的 Z-Y-X 欧拉角 `[roll, pitch, yaw]`（度） |
+| `envelope.body_box` | `[-0.41, 0.365, -0.44, 0.32, 0.02, 0.73]` | 常驻车体包络盒 `[x_min, x_max, y_min, y_max, z_min, z_max]`（m） |
+| `envelope.carrying_block` | `false` | 动态抱石包络盒开关（抓起置 `true`，释放落稳置 `false`） |
+| `envelope.block_box` | `[-0.21, 0.21, -0.69, -0.27, 0.03, 0.45]` | 动态抱石包络盒（升降过渡期可按起止 Z 并集热调） |
+
+- **上位机3 域 `87` 实测验收（2026-12-12）**：`field.launch.py` 新增 `envelope_crop:=auto|true|false`（真车模型自动开启），`sim_manipulator.py` 在抓起/升降/落放/释放四节点同步热更新 `/laser_mapping` 与 `/cloud_filter`。实跑 37 步 `dual_shared_place.yaml` 全通关（`139.56 s`，抓石误差 `0.62 / 0.36 cm`，南/北绿框得分余量 `+1.06 / +4.35 cm`）；定点双工况点云审计确认：抱石巡航（原始 `163.1` 点/帧）与高举二层（原始 `1166.2` 点/帧）在 `/cloud_registered_body` 中均严格滤至 **`0.0` 点/帧**，抓前与释放后车外地石保留 **`16.8 / 17.2` 点/帧**，看图模式 `/Laser_map = 0`（扫图模式正常发 `13` 帧）。实车装机后按 [`r2_ws/README.md`](../../r2_ws/README.md#场景-5实车--仿真-10-秒点云活动包络盒标定tool) 实测替换 `body_box`/`block_box`。

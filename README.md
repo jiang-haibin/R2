@@ -96,8 +96,8 @@ R2/
 - **做什么**：基于 Livox MID-360（Odin1 保留备选）提供高频连续底盘里程计（`odom → base_link`），并通过赛前点云地图匹配实时校正场地全局位姿（`map → odom`）。
 - **已实现**：
   - 实机 MID-360 驱动取流与退出 `SIGBUS` 修复，支持单终端一键启动 FAST-LIO2 / Point-LIO 并在退出时自动落盘 `.pcd`；
-  - 在 `lio_ws/src/FAST_LIO_ROS2` 合入**冻结先验图 `Prior-Map FAST-LIO2`** 模式（`prior.freeze_map` 默认 `false` 不影响原扫图；开启后一次载入先验 PCD 构建并冻结 `ikd-Tree`，`prior.max_match_sq_dist=0.64`，零外挂后端延迟）；
-  - 仿真默认切至**正装居中 `44 cm / 10°` 雷达 + `prior_fastlio` 单系统闭环**（同步保留 `--front-lidar` 与 `--legacy-reloc` 旧双层 `pcd_localizer` 一键并存对照），在 37 步双公共区落石中将朝南 `-90°` 抓石误差压至 `0.55–0.57 cm`、北公共区对位压至 `0.39 cm / 0.01°`。
+  - 在 `lio_ws/src/FAST_LIO_ROS2` 合入**冻结先验图 `Prior-Map FAST-LIO2`** 模式（`prior.freeze_map` 默认 `false` 不影响原扫图；开启后一次载入先验 PCD 构建并冻结 `ikd-Tree`，`prior.max_match_sq_dist=0.64`，零外挂后端延迟）及**预处理动态包络盒过滤**（`envelope.*`，支持运行期热更新 `carrying_block` / `block_box` 滤除随车车架与抱石点云，看图模式同步停发 `/Laser_map` 累加拖尾）；
+  - 仿真默认切至**正装居中 `44 cm / 10°` 雷达 + `prior_fastlio` 单系统闭环 + 预处理包络盒**（同步保留 `--front-lidar` 与 `--legacy-reloc` 旧双层 `pcd_localizer` 一键并存对照），在 37 步双公共区落石中将朝南 `-90°` 抓石误差压至 `0.36–0.62 cm`、抱石与高举二层自体回波在 `FAST-LIO2` 输出中严格滤至 `0.0` 点/帧。
 - **计划实现**：
   - 沉淀实机 `lio_bringup` 薄适配包，补齐开机静置粗对齐（消化人工摆车 `5–10 cm / 3–5°` 初始偏置）与可信速度里程计输出；
   - 建立赛前实地扫图 `.pcd` 去动态人墙/调平与场地 `map` 标定对齐流程；
@@ -108,7 +108,7 @@ R2/
 - **做什么**：负责地面进场、斜坡上 L1、台面（L1/L2）全向自主避障巡航，以及末端作业前与台沿的厘米级精对位。
 - **已实现**：
   - 构建全向重度裁剪版 Nav2（单启 `map_server` 砍掉 AMCL、删除 `BackUp`/`Spin` 的极简行为树、矩形足迹、全向 DWB、`/cmd_vel_nav_raw → velocity_smoother → /cmd_vel_nav` 防绕过平滑器、按 `ground`/`L1`/`L2` 自动分档限速）；
-  - 集成 `STVL` 时间衰减层与 `cloud_filter` 点云切片及按真车实测外廓校准的右侧 `-Y` 抱石 `Self-CropBox` 自裁节点（支持运行期热更新 `body_box`/`block_box`）；
+  - 集成 `STVL` 时间衰减层与 `cloud_filter` 点云切片及按真车实测外廓校准的右侧 `-Y` 抱石包络盒节点（支持运行期热更新 `body_box`/`block_box`）；
   - 仿真侧跑通“红方启动区 → 地面绕行 → 四舵轮锁 `yaw=0°` 侧爬西坡 → 过传递区入 L1 → 自动切封口 `L1.yaml` 降速 → L1 全域巡航”。
 - **计划实现**：
   - 验证动态障碍绕障、STVL 消鬼影与贴边转向的整车足迹余量（空爪与抱石态）；
@@ -138,7 +138,7 @@ R2/
 - **已实现**：
   - 搭建国赛 V3 实心斜坡场地、导入机械组 SolidWorks 装配体为轻量化分色 3D 四舵轮模型 `r2_real_3d`（默认居中 `44 cm / 10°` 雷达 + 右侧 3 关节可动夹爪 + 独立 350 mm 物理刚体地石 `earth_block.sdf`，并存 `lidar_mount:=front` 前装）；
   - 提供从场地 SDF 自动导出 `ground`/`L1`/`L1_open`/`L2` 占据图与先验点云 `field.pcd` 的工具链；
-  - 上线 3D 物理抓放与 `500 mm` 绿框真实旋转四顶角得分审计节点 `sim_manipulator.py`、统一 YAML 任务引擎（`mission_runner.py` + `demo`/`quick`/`build`/`build_tower`/`dual_shared_place`/`stress` 预设，实测双公共区落石南 `+2.12 cm` / 北 `+4.19 cm` 均 `0.0°` 绿框内得分）及带系统原生选框的网页任务工作台（`mission_editor.html` + `mission_editor_server.py`）。
+  - 上线 3D 物理抓放与 `500 mm` 绿框真实旋转四顶角得分审计节点 `sim_manipulator.py`（抓起/升降/落放/释放全流程同步热更新 `/laser_mapping` 与 `/cloud_filter` 包络盒）、统一 YAML 任务引擎（`mission_runner.py` + `demo`/`quick`/`build`/`build_tower`/`dual_shared_place`/`stress` 预设，实测双公共区落石南 `+1.06 cm` / 北 `+4.35 cm` 均 `0.0°` 绿框内得分）及带系统原生选框的网页任务工作台（`mission_editor.html` + `mission_editor_server.py`）。
 - **计划实现**：
   - 补充动态障碍物与任务层机构超时/空抓故障注入用例；
   - 待机械与电控定型后，替换为实车整备质量、惯量、非对称足迹与真实舵轮转舵延迟模型。
@@ -157,13 +157,13 @@ R2/
 
 - **核心文档**：[软件架构与接口约定](docs/architecture.md) · [任务状态机与行为树](docs/r2_task.md) · [双向串口电控评审稿](docs/serial_protocol.md)
 - **交互式 HTML 小工具**：[全部交互页总览](docs/interactive/README.md)（进度看板、串口实验室、MID-360 视野、导航沙盘、模块依赖图、视觉导图、仿真任务编辑器与运行监控）
-- **工作空间手册**：[`r2_ws`](r2_ws/README.md) · [`r2_nav`](r2_ws/src/r2_nav/README.md) · [`r2_start`](r2_ws/src/r2_start/README.md) · [`r2_sim_ws`](r2_sim_ws/README.md) · [`仿真车型说明`](r2_sim_ws/models/README.md) · [`lio_ws`](lio_ws/README.md) · [`livox_ws`](livox_ws/docs/README.md) · [`yolo_ws`](yolo_ws/README.md)
+- **工作空间手册**：[`r2_ws`](r2_ws/README.md) · [`r2_nav`](r2_ws/src/r2_nav/README.md) · [`r2_start`](r2_ws/src/r2_start/README.md) · [`r2_sim_ws`](r2_sim_ws/README.md) · [`仿真车型说明`](r2_sim_ws/models/README.md) · [`lio_ws`](lio_ws/README.md) · [`livox_ws`](livox_ws/README.md) · [`yolo_ws`](yolo_ws/README.md) · [`depth_ws`](depth_ws/README.md) · [`imu_ws`](imu_ws/README.md) · [`manifold_ws`](manifold_ws/README.md) · [`robot_data`](robot_data/README.md)
 
 ---
 
 ## 5. 本地电脑仿真环境配置指南
 
-面向想在自己电脑上体验 3D 场地、四舵轮爬坡、FAST-LIO2 + 先验点云重定位与 Nav2 仿真的队员。
+面向想在自己电脑上体验 3D 场地、四舵轮爬坡、冻结先验图 `Prior-Map FAST-LIO2`（含预处理包络盒与并存旧重定位对照）与 Nav2 仿真的队员。
 
 ### 前置要求
 - **系统与 ROS 版本**：原生/双系统 **Ubuntu 22.04 LTS (`x86_64`)** + **ROS 2 Humble**（`ros-humble-desktop`）；不建议在无 GPU 硬件加速的虚拟机中开 Gazebo 图形窗口（若无桌面环境可追加 `--headless` 无界面验收）。

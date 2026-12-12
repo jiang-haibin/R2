@@ -1,4 +1,6 @@
-# DaBai DC1 深度相机复现文档（读深度 + rviz2 可视化）
+# DaBai DC1 深度相机复现文档（历史交接原件归档）
+
+> **历史归档提示**：本文为早期硬件交接随附的原始复现说明（使用历史示例路径 `~/dabai_depth_demo` 与 `~/ros2_ws`）。在当前上位机3 `/home/rc/depth_ws` 环境下日常使用、构建与加载环境（遵循 `.bashrc` 零污染规范），请直接以 [`../README.md`](../README.md) 与 [`../USAGE.md`](../USAGE.md) 为准。
 
 本文档说明如何在**一台干净的 Ubuntu 22.04 x86_64 机器**上，从零复现奥比中光 DaBai DC1（PID `0x060e`）的深度读取与 rviz2 可视化。
 

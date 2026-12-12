@@ -1,10 +1,10 @@
 # R2 上位机目录与软件架构
 
-方案记录日期：2026-11-01，同日按用户补充细化 `r2_ws` 并精简命名。目标为上位机3、Ubuntu 22.04 / ROS 2 Humble。一期三包已完成上位机构建与模拟联调，见 [r2_ws 说明](../r2_ws/README.md)。
+方案初版日期：2026-11-01，最近现状更新：**2026-12-12**。目标为上位机3、Ubuntu 22.04 / ROS 2 Humble。当前 `r2_ws` 已建成四包（`r2_msgs`、`r2_mcu`、`r2_start`、`r2_nav`）及实车点云包络标定工具 `tool/`，`lio_ws` 已部署 FAST-LIO2（含退出自动存 PCD、冻结先验图模式与预处理动态包络盒）及 Point-LIO，`r2_sim_ws` 已建成国赛 V3 3D 四舵轮与抓放叠塔仿真平台，见 [r2_ws 说明](../r2_ws/README.md) 与 [仿真手册](../r2_sim_ws/README.md)。
 
-**采用“已有驱动与推理依赖 + 独立定位空间 `lio_ws` + RC 业务空间 `r2_ws` + 数据目录 `robot_data`”的分层方案。** 这个划分适合当前项目：第三方依赖与日常业务分开维护，定位算法可单独构建，现场模型和标定不随代码更新覆盖。目录合理不等于整套系统已经部署或通过验收。
+**采用“已有驱动与推理依赖 + 独立定位空间 `lio_ws` + RC 业务空间 `r2_ws` + 独立仿真空间 `r2_sim_ws` + 数据目录 `robot_data`”的分层方案。** 这个划分适合当前项目：第三方依赖与日常业务分开维护，定位算法可单独构建，现场模型和标定不随代码更新覆盖。仿真链路打通不等于整车实机已经通过验收。
 
-整体目录仍是分期方案，不一次性创建全部空包。`r2_ws` 的 `r2_msgs`、`r2_start`、`r2_mcu` 已完成首次模拟实现；`lio_ws`、后续业务包、Nav2、真实 RC 通信协议和视觉测量继续分步实现。下位机继续负责电机闭环、执行机构控制、急停与失联保护。
+整体目录按阶段推进，不一次性创建全部空包。目前实机串口收发、实机开机静置粗对齐、`r2_yolo` 比赛专用 YOLO11 权重及 `r2_task` 顶层任务节点仍待后续实现与实车联调。下位机继续负责电机闭环、执行机构控制、急停与失联保护。
 
 ## 1. 已有资产与事实边界
 
@@ -15,9 +15,11 @@
 | `depth_ws/` | CUP 已有 Orbbec SDK 与驱动依赖记录。直采可以只调用 SDK，不必同时启动相机 ROS 驱动；RC 相机选型、安装与标定仍待确定 |
 | `imu_ws/` | 用户本次说明为已有外接 IMU 驱动空间；CUP 2026-10-03 环境记录也出现 `imu_ros2_device`。这不证明当前设备在线或已参与融合。先保留，是否使用另验时间同步、轴向和外参 |
 | `manifold_ws/` | 已有 Odin1 共享驱动，作为备选保留。启用时核对实际配置，不覆盖 CUP 后续修改 |
-| `cup_ws/` | 保留赛后代码和资料作为复用来源。**2026-11-01 用户说明 CUP 自启已停**；本次未远程核验具体 systemd 状态，停自启也不保证没有手动实例。2026-10-17 的 enabled/active 是历史部署记录 |
-| `lio_ws/`、`r2_ws/` | `lio_ws` 仍是候选结构，2026-10-22 的联合源码核查不代表定位已部署。`r2_ws` 于 2026-11-01 完成一期三包构建及模拟 ROS 检查；后续包和真实控制尚未实现 |
-| `robot_data/` | `deployment/` 已有历史备份记录；其他子目录按需建立或沿用，不能由规划目录推断已有有效模型、地图、标定或录包 |
+| `cup_ws/` | 保留赛后代码和资料作为复用来源。**2026-12-09 已在上位机3 停止并移除 CUP 自启依赖，远程复核 `cup.target` 为 `disabled/inactive`、各 CUP 服务 `inactive`、Odin 服务 `masked/inactive`、无残留进程**；接板或实车测试前仍按现场核查设备占用 |
+| `lio_ws/` | 已于上位机3 构建 `FAST_LIO_ROS2` 与 `Point-LIO`，上线单终端 `scan.launch.py` 与退出自动存 PCD；2026-12-12 已在 `FAST_LIO_ROS2` 合入冻结先验图（`prior.*`）与预处理动态包络盒（`envelope.*`）并在仿真验收。实机薄适配包 `lio_bringup` 与开机粗对齐仍待补齐 |
+| `r2_ws/` | 已建四包（`r2_msgs`、`r2_mcu`、`r2_start`、`r2_nav`）与 `tool/` 10 秒点云包络标定工具，完成 `mock`/`sim` 通信、Web 监控看板及全向裁剪版 Nav2 仿真验收；真实串口接入、`r2_yolo`、`r2_task` 仍待后续实现 |
+| `r2_sim_ws/` | 已建成独立域 `87` 的国赛 V3 3D 四舵轮、居中 `44 cm / 10°` 雷达、物理抓放叠塔、冻结先验图定位及可视化任务编辑器平台；实车参数定型后同步替换动力学与外参 |
+| `robot_data/` | `deployment/` 与 `sim/maps/` 已有留存记录；`calib/`、`calibration/`、`models/`、`maps/`、`bags/`、`logs/` 按需存放现场资产，不随代码仓库覆盖 |
 
 “复用”表示优先使用既有依赖；真正接入前仍要核对现场版本、配置和占用。共享依赖保留原位置，RC 不依赖启动 CUP 业务节点来获得视觉能力。
 
@@ -34,87 +36,62 @@
 | `r2_navigation` / 草案中的 `r2_nav2` | `r2_nav` | 粗导航与精对位，不只包含 Nav2 |
 | `r2_task` | `r2_task` | 顶层任务状态机 |
 
-下图是目标结构，省略既有工程内部文件及各工作空间的 `build/`、`install/`、`log/`。一期已实现部分以部署记录为准，比赛入口、视觉接口和后续包仍是规划。目录名不带展示序号 `1.`、`2.`；各包必需的 `package.xml`、CMake 或 Python 打包文件也未展开。
+下图是当前与规划并列的目录结构（省略各工作空间的 `build/`、`install/`、`log/` 与外部大文件；标注“待建”的为后续阶段规划）。目录名不带展示序号 `1.`、`2.`；各包必需的 `package.xml`、CMake 或 Python 打包文件未展开。
 
 ```text
 /home/rc/
 ├── .venvs/yolo11-ncnn/          # 已有：GPU FP16 推理环境
-├── livox_ws/                   # 已有：MID-360 驱动与消息定义，单实例采集
-├── yolo_ws/                    # 已有：GPU 推理底座，保留独立检测/测试入口
-├── depth_ws/                   # 已有：Orbbec SDK 与驱动，按相机方案使用
-├── imu_ws/                     # 已有：外接 IMU 驱动，按需接入
-├── manifold_ws/                # 已有：Odin1 备选与共享依赖
-├── cup_ws/                     # 已有：CUP 赛后代码保留，自启已停（用户说明）
+├── scripts/
+│   └── ros_env.sh               # 已有：统一 ROS 2 环境加载与域隔离底座（实机 81 / 仿真 87）
+├── livox_ws/                    # 已有：MID-360 驱动（含退出 SIGBUS 修复）与消息定义，单实例采集
+├── yolo_ws/                     # 已有：GPU 推理底座，保留独立检测/测试入口与首块放置 CV 原型
+├── depth_ws/                    # 已有：Orbbec SDK 与驱动，按相机方案使用
+├── imu_ws/                      # 已有：外接 IMU 驱动，按需接入
+├── manifold_ws/                 # 已有：Odin1 备选与共享依赖
+├── cup_ws/                      # 已有：CUP 赛后代码保留（自启已于 2026-12-09 停用核验）
 │
-├── lio_ws/                     # 定位算法与薄适配层
-│   ├── scripts/
-│   │   ├── activate_ros.sh      # 收敛 Humble + livox_ws + lio_ws 及域变量
-│   │   └── build_ros.sh         # 干净系统环境增量构建定位包
-│   ├── config/                 # 前端/地图匹配参数，沿用现有定位指南
+├── lio_ws/                      # 已有：定位算法与薄适配层
+│   ├── scripts/                 # activate_ros.sh / build_ros.sh
+│   ├── launch/scan.launch.py    # 已有：实机单终端驱动 + LIO + RViz + 退出自动存 PCD
+│   ├── config/                  # 已有：fastlio/mid360.yaml、pointlio/mid360.yaml、scan.rviz
 │   └── src/
-│       ├── FAST_LIO_ROS2/       # FAST-LIO2 候选前端
-│       ├── Point-LIO/           # 对比验证时加入，运行时与 FAST 二选一
-│       ├── lidar_localization_ros2/ # 需要旧地图定位时加入
-│       ├── ndt_omp_ros2/        # 上述地图定位器的依赖，按需加入
-│       └── lio_bringup/         # 薄 launch + 车体坐标/有效性适配
+│       ├── FAST_LIO_ROS2/       # 已有：FAST-LIO2 前端（含退出存图、冻结先验图、预处理包络盒）
+│       ├── Point-LIO/           # 已有：Point-LIO 对照前端（运行时与 FAST 二选一）
+│       ├── lidar_localization_ros2/ # 备选（按需）：旧 NDT 重定位模块
+│       ├── ndt_omp_ros2/            # 备选（按需）：上述定位器依赖
+│       └── lio_bringup/         # 待建：实机薄 launch + 车体坐标/粗对齐/有效性适配
 │
-├── r2_ws/                      # 已建一期三包：其余内容按阶段加入
-│   ├── scripts/
-│   │   ├── activate_ros.sh      # source 所需依赖与 r2_ws，不启动设备
-│   │   └── build_ros.sh         # 系统 Python + env -i + --symlink-install
-│   ├── systemd/                # 联调稳定后再添加、验证和启用
-│   │   ├── r2.target
-│   │   └── r2@.service
+├── r2_ws/                       # 已有四包 + tool/；其余按阶段加入
+│   ├── scripts/                 # activate_ros.sh / build_ros.sh（env -i + --symlink-install）
+│   ├── tool/                    # 已有：实车/仿真 10 秒点云活动包络盒标定脚本
+│   ├── tests/                   # 已有：ROS 2 隔离域通信集成与包络标定单测
+│   ├── systemd/                 # 待建：联调稳定后再添加、验证和启用（r2.target / r2@.service）
 │   └── src/
-│       ├── r2_msgs/            # 一期：ament_cmake + rosidl，纯接口，无业务代码
-│       │   ├── msg/
-│       │   │   ├── McuState.msg     # 下位机状态与通信有效性
-│       │   │   └── BlockTarget.msg  # 二期按观测需求定义，不提前冻结字段
-│       │   ├── action/
-│       │       ├── McuAction.action # 机构动作目标、进度与结果
-│       │       └── FineAlign.action # 二期：精对位目标、进度与结果
-│       │   └── srv/SetMode.srv     # 速度来源模式：停车/导航/对位/人工
-│       ├── r2_start/           # 一期：启动与总配置，无算法
-│       │   ├── launch/
-│       │   │   ├── comm.launch.py  # 通信与静态 TF 的最小联调入口
-│       │   │   └── match.launch.py # 后续整车入口，未就绪时不放行运动
-│       │   └── config/
-│       │       ├── static_tf.yaml  # 安装外参模板；现场加载 robot_data/calib
-│       │       └── field.yaml      # 场地标称点表；实际点与地图版本关联
-│       ├── r2_mcu/             # 一期：Python，下位机通信与动作执行接口
-│       │   ├── config/mcu.yaml     # 串口路径、波特率、通信/动作超时
-│       │   └── r2_mcu/
-│       │       ├── transport.py    # 串口打开/读写/重连，参考 CUP 实现
-│       │       ├── protocol.py     # RC 帧编解码与 CRC，长度待协议确认
-│       │       └── mcu_node.py     # 速度模式选择、McuAction 服务端、状态发布
-│       ├── r2_yolo/            # 二期：Python，识别与车体坐标测量
-│       │   ├── config/yolo.yaml    # 设备身份、模型、识别阈值、标定路径
-│       │   └── r2_yolo/
-│       │       ├── runner.py       # 按需切换 GPU Python，保留 ROS 参数
-│       │       ├── dabai_sdk.py    # 选用 DaBai 时复用 SDK 封装
-│       │       ├── main_cam.py     # 主相机：交接石块、抱持后颜色/方向
-│       │       └── sub_cam.py      # 副相机：局部承接面，分工待实测
-│       ├── r2_nav/             # 二期：Nav2 配置与 Python 精对位节点
-│       │   ├── config/nav2.yaml    # 按底盘、足迹、传感器与任务验证配置
-│       │   └── r2_nav/
-│       │       └── align_node.py   # FineAlign 服务端，输出 /cmd_vel_align
-│       └── r2_task/            # 二期：Python，顶层任务调度
-│           └── r2_task/
-│               └── task_node.py   # 调用导航/对位/机构 Action，处理失败
+│       ├── r2_msgs/             # 已有：ament_cmake + rosidl（McuState / McuAction / SetMode；二期按需增 BlockTarget / FineAlign）
+│       ├── r2_start/            # 已有：comm.launch.py、static_tf.yaml、轻量只读 Web 监控（web/index.html）；match.launch.py 待建
+│       ├── r2_mcu/              # 已有：模式仲裁、单调时钟看门狗、mock/sim 通道与 Action 服务端；真实串口协议待接
+│       ├── r2_nav/              # 已有：全向裁剪版 Nav2（nav2_l1/ground/fast/stvl）、极简行为树与 cloud_filter 包络盒节点；align_node.py 待建
+│       ├── r2_yolo/             # 待建：比赛 YOLO11 识别与车体坐标测量
+│       └── r2_task/             # 待建：顶层任务状态机与行为树调度
 │
-├── r2_sim_ws/                  # 仿真场景、桥接及后续模型，复用 r2_ws 业务接口
-│   ├── scripts/
-│   │   ├── activate_ros.sh      # 收敛仿真所需全部 underlay 与隔离域/分区变量
-│   │   └── build_ros.sh         # 干净系统环境构建仿真插件
-│   └── examples/              # 传感器教学场景与启动入口
+├── r2_sim_ws/                   # 已有：独立域 87 仿真平台，复用 r2_ws 业务接口
+│   ├── scripts/                 # activate_ros.sh / build_ros.sh / run_mission.sh / edit_mission.sh
+│   ├── worlds/                  # nvwa_v3.sdf 国赛 V3 实心斜坡场地
+│   ├── models/                  # mid360.sdf、earth_block.sdf 与真车分色 r2_real / r2_real_3d
+│   ├── maps/                    # ground / L1 / L1_open / L2 占据图、waypoints.yaml 与先验 field.pcd
+│   ├── config/                  # field_bridge.yaml、mid360_fastlio.yaml、missions/*.yaml、*.rviz
+│   ├── launch/field.launch.py   # 统一仿真入口（居中 44 cm/10° 雷达、prior_fastlio、envelope_crop）
+│   ├── tools/                   # 地图/PCD 生成、四舵轮、先验桥接、3D 抓放审计、任务引擎与编辑器
+│   └── examples/                # 独立传感器教学场景与启动入口
 │
-└── robot_data/                 # 数据与部署资产，独立于业务代码仓库
-    ├── calib/                  # 相机内参、传感器到车体/机构外参，按版本保存
-    ├── models/                 # RC 比赛权重/NCNN 模型及类别和导出记录
-    ├── maps/                   # 3D PCD、2D 地图及对应坐标/版本说明
-    ├── bags/                   # rosbag2 原始数据
-    ├── logs/                   # 运行日志与整车测试记录
-    └── deployment/             # 已有：环境、实际参数和部署备份
+└── robot_data/                  # 已有骨架：数据与部署资产，独立于业务代码仓库
+    ├── calib/                   # 相机内参、传感器到车体/机构静态外参，按版本保存
+    ├── calibration/             # measure_envelope.py 默认输出的实车点云包络盒标定 JSON
+    ├── models/                  # RC 比赛权重/NCNN 模型及类别和导出记录
+    ├── maps/                    # 3D PCD、2D 地图及对应坐标/版本说明
+    ├── bags/                    # rosbag2 原始数据
+    ├── logs/                    # 运行日志与整车测试记录
+    └── deployment/              # 已有：环境、实际参数和部署备份
 ```
 
 `lio_ws` 分离的依据是第三方依赖和维护频率，而不是承诺“调通后极少重编”。上游代码、依赖、编译路径或接口变化仍可能需要重新构建。优先分包增量构建，不增加多层包装脚本；两前端分别验证后再按需联合构建，比赛前选定一套默认方案。
@@ -189,6 +166,16 @@ Nav2 是粗导航候选，先验证底盘运动学、足迹、速度/里程计�
 
 “关闭原地自旋”需先明确禁止的是 Spin 恢复行为、到点转向还是所有原地旋转，不能仅删除一个恢复行为就认为已全部禁止。“滤掉抱石遮挡”应限定为过滤已确认的车体/抱持物自体点，并更新足迹与盲区处理；被遮挡区域不能当作已确认无障碍。
 
+#### 真车机构活动包络盒与天／地石多状态点云分流（2026-12-12 仿真已合入，实车装机后标定填参）
+
+真车装机后雷达会直接扫到自家立柱、升降夹爪、左侧机械臂及抱持石块，而 `FAST-LIO2` 现有 `blind: 0.15 m` 球形盲区无法在不误伤脚下坡面与 `1.00 m` 窄口门框的前提下剔除最远达 `0.76 m` 的抱持机构，现按以下分工处理：
+
+1. **定位与避障双入口包络盒裁剪**：2026-12-12 已在 `lio_ws/src/FAST_LIO_ROS2` 预处理入口（`preprocess.h/.cpp`、`laserMapping.cpp`）合入 `base_link` 3D 动态包络盒（`envelope.{enable,lidar_pos,lidar_rpy_deg,body_box,carrying_block,block_box}`，默认关闭兼容旧扫图，支持运行期参数热更新，原地保留 Livox `CustomMsg` 逐点去畸变时间戳），并与 `r2_nav` `/cloud_filter` 同步联动。真车定型装机后，在平地静止状态下使用 `r2_ws/tool/run_measure_envelope.sh --mode diff`（3 秒静底 + 10 秒单机构全行程活动）实测标定车架、右侧升降夹爪与左侧机械臂包络盒（六面留 `2–3 cm` 余量、底面强守 `z_min ≥ 0.03 m` 防误裁地板/斜坡）并填入实车配置。
+2. **不同状态天石（Sky Block）／地石（Earth Block）的点云分流与抓放交接**：
+   - **抱持随车运动的天／地石**（右夹爪抱地石、或左侧机械臂持天石/翻顶搬运）：按“动作前早开、退离后晚关”策略在定位前端 `/laser_mapping` 与避障节点 `/cloud_filter` 同步启用 `block_box` / 机械臂包络盒（升降过渡期按起止 Z 并集覆盖），防止随车伪静态点拽偏定位或锁死 STVL；
+   - **场地静止的天／地石与已建石塔**：定位链靠冻结先验图 `Prior-Map FAST-LIO2` 的近邻平方距离门限（`prior.max_match_sq_dist=0.64`）将其作为图外异物自动拒收，既不参与位姿更新也不写入先验图；避障链 `cloud_filter + STVL` 则**完整保留**场上石头与石塔，使 Nav2 绕塔防撞；
+   - **抓放交接防误触发避障**：末端 `35–50 cm` 贴近抓石与越塔落放一律走 `MODE_ALIGN`（`r2_mcu` 屏蔽 `/cmd_vel_nav` 绕开 Nav2 避障），机构动作期间锁 `STOP`；抓/放完成后先由 `MODE_ALIGN` 直线退离走廊安全中线，确认 `carrying_block` 参数切换完成并调用 `/local_costmap/clear_entirely_local_costmap` 清除旧体素残影后，再交回 `MODE_NAV`。
+
 <a id="platform-nav-arch"></a>
 
 #### 跨台阶与台上分层导航约定（2026-12-04 更新，待仿真与实车验证）
@@ -197,7 +184,7 @@ Nav2 是粗导航候选，先验证底盘运动学、足迹、速度/里程计�
 
 1. **启动区 → 坡道 → 传递区 → L1（三段接力，待带重力 3D 仿真与实车验证）**：① 地面启动区至西坡底对正位用裁剪版 Nav2（加载 `ground.yaml`）避障并对正坡道中线 `x = -3.5` 停稳；② `9.73°` 坡道至传递区采用 Nav2 `FollowPath` 固定折线或 `align_node` 锁线跟踪，**关闭自由重规划与常规水平 `z_rel` 切片**（防止 `9.73°` 坡面被误判成障碍墙），锁死 `yaw` 沿坡中线直爬（严格限幅 `vy`/`wz` 防打滑，遇阻仅停车不绕行）；抵达 `1.0 × 1.0 m` 传递区中心停稳后，利用舵轮**锁 `yaw` 纯横移 `vy` 过 `1.00 m` 开口进入 L1**（避免原地转向对角线擦边与转舵延迟甩偏）；③ 整车进入 L1 并停稳后，立即调用 `/map_server/load_map` 切换**封死坡道口**的 `L1.yaml` 并清代价地图残影，满足规则不得回地面或伸入坡道。
 2. **上下台阶（仅 L1 ↔ L2 的 `300 mm` 竖直高差）不走 Nav2**：台沿先由 `align_node`（`ALIGN` 模式）对正位置与法线；跨台动作发起 `McuAction`（`r2_mcu` 自动锁定 `STOP` 屏蔽上位机速度，经串口实时下发车底 `base_link` 定位 `(x, y, z, yaw, valid)` 由下位机 `1 kHz` 状态机闭环协调顶升/腿轮并防打滑纠偏）；确认整车跨台落稳后再切图清残影交接。
-3. **台面水平巡航（L1 / L2）采用全向重度裁剪版 Nav2（L2 保留航点兜底）**：`NAV` 模式仅负责纯水平面内绕开石塔与对方 R2，送至目标前 `35–50 cm` 接近位。必须完成五项定制：① **单启 `map_server` 砍掉 AMCL**，避免抢发 `map → odom`；② 分层静态图（`L1.yaml` / `L2.yaml`）内缩涂黑台沿防悬崖跌落，进台或跨台落稳后顺序调用 `load_map` 与 `clear_entirely_*_costmap` 清残影，局部层改用 **`STVL`（时空体素层）** 按 `0.5–1.0 s` 时间衰减消除高台无远墙导致的射线擦除鬼影，并在水平车体系 `base_footprint` 截取 `z_rel ∈ [0.08, 1.20] m`；③ 替换为仅含 `ComputePathToPose + FollowPath` 的极简行为树 `bt_navigate_simple.xml`，彻底删除 `BackUp` 与 `Spin` 并严限倒车（必要时配 `RotationShimController`），避开前倾雷达车尾仰角盲区；④ 用真实矩形动态 `footprint` 替代圆形半径以通过 `1.0 m` 转运区窄口，配合 `Self-CropBox` 与 `T_map_odom` 跳变限幅防旧图误吸；⑤ **主选全向 DWB 控制器**（开启 `min_vel_y`/`max_vel_y` 发挥舵轮横移优势，不再以差速型 `RegulatedPurePursuit` 为主力），在 `lio_bringup` **必补**位姿差分或轮速融合后的 `/odom.twist` 解除零速锁死，速度话题错开撞名 `controller → /cmd_vel_nav_raw → velocity_smoother → /cmd_vel_nav → r2_mcu`，速度/加速度上限与 `mcu.yaml` 对齐并兼顾舵轮转舵延迟。狭小的 `3 × 3 m` L2 平台同步保留 `align_node` 固定安全航点平移＋前向点云遇障停车作为轻量保底对照。
+3. **台面水平巡航（L1 / L2）采用全向重度裁剪版 Nav2（L2 保留航点兜底）**：`NAV` 模式仅负责纯水平面内绕开石塔与对方 R2，送至目标前 `35–50 cm` 接近位。必须完成五项定制：① **单启 `map_server` 砍掉 AMCL**，避免抢发 `map → odom`；② 分层静态图（`L1.yaml` / `L2.yaml`）内缩涂黑台沿防悬崖跌落，进台或跨台落稳后顺序调用 `load_map` 与 `clear_entirely_*_costmap` 清残影，局部层改用 **`STVL`（时空体素层）** 按 `0.5–1.0 s` 时间衰减消除高台无远墙导致的射线擦除鬼影，并在水平车体系 `base_footprint` 截取 `z_rel ∈ [0.08, 1.20] m`；③ 替换为仅含 `ComputePathToPose + FollowPath` 的极简行为树 `bt_navigate_simple.xml`，彻底删除 `BackUp` 与 `Spin` 并严限倒车（必要时配 `RotationShimController`），避开前倾雷达车尾仰角盲区；④ 用真实矩形动态 `footprint` 替代圆形半径以通过 `1.0 m` 转运区窄口，配合车体与抱石包络盒裁剪与 `T_map_odom` 跳变限幅防旧图误吸；⑤ **主选全向 DWB 控制器**（开启 `min_vel_y`/`max_vel_y` 发挥舵轮横移优势，不再以差速型 `RegulatedPurePursuit` 为主力），在 `lio_bringup` **必补**位姿差分或轮速融合后的 `/odom.twist` 解除零速锁死，速度话题错开撞名 `controller → /cmd_vel_nav_raw → velocity_smoother → /cmd_vel_nav → r2_mcu`，速度/加速度上限与 `mcu.yaml` 对齐并兼顾舵轮转舵延迟。狭小的 `3 × 3 m` L2 平台同步保留 `align_node` 固定安全航点平移＋前向点云遇障停车作为轻量保底对照。
 4. **末端 `35–50 cm` 抓放石与 L1 ↔ L2 台沿对正**：到位停稳后切换 `ALIGN` 模式，由 `r2_nav/align_node.py` 结合局部视觉与近距测距完成厘米级闭环对位。详见 [导航包说明](../r2_ws/src/r2_nav/README.md)。
 
 ### 感知：复用采集和推理，重新验证测量
@@ -220,14 +207,14 @@ Nav2 是粗导航候选，先验证底盘运动学、足迹、速度/里程计�
 
 ## 6. 分期落地
 
-2026-11-23 用户确认 R2 整车尚未完成，当前优先推进仿真环境搭建。仿真场景、模型和桥接配置放在独立的 `r2_sim_ws`，复用 `r2_ws` 的接口和已实现业务，使用独立 ROS 域及 Gazebo Transport 分区。先验收传感器桥接和录包，再做简化底盘导航及任务演练。见 [仿真空间说明](../r2_sim_ws/README.md)。
+2026-11-23 起在实车整机定型前优先推进仿真环境搭建；截至 2026-12-12，独立仿真空间 `r2_sim_ws`（域 `87`）已陆续跑通传感器桥接、3D 四舵轮爬坡、全向裁剪版 Nav2、冻结先验图 `Prior-Map FAST-LIO2`、预处理动态包络盒及 3D 物理抓放叠塔验收。见 [仿真空间说明](../r2_sim_ws/README.md)。
 
 | 阶段 | 最小实现 | 进入下一阶段前验证 |
 | --- | --- | --- |
-| 一期：基础闭环 | 只建必要的 `r2_msgs`、`r2_mcu`、`r2_start`，先定义 McuState/McuAction；同步验证一个 LIO 前端及车体适配 | 双向协议与动作反馈、重复/过期指令处理、失联停车；驱动唯一、坐标与时钟正确、定位失效可识别。用测试输入联调，不依赖完整比赛视觉 |
-| 二期：单次作业 | 按实际需求增加感知、移动/对位及最小任务状态机 | 先完成一次“识别—接近—对位—动作—反馈”，明确成功条件、取消和失败恢复，再扩展完整流程 |
+| 一期：基础闭环 | 建好 `r2_msgs`、`r2_mcu`、`r2_start` 与 LIO 前端；打通双向协议与车体适配 | 双向实串口与动作反馈、重复/过期指令处理、失联停车；驱动唯一、开机粗对齐、坐标与时钟正确、定位失效可识别 |
+| 二期：单次作业 | 补齐 `r2_yolo`、末端 `align_node` 与 `r2_task` 最小状态机（`r2_nav` 粗导航已完成仿真基线） | 完成一次“识别—接近—对位—动作—反馈”，明确成功条件、取消和失败恢复，再扩展完整流程 |
 | 三期：整车固化 | 冻结模型/地图/标定/参数与依赖，补齐部署和日志管理，添加 systemd 模板 | 实测并行 CPU/内存/温度、端到端延迟、掉线恢复、冷启动和完整比赛流程，通过后再启用比赛自启 |
 
-一期实现与验证见 [r2_ws 说明](../r2_ws/README.md)。已实现的 `activate_ros.sh` 仅负责环境加载，`build_ros.sh` 仅负责隔离构建；没有创建后续空包、比赛自启或未确认的串口协议。
+当前业务包与工具实现见 [r2_ws 说明](../r2_ws/README.md)。已实现的 `activate_ros.sh` 仅负责环境加载，`build_ros.sh` 仅负责隔离构建；尚未创建 `r2_yolo`/`r2_task` 空包、比赛自启或未确认的实串口协议。
 
 依据入口：[FAST-LIO2 与统一 lio_ws 指南](../livox_ws/docs/slam_deploy.md)、[Point-LIO 指南](../livox_ws/docs/point_lio_guide.md)、[YOLO 技术教程](../yolo_ws/docs/technical_guide.md)、[仿真手册](../r2_sim_ws/README.md)。历史手册中的目录搭建步骤仍需按现场核查执行；涉及整体分层时以本方案为准。

@@ -6,9 +6,9 @@
 > 1. **每个新开终端的第一条命令固定都是**：`source ~/r2_sim_ws/scripts/activate_ros.sh`（自动加载 Humble、Livox、LIO、`r2_ws`、`r2_sim_ws` 并锁死仿真域 `ROS_DOMAIN_ID=87`；运行下面**一键全流程脚本**时脚本会自动加载，无需手动 `source`）。
 > 2. **同一时间只运行下面 1 个功能！** 切换功能前，先在旧终端里按 `Ctrl+C` 把上一次的 Gazebo 和所有节点全关停。
 
-### 一键体验（3D 四舵轮真车 + FAST-LIO2 与先验 `field.pcd` 闭环重定位）
+### 一键体验（3D 四舵轮真车 + 居中 `44 cm / 10°` 雷达 + 冻结先验图 `Prior-Map FAST-LIO2`）
 
-打开上位机任意**1 个新桌面终端**直接粘贴运行（自动拉起 Gazebo + FAST-LIO2 + 先验 `maps/field.pcd` 动态 `map→odom` 闭环重定位 + RViz2 点云导航视图 + Nav2，**无理想定位**、无需手动 `source`）：
+打开上位机任意**1 个新桌面终端**直接粘贴运行（自动拉起 Gazebo + 冻结先验图 `Prior-Map FAST-LIO2` + 预处理动态包络盒 + RViz2 点云导航视图 + Nav2，**无理想定位**、无需手动 `source`）：
 
 ```bash
 # 桌面默认版（demo.yaml：启动区 -> 侧爬西坡 -> 红方 L1 全域 9 点环巡）
@@ -18,13 +18,14 @@ bash ~/r2_sim_ws/scripts/run_mission.sh
 bash ~/r2_sim_ws/scripts/run_mission.sh --keep-open
 
 # 切换其他预设任务（打开对应 YAML 顶部注释可查看详细路线说明）
-bash ~/r2_sim_ws/scripts/run_mission.sh --mission ~/r2_sim_ws/config/missions/build_tower.yaml --keep-open  # 3D 物理抓石 + 双层红石塔建造
+bash ~/r2_sim_ws/scripts/run_mission.sh --mission ~/r2_sim_ws/config/missions/dual_shared_place.yaml --keep-open  # 3D 物理全流程：南/北双公共区红方无越线精准落石得分（37 步）
+bash ~/r2_sim_ws/scripts/run_mission.sh --mission ~/r2_sim_ws/config/missions/build_tower.yaml --keep-open        # 3D 物理抓石 + 双层红石塔建造
 bash ~/r2_sim_ws/scripts/run_mission.sh --mission ~/r2_sim_ws/config/missions/build.yaml --keep-open
 bash ~/r2_sim_ws/scripts/run_mission.sh --mission ~/r2_sim_ws/config/missions/quick.yaml --keep-open
 bash ~/r2_sim_ws/scripts/run_mission.sh --mission ~/r2_sim_ws/config/missions/stress.yaml --keep-open
 ```
 
-> **可视化编辑仿真任务与参数**：运行 `bash ~/r2_sim_ws/scripts/edit_mission.sh` 自动启动 `http://127.0.0.1:8788` 本机工作台并打开浏览器（支持一键导出到 `~/r2_sim_ws/config/missions/` 或任意指定目录、原生弹窗导入与历史记录；亦可直接双击打开 `tools/mission_editor.html` 查看离线版）。更多开关（`--no-rviz`、`--mid-hold 2.0`、`--headless`、`--open-loop-lio`、`--ideal-odom`、`--front-climb`）见下方 [功能 5](#功能-53d-重力爬坡与红方-l1-一键全流程)。
+> **可视化编辑仿真任务与参数**：运行 `bash ~/r2_sim_ws/scripts/edit_mission.sh` 自动启动 `http://127.0.0.1:8788` 本机工作台并打开浏览器（支持一键导出到 `~/r2_sim_ws/config/missions/` 或任意指定目录、原生弹窗导入与历史记录；亦可直接双击打开 `tools/mission_editor.html` 查看离线版）。更多开关（`--no-rviz`、`--mid-hold 2.0`、`--headless`、`--front-lidar`、`--lidar-mount`、`--prior-fastlio`、`--legacy-reloc`、`--open-loop-lio`、`--ideal-odom`、`--front-climb`）见下方 [功能 5](#功能-53d-重力爬坡与红方-l1-一键全流程)。
 
 ---
 
@@ -36,7 +37,7 @@ bash ~/r2_sim_ws/scripts/run_mission.sh --mission ~/r2_sim_ws/config/missions/st
 | **功能 2｜Nav2 一键自动验收** | 不点鼠标，自动跑直行、转向、中途取消停车并出 JSON 报告 | 3 | Gazebo + `r2_mcu` + 理想定位 + `r2_nav` + 验收脚本 | [前往功能 2](#功能-2nav2-一键自动验收测试) |
 | **功能 3｜MCU 模式仲裁与手动遥控** | 不开 Nav2，测 `STOP/NAV/ALIGN/MANUAL` 切模式、键盘开车、超时停车 | 2 | Gazebo + `r2_mcu` + 手动发速/键盘 | [前往功能 3](#功能-3mcu-模式仲裁与手动遥控) |
 | **功能 4｜手动扫图与 FAST-LIO2 建图** | 不开 MCU/Nav2，键盘移动虚拟 MID-360，看 FAST-LIO2 误差并存 `.pcd` | 3～4 | Gazebo + FAST-LIO2 + 误差工具 + 键盘 | [前往功能 4](#功能-4手动扫图与-fast-lio2-定位误差测试) |
-| **功能 5｜先验 `.pcd` 闭环重定位 3D 侧爬与 L1 全流程一键演示** | **1 条命令**，FAST-LIO2 + 先验 `.pcd` 动态纠偏 + 四舵轮侧爬西坡 + 红方 L1 环巡（RViz2 看 3D 点云） | **1** | `r2_real_3d`（四舵轮）+ **FAST-LIO2** + **`pcd_localizer`** + `r2_nav` + 3D 点云 RViz2 | [前往功能 5](#功能-53d-重力爬坡与红方-l1-一键全流程) |
+| **功能 5｜冻结先验图 3D 侧爬与全流程一键演示** | **1 条命令**，冻结先验图 `Prior-Map FAST-LIO2` + 预处理包络盒 + 四舵轮侧爬西坡 + L1 环巡/抓放（RViz2 看 3D 点云） | **1** | `r2_real_3d`（四舵轮，居中 `44 cm/10°`）+ **`Prior-Map FAST-LIO2`** + `r2_nav` + 3D 点云 RViz2（`--legacy-reloc` 切旧双层 `pcd_localizer`） | [前往功能 5](#功能-53d-重力爬坡与红方-l1-一键全流程) |
 
 > **关键区别**：功能 1、2 用的是**理想定位**（`ideal_odom:=true lio:=false`，独立测试 Nav2）；功能 4、5 用的是 **FAST-LIO2 雷达点云定位**（`lio:=true ideal_odom:=false`）。自 2026-12-12 起，功能 5（`run_mission.sh` 及全部官方预设任务 YAML）默认启用**单系统冻结先验图 `Prior-Map FAST-LIO2`**（`prior_fastlio:=true`，前端启动载入冻结 `maps/field.pcd` 到 `ikd-Tree`，`sq_dist=0.64`，零外挂后端）；同时完整保留 `--legacy-reloc`（旧双层 `FAST-LIO2 + pcd_localizer`）、`--open-loop-lio`（开环对照）与 `--ideal-odom`（理想定位对照）一键切换。`field.launch.py` 会**强制拦截**互斥定位开关，避免争抢 TF。
 >
@@ -230,8 +231,9 @@ rviz2 -d "$(ros2 pkg prefix --share fast_lio)/rviz/fastlio.rviz" --ros-args -p u
 
 ## 功能 5｜3D 重力爬坡与红方 L1 一键全流程
 
-- **干什么**：使用带重力与简化四舵轮全向驱动的真车 3D 模型 `r2_real_3d`，**彻底关闭理想定位，全程由 FAST-LIO2 连续里程计（`odom→base_link`）+ 先验 `maps/field.pcd` 在线退化感知 Point-to-Plane ICP 重定位（动态 `map→odom` 纠偏，`/localization/odom`）闭环驱动**，并在 RViz2 中同屏呈现浅青灰先验场地骨架（`/prior_pcd_map`）、3D 高度彩虹地图（`/Laser_map`）与亮橙色实时雷达扫描（`/cloud_registered`）：
-  **红方启动区 `(-4.35, -5.15)` 直线离框 → 地面 `ground.yaml` Nav2 绕行西走廊至西坡底并转向 `yaw=0°`（雷达 `+X` 朝东盯赛场中心 L1/L2） → `MODE_ALIGN` 锁 `yaw=0°` 四舵轮侧爬 `9.73°` 西坡至传递区 → 传递区直接正向直开过 `1.00 m` 开口入 L1 观察位 → 自动切封口 `L1.yaml` + 清代价地图 + 限速降至 `0.50 m/s` → 红方 L1 全域 9 点环巡回观察位（不上 L2）**。
+- **干什么**：使用带重力与简化四舵轮全向驱动的真车 3D 模型 `r2_real_3d`（默认正装居中 `44 cm / 10°` 雷达 + 右侧 3 关节可动夹爪），**彻底关闭理想定位，默认全程由单系统冻结先验图 `Prior-Map FAST-LIO2`（前端载入冻结 `maps/field.pcd` 到静态 `ikd-Tree`、`sq_dist=0.64`，并启用 `preprocess.cpp` 车体/抱石动态包络盒过滤，零外挂重定位后端）闭环驱动**，在 RViz2 中同屏呈现浅青灰先验场地骨架（`/prior_pcd_map`）与亮橙色实时雷达扫描（`/cloud_registered`；看图模式已停发 `/Laser_map` 累加拖尾）：
+  - **默认全流程（`demo.yaml`）**：红方启动区 `(-4.35, -5.15)` 直线离框 → 地面 `ground.yaml` Nav2 绕行西走廊至西坡底并转向 `yaw=0°` → `MODE_ALIGN` 锁 `yaw=0°` 四舵轮侧爬 `9.73°` 西坡至传递区 → 传递区正向直开过 `1.00 m` 开口入 L1 观察位 → 自动切封口 `L1.yaml` + 清代价地图 + 限速降至 `0.50 m/s` → 红方 L1 全域 9 点环巡回观察位（不上 L2）。
+  - **3D 物理双公共区落石得分（`dual_shared_place.yaml`）**：在上述上坡基础上，完成两次交接区朝南 `-90°` 抓石并先后在南/北公共建造区红方无越线精准落石得分（37 步），全程由 `sim_manipulator.py` 同步热更新 `/laser_mapping` 与 `/cloud_filter` 动态包络盒。
 
 ### 方式 A：单终端一键运行全流程（推荐）
 
@@ -244,27 +246,32 @@ bash ~/r2_sim_ws/scripts/run_mission.sh
 # 2. 跑完不自动关窗（推荐观察先验 field.pcd 与实时点云贴合及最终车体位姿）：结束后按回车再关闭
 bash ~/r2_sim_ws/scripts/run_mission.sh --keep-open
 
-# 3. 仅开 Gazebo 窗口，不开 RViz2（更省显存/CPU）
+# 3. 3D 物理全流程：南/北双公共区落石得分与 500 mm 绿框四顶角审计
+bash ~/r2_sim_ws/scripts/run_mission.sh --mission ~/r2_sim_ws/config/missions/dual_shared_place.yaml --keep-open
+
+# 4. 仅开 Gazebo 窗口，不开 RViz2（更省显存/CPU）
 bash ~/r2_sim_ws/scripts/run_mission.sh --no-rviz --keep-open
 
-# 4. 在 9.73° 斜坡中段切 STOP 驻停 2 秒，演示重力下不溜坡后再继续侧爬
+# 5. 在 9.73° 斜坡中段切 STOP 驻停 2 秒，演示重力下不溜坡后再继续侧爬
 bash ~/r2_sim_ws/scripts/run_mission.sh --mid-hold 2.0 --keep-open
 
-# 5. SSH 无桌面自动验收：无窗口跑完全程并打印完整 JSON 报告（含逐点真值误差审计与先验重定位统计）
+# 6. SSH 无桌面自动验收：无窗口跑完全程并打印完整 JSON 报告（含逐点真值误差审计）
 bash ~/r2_sim_ws/scripts/run_mission.sh --headless
 
-# 6. 可选对照开关：关闭先验 .pcd 匹配改跑开环 FAST-LIO2 / 切回理想定位 / 改用干净边正爬 (yaw=-90°)
+# 7. 可选对照开关：切回旧双层 pcd_localizer / 切回前装 40 cm 15° 雷达 / 开环 FAST-LIO2 / 理想定位 / 正爬
+bash ~/r2_sim_ws/scripts/run_mission.sh --legacy-reloc --keep-open
+bash ~/r2_sim_ws/scripts/run_mission.sh --front-lidar --keep-open
 bash ~/r2_sim_ws/scripts/run_mission.sh --open-loop-lio --keep-open
 bash ~/r2_sim_ws/scripts/run_mission.sh --ideal-odom --keep-open
 bash ~/r2_sim_ws/scripts/run_mission.sh --front-climb --keep-open
 ```
 
 ### 怎么看过程与结果
-1. 启动后等待 FAST-LIO2 完成 IMU 初始化、先验 `maps/field.pcd` 索引就绪（约 5 秒）及 Nav2 激活，随后打开 3D 视角的 `sim_lio_nav.rviz`：可实时看到**浅青灰半透明先验点云地图 `/prior_pcd_map`**、**亮橙色 `/cloud_registered` 实时扫描**严丝合缝贴合其上，以及 `/Laser_map`、蓝线 `/path`、二维 `/map`、代价地图、绿色全局路径与青色车体足迹（按住鼠标左键可自由旋转 3D 视角）。
-2. 车体先从红方启动区直线北移离框，经 `ground.yaml` Nav2 绕西走廊到达西坡底 `(-3.50, 3.30)` 后转向 **`yaw=0°`（雷达朝东直视 L1/L2）**；随后四舵轮全转向南侧爬上 `9.73°` 西坡（横偏 `1.8 cm`、抵传递区真值误差 `4.56 cm / 0.35°`），停稳后正向直开入红方 L1 观察位（真值误差 `2.19 cm / Z +0.18 cm / 0.17°`）。
-3. 进 L1 后，RViz2 里的二维地图**自动由 `ground.yaml` 刷新为封死坡道口的 `L1.yaml`**，限速降回 `0.50 m/s`，沿西/北/南三条走廊正中线（`x=-2.25`、`y=±2.25`）并采用斜望赛场核心的主动感知航向依次走完红方 L1 9 个航点并回到观察位停稳。
-4. 闭环全流程总耗时约 **112 秒**，全程 3 Hz 先验 `.pcd` 重定位平均单帧仅 **`4.86 ms`**、点到面 RMSE **`1.83 cm`**，L1 逐点真值误差始终锁在 **`1.54–6.74 cm`**（终点 `6.23 cm / 0.65°`），完整日志与 JSON 报告留存于 `/tmp/r2_sim_mission/`（含 `smoke.log` 与 `smoke_progress.log`）。
-5. **随时中断**：在当前终端按 `Ctrl+C`，脚本会自动回收 Gazebo、FAST-LIO2、重定位、Nav2 和 RViz2 全部进程组，不留残留。
+1. 启动后等待 FAST-LIO2 完成 IMU 初始化、先验 `maps/field.pcd` 静态 `ikd-Tree` 构建（约 5 秒）及 Nav2 激活，随后打开 3D 视角的 `sim_lio_nav.rviz`：可实时看到**浅青灰半透明先验点云地图 `/prior_pcd_map`**、**亮橙色 `/cloud_registered` 实时扫描**严丝合缝贴合其上，以及蓝线 `/path`、二维 `/map`、代价地图、绿色全局路径与青色车体足迹（按住鼠标左键可自由旋转 3D 视角；看图模式停发 `/Laser_map` 避免拖尾遮挡）。
+2. 车体先从红方启动区直线北移离框，经 `ground.yaml` Nav2 绕西走廊到达西坡底 `(-3.50, 3.30)` 后转向 **`yaw=0°`**；随后四舵轮全转向南侧爬上 `9.73°` 西坡，停稳后正向直开入红方 L1 观察位。
+3. 进 L1 后，RViz2 里的二维地图**自动由 `ground.yaml` 刷新为封死坡道口的 `L1.yaml`**，限速降回 `0.50 m/s`，按所选 YAML 执行 L1 环巡或抓石叠塔任务。
+4. **最新实测基线（2026-12-12）**：居中 `44 cm / 10°` + `Prior-Map FAST-LIO2` + 动态包络盒跑完 37 步 `dual_shared_place.yaml` 耗时 **`139.56 s`**，两次朝南 `-90°` 抓石定位真值误差仅 **`0.62 / 0.36 cm`**，南/北公共区落石均 `0.0°` 稳落 `500 mm` 绿框内得分（余量 `+1.06 / +4.35 cm`）；旧双层 `--legacy-reloc` 历史对照基线（`demo.yaml` `111.51 s`，3 Hz 重定位均值 `4.86 ms`、RMSE `1.83 cm`）与 `quick.yaml`（`44.90 s`）均完整保留。日志与 JSON 报告留存于 `/tmp/r2_sim_mission/`（含 `smoke.log` 与 `smoke_progress.log`）。
+5. **随时中断**：在当前终端按 `Ctrl+C`，脚本会自动回收 Gazebo、FAST-LIO2、Nav2 和 RViz2 全部进程组，不留残留。
 
 ### 方式 B：分终端专项单测侧爬与传递区直入 L1（不走地面段）
 
@@ -336,11 +343,11 @@ ros2 service call /map_server/load_map nav2_msgs/srv/LoadMap "{map_url: '$HOME/r
 ros2 service call /global_costmap/clear_entirely_global_costmap nav2_msgs/srv/ClearEntireCostmap '{}'
 ros2 service call /local_costmap/clear_entirely_local_costmap nav2_msgs/srv/ClearEntireCostmap '{}'
 
-# 开关右侧（-Y）350 mm 抱石包络盒（FAST-LIO2 与 Nav2 STVL 均支持热调；3D 物理任务由 sim_manipulator 自动联动）
+# 开关右侧（-Y）350 mm 抱石包络盒（先设范围再开开关；FAST-LIO2 与 Nav2 STVL 均支持热调，3D 物理任务由 sim_manipulator 自动联动）
+ros2 param set /laser_mapping envelope.block_box "[-0.25, 0.25, -0.73, -0.23, 0.03, 0.88]"
 ros2 param set /laser_mapping envelope.carrying_block true
-ros2 param set /laser_mapping envelope.block_box "[-0.21, 0.21, -0.69, -0.27, 0.35, 0.82]"
+ros2 param set /cloud_filter block_box "[-0.25, 0.25, -0.73, -0.23, 0.03, 0.88]"
 ros2 param set /cloud_filter carrying_block true
-ros2 param set /cloud_filter block_box "[-0.21, 0.21, -0.69, -0.27, 0.35, 0.82]"
 ```
 
 ### 4. 高频报错排障表
