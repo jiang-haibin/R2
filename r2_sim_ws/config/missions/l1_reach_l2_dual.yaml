@@ -1,0 +1,306 @@
+# ==============================================================================
+# 任务名称：l1_reach_l2_dual.yaml — 新版 stl2 居中重心 + 无导轨固连夹爪纯靠四柱抬底盘 L1 直搭 L2 双绿框双块地基
+#
+# 功能说明（严格对齐新版 stl2 真实机械结构）：
+#   - 居中重心 (x_cg ≈ 0) + 中置第 5 腿 aux_leg + 无独立夹爪竖直导轨（claw_lift_joint=fixed），
+#     全程所有升降动作均由四根主立柱同步抬升整车底盘驱动（真实机械硬行程 392 mm）；
+#   - 四柱抬升底盘至 368 mm 越沿 / 353 mm 落放时，宽大的主车架与夹爪均高过 L2 300 mm 台沿 21 cm 以上，
+#     L2 立壁处仅由更靠内缩的右侧升降立柱 (Y=-248.9 mm) 限位：
+#     给真车右腿立柱留足 2.0 cm 防撞间隙停靠于 1.769 m，原装夹爪 (Y=-480 mm) 无需加长即可获 +3.61 cm 绿框余量！
+#   - 同一趟 3D 重力物理 + Prior-Map FAST-LIO2 闭环仿真（零真值作弊），零登台一口气建完红方 L2 西南 + 西北两座 2 层地基（4 块红地石，顶高 1.600 m）：
+#     1. 工位 1 — L2 西南绿框 (-1.25, -1.25)：L1 西廊贴西壁 (x=-1.769, y=-1.25, yaw=+90°)；
+#     2. 工位 2 — L2 西北绿框 (-1.25, +1.25)：L1 北廊贴北壁 (x=-1.25, y=+1.769, yaw=0°)。
+#
+# 运行：
+#   bash ~/r2_sim_ws/scripts/run_mission.sh --mission ~/r2_sim_ws/config/missions/l1_reach_l2_dual.yaml --keep-open
+# ==============================================================================
+
+name: "新版stl2纯靠四柱抬底盘L1直搭L2双绿框双块地基(西壁+北壁)"
+description: "居中重心 + 无独立导轨固连夹爪 + 四柱抬底盘 368/353 mm 越沿 + 居中雷达 44cm/10° Prior-Map FAST-LIO2，零登台建完红方 L2 两座 2 层红地基（4 块地石）"
+version: 1
+
+sim:
+  robot_model: r2_real_3d
+  localization: prior_fastlio
+  prior_pcd: maps/field.pcd
+  initial_map: maps/L1.yaml
+  use_stvl: false
+  spawn:
+    x: -2.25
+    y: -1.30
+    surface_z: 0.60
+    yaw_deg: 0.0
+  lidar:
+    x: 0.0
+    y: 0.0
+    height: 0.44
+    pitch_deg: 10.0
+  chassis:
+    arm_folded: true
+    with_block: false
+    caster_collision: true
+  blocks:
+    - name: earth_block_1
+      spawn_on_start: false
+      color: red
+    - name: earth_block_2
+      spawn_on_start: false
+      color: red
+    - name: earth_block_3
+      spawn_on_start: false
+      color: red
+    - name: earth_block_4
+      spawn_on_start: false
+      color: red
+
+control:
+  settle_sec: 1.2
+  default_timeout_sec: 60.0
+  climb_speed: 0.32
+  shift_speed: 0.22
+
+steps:
+  # ==================== 工位 1：L1 西廊贴 L2 西壁 (yaw=+90°) 四柱抬底盘搭西南绿框双块地基 ====================
+  - type: deliver_block
+    name: "1_R1第一组双地基紧叠运至西交接区东缘"
+    blocks: [earth_block_1, earth_block_2]
+    x: -3.20
+    y: -1.30
+    z: 0.78
+    yaw_deg: 0.0
+
+  - type: shift_to
+    name: "2_交接区外转正朝南(-90°)"
+    target_x: -2.35
+    target_y: -1.30
+    yaw_deg: -90.0
+    speed: 0.22
+
+  - type: shift_to
+    name: "3_贴近第一组双叠地石对位"
+    target_x: -2.72
+    target_y: -1.30
+    yaw_deg: -90.0
+    speed: 0.14
+    tol_xy_m: 0.015
+    tol_yaw_deg: 1.0
+
+  - type: wait
+    name: "4_停稳0.8s等待定位收敛"
+    sec: 0.8
+
+  - type: shift_to
+    name: "5_抓前二次微精修"
+    target_x: -2.72
+    target_y: -1.30
+    yaw_deg: -90.0
+    speed: 0.10
+    tol_xy_m: 0.010
+    tol_yaw_deg: 0.8
+
+  - type: grab_block
+    name: "6_四柱微抬28mm夹中线抓双块并抬至90mm巡航"
+    blocks: [earth_block_1, earth_block_2]
+    stack_count: 2
+    tol_xy_m: 0.16
+    tol_yaw_deg: 20.0
+    cruise_lift_m: 0.09
+
+  - type: shift_to
+    name: "7_退至西廊中线安全回转位"
+    target_x: -2.25
+    target_y: -1.25
+    yaw_deg: -90.0
+    speed: 0.18
+
+  - type: shift_to
+    name: "8_西廊中线转正yaw=+90°(右爪朝东面向L2西壁)"
+    target_x: -2.25
+    target_y: -1.25
+    yaw_deg: 90.0
+    speed: 0.18
+    tol_xy_m: 0.020
+    tol_yaw_deg: 1.5
+
+  - type: lift_claw
+    name: "9_四柱同步抬升底盘至368mm越过L2台沿(底面高过L2+4cm)"
+    support_top_z: 0.90
+    clearance_m: 0.04
+
+  - type: shift_to
+    name: "10_低速贴近L2西壁(真车右腿立柱留足2.0cm隙,x=-1.769)"
+    target_x: -1.769
+    target_y: -1.25
+    yaw_deg: 90.0
+    speed: 0.10
+    tol_xy_m: 0.012
+    tol_yaw_deg: 0.8
+
+  - type: wait
+    name: "11_落前停稳0.8s追平定位滞后"
+    sec: 0.8
+
+  - type: shift_to
+    name: "12_西壁贴边二次微精修(tol=8mm)"
+    target_x: -1.769
+    target_y: -1.25
+    yaw_deg: 90.0
+    speed: 0.08
+    tol_xy_m: 0.008
+    tol_yaw_deg: 0.6
+
+  - type: place_block
+    name: "13_底盘微降至353mm双块直落L2西南绿框(-1.25,-1.25)"
+    layer: 1
+    support_top_z: 0.90
+    target_x: -1.25
+    target_y: -1.25
+    clearance_m: 0.025
+    auto_stack: true
+
+  - type: shift_to
+    name: "14_保持高抬张爪低速直退回西廊中线脱离西南石塔"
+    target_x: -2.25
+    target_y: -1.25
+    yaw_deg: 90.0
+    speed: 0.12
+
+  - type: lift_claw
+    name: "15_四柱同步平稳降回L1台面(0.0m)"
+    lift_m: 0.0
+
+  # ==================== 工位 2：L1 北廊贴 L2 北壁 (yaw=0°) 四柱抬底盘搭西北绿框双块地基 ====================
+  - type: shift_to
+    name: "16_返交接区外转回朝南(-90°)"
+    target_x: -2.35
+    target_y: -1.30
+    yaw_deg: -90.0
+    speed: 0.22
+
+  - type: deliver_block
+    name: "17_R1第二组双地基紧叠运至西交接区东缘"
+    blocks: [earth_block_3, earth_block_4]
+    x: -3.20
+    y: -1.30
+    z: 0.78
+    yaw_deg: 0.0
+
+  - type: shift_to
+    name: "18_贴近第二组双叠地石对位"
+    target_x: -2.72
+    target_y: -1.30
+    yaw_deg: -90.0
+    speed: 0.14
+    tol_xy_m: 0.015
+    tol_yaw_deg: 1.0
+
+  - type: wait
+    name: "19_停稳0.8s等待定位收敛"
+    sec: 0.8
+
+  - type: shift_to
+    name: "20_抓前二次微精修"
+    target_x: -2.72
+    target_y: -1.30
+    yaw_deg: -90.0
+    speed: 0.10
+    tol_xy_m: 0.010
+    tol_yaw_deg: 0.8
+
+  - type: grab_block
+    name: "21_四柱微抬28mm夹中线抓第二组双块并抬至90mm巡航"
+    blocks: [earth_block_3, earth_block_4]
+    stack_count: 2
+    tol_xy_m: 0.16
+    tol_yaw_deg: 20.0
+    cruise_lift_m: 0.09
+
+  - type: shift_to
+    name: "22_锁yaw=-90°直退回西廊中线脱离西挡边"
+    target_x: -2.25
+    target_y: -1.30
+    yaw_deg: -90.0
+    speed: 0.18
+
+  - type: shift_to
+    name: "23_西廊中线安全转正朝北(+90°)"
+    target_x: -2.25
+    target_y: -1.30
+    yaw_deg: 90.0
+    speed: 0.18
+    tol_xy_m: 0.020
+    tol_yaw_deg: 1.5
+
+  - type: shift_to
+    name: "24_抱双石沿L1西廊北上至西北转角中线"
+    target_x: -2.25
+    target_y: 2.25
+    yaw_deg: 90.0
+    speed: 0.24
+    tol_xy_m: 0.025
+    tol_yaw_deg: 1.5
+
+  - type: shift_to
+    name: "25_西北转角转正朝东(yaw=0°,右爪朝南面向L2北壁)"
+    target_x: -2.25
+    target_y: 2.25
+    yaw_deg: 0.0
+    speed: 0.18
+    tol_xy_m: 0.020
+    tol_yaw_deg: 1.5
+
+  - type: shift_to
+    name: "26_沿L1北廊东进至西北绿框正北外围位"
+    target_x: -1.25
+    target_y: 2.25
+    yaw_deg: 0.0
+    speed: 0.22
+    tol_xy_m: 0.020
+    tol_yaw_deg: 1.2
+
+  - type: lift_claw
+    name: "27_四柱同步抬升底盘至368mm越过L2台沿(底面高过L2+4cm)"
+    support_top_z: 0.90
+    clearance_m: 0.04
+
+  - type: shift_to
+    name: "28_低速贴近L2北壁(真车右腿立柱留足2.0cm隙,y=+1.769)"
+    target_x: -1.25
+    target_y: 1.769
+    yaw_deg: 0.0
+    speed: 0.10
+    tol_xy_m: 0.012
+    tol_yaw_deg: 0.8
+
+  - type: wait
+    name: "29_落前停稳0.8s追平定位滞后"
+    sec: 0.8
+
+  - type: shift_to
+    name: "30_北壁贴边二次微精修(tol=8mm)"
+    target_x: -1.25
+    target_y: 1.769
+    yaw_deg: 0.0
+    speed: 0.08
+    tol_xy_m: 0.008
+    tol_yaw_deg: 0.6
+
+  - type: place_block
+    name: "31_底盘微降至353mm双块直落L2西北绿框(-1.25,+1.25)"
+    layer: 1
+    support_top_z: 0.90
+    target_x: -1.25
+    target_y: 1.25
+    clearance_m: 0.025
+    auto_stack: true
+
+  - type: shift_to
+    name: "32_保持高抬张爪向北低速直退回北廊中线"
+    target_x: -1.25
+    target_y: 2.25
+    yaw_deg: 0.0
+    speed: 0.12
+
+  - type: lift_claw
+    name: "33_四柱同步平稳降回L1台面收尾(0.0m)"
+    lift_m: 0.0

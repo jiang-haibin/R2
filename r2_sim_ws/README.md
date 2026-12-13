@@ -18,6 +18,8 @@ bash ~/r2_sim_ws/scripts/run_mission.sh
 bash ~/r2_sim_ws/scripts/run_mission.sh --keep-open
 
 # 切换其他预设任务（打开对应 YAML 顶部注释可查看详细路线说明）
+bash ~/r2_sim_ws/scripts/run_mission.sh --mission ~/r2_sim_ws/config/missions/l1_reach_l2_dual.yaml --keep-open   # L1 零登台直搭红方 L2 西南+西北两座双块地基（32 步，共 4 块红地石）
+bash ~/r2_sim_ws/scripts/run_mission.sh --mission ~/r2_sim_ws/config/missions/climb_l2.yaml --keep-open           # 四柱物理双向跨上 L2 落石得分再镜像下回 L1（27 步）
 bash ~/r2_sim_ws/scripts/run_mission.sh --mission ~/r2_sim_ws/config/missions/dual_shared_place.yaml --keep-open  # 3D 物理全流程：南/北双公共区红方无越线精准落石得分（37 步）
 bash ~/r2_sim_ws/scripts/run_mission.sh --mission ~/r2_sim_ws/config/missions/build_tower.yaml --keep-open        # 3D 物理抓石 + 双层红石塔建造
 bash ~/r2_sim_ws/scripts/run_mission.sh --mission ~/r2_sim_ws/config/missions/build.yaml --keep-open
@@ -234,6 +236,7 @@ rviz2 -d "$(ros2 pkg prefix --share fast_lio)/rviz/fastlio.rviz" --ros-args -p u
 - **干什么**：使用带重力与简化四舵轮全向驱动的真车 3D 模型 `r2_real_3d`（默认正装居中 `44 cm / 10°` 雷达 + 右侧 3 关节可动夹爪），**彻底关闭理想定位，默认全程由单系统冻结先验图 `Prior-Map FAST-LIO2`（前端载入冻结 `maps/field.pcd` 到静态 `ikd-Tree`、`sq_dist=0.64`，并启用 `preprocess.cpp` 车体/抱石动态包络盒过滤，零外挂重定位后端）闭环驱动**，在 RViz2 中同屏呈现浅青灰先验场地骨架（`/prior_pcd_map`）与亮橙色实时雷达扫描（`/cloud_registered`；看图模式已停发 `/Laser_map` 累加拖尾）：
   - **默认全流程（`demo.yaml`）**：红方启动区 `(-4.35, -5.15)` 直线离框 → 地面 `ground.yaml` Nav2 绕行西走廊至西坡底并转向 `yaw=0°` → `MODE_ALIGN` 锁 `yaw=0°` 四舵轮侧爬 `9.73°` 西坡至传递区 → 传递区正向直开过 `1.00 m` 开口入 L1 观察位 → 自动切封口 `L1.yaml` + 清代价地图 + 限速降至 `0.50 m/s` → 红方 L1 全域 9 点环巡回观察位（不上 L2）。
   - **3D 物理双公共区落石得分（`dual_shared_place.yaml`）**：在上述上坡基础上，完成两次交接区朝南 `-90°` 抓石并先后在南/北公共建造区红方无越线精准落石得分（37 步），全程由 `sim_manipulator.py` 同步热更新 `/laser_mapping` 与 `/cloud_filter` 动态包络盒。
+  - **L1 ↔ L2 四柱真实物理双向跨台（`climb_l2_quick.yaml` / `climb_l2.yaml`）**：`r2_real_3d` 拆分出 4 根独立齿条立柱（Z 轴 `prismatic` 关节 + 力控 PI 与 `240 N·s/m` 隐式粘性阻尼）并采用偏 `-X` 配重（空载/单石/双石质心稳落于后舵轮 `-0.1865 m` 与辅助万向轮 `-0.343 m` 之间），全程保持 `-X` 辅助小轮朝向 L2 内侧、由 `sim_climber.py` 严格消费估计定位 `/localization/odom` 与 `McuAction.LIFT` 互锁完成 300 mm 台阶双向物理顶升跨台与 L2 绿框落石得分。
 
 ### 方式 A：单终端一键运行全流程（推荐）
 
@@ -248,6 +251,10 @@ bash ~/r2_sim_ws/scripts/run_mission.sh --keep-open
 
 # 3. 3D 物理全流程：南/北双公共区落石得分与 500 mm 绿框四顶角审计
 bash ~/r2_sim_ws/scripts/run_mission.sh --mission ~/r2_sim_ws/config/missions/dual_shared_place.yaml --keep-open
+
+# 3b. L1 <-> L2 四柱物理双向跨台快速验收（8 步）与完整抱石上 L2 绿框得分再下回 L1（27 步）
+bash ~/r2_sim_ws/scripts/run_mission.sh --mission ~/r2_sim_ws/config/missions/climb_l2_quick.yaml --keep-open
+bash ~/r2_sim_ws/scripts/run_mission.sh --mission ~/r2_sim_ws/config/missions/climb_l2.yaml --keep-open
 
 # 4. 仅开 Gazebo 窗口，不开 RViz2（更省显存/CPU）
 bash ~/r2_sim_ws/scripts/run_mission.sh --no-rviz --keep-open
@@ -270,7 +277,7 @@ bash ~/r2_sim_ws/scripts/run_mission.sh --front-climb --keep-open
 1. 启动后等待 FAST-LIO2 完成 IMU 初始化、先验 `maps/field.pcd` 静态 `ikd-Tree` 构建（约 5 秒）及 Nav2 激活，随后打开 3D 视角的 `sim_lio_nav.rviz`：可实时看到**浅青灰半透明先验点云地图 `/prior_pcd_map`**、**亮橙色 `/cloud_registered` 实时扫描**严丝合缝贴合其上，以及蓝线 `/path`、二维 `/map`、代价地图、绿色全局路径与青色车体足迹（按住鼠标左键可自由旋转 3D 视角；看图模式停发 `/Laser_map` 避免拖尾遮挡）。
 2. 车体先从红方启动区直线北移离框，经 `ground.yaml` Nav2 绕西走廊到达西坡底 `(-3.50, 3.30)` 后转向 **`yaw=0°`**；随后四舵轮全转向南侧爬上 `9.73°` 西坡，停稳后正向直开入红方 L1 观察位。
 3. 进 L1 后，RViz2 里的二维地图**自动由 `ground.yaml` 刷新为封死坡道口的 `L1.yaml`**，限速降回 `0.50 m/s`，按所选 YAML 执行 L1 环巡或抓石叠塔任务。
-4. **最新实测基线（2026-12-12）**：居中 `44 cm / 10°` + `Prior-Map FAST-LIO2` + 动态包络盒跑完 37 步 `dual_shared_place.yaml` 耗时 **`139.56 s`**，两次朝南 `-90°` 抓石定位真值误差仅 **`0.62 / 0.36 cm`**，南/北公共区落石均 `0.0°` 稳落 `500 mm` 绿框内得分（余量 `+1.06 / +4.35 cm`）；旧双层 `--legacy-reloc` 历史对照基线（`demo.yaml` `111.51 s`，3 Hz 重定位均值 `4.86 ms`、RMSE `1.83 cm`）与 `quick.yaml`（`44.90 s`）均完整保留。日志与 JSON 报告留存于 `/tmp/r2_sim_mission/`（含 `smoke.log` 与 `smoke_progress.log`）。
+4. **最新实测基线（2026-12-13）**：居中 `44 cm / 10°` + `Prior-Map FAST-LIO2` + 动态包络盒 + 四柱力控 PI 跨台在上位机3 域 `87` 无头验收全部通过：① `climb_l2_quick.yaml` 8/8 步通关（`58.66 s`，上 L2 `z=0.898 m` 误差 `0.39 cm`，下 L1 `z=0.599 m` 误差 `0.34 cm`，终值误差 `0.14 cm / 0.07°`）；② `climb_l2.yaml` 27/27 步通关（`137.40 s`，抱 `1.2 kg` 地石物理上 L2 `z=0.898 m` / 最大倾角 `10.45°` / 误差 `0.28 cm`，L2 西北绿框 `(-1.25, +1.25)` 对位 `0.08 cm`、落石 **`[绿框内得分 余量 +2.82 cm / 顶高 1.250 m]`**，镜像下回 L1 `z=0.600 m` / 最大倾角 `9.09°`）；③ 既有 37 步 `dual_shared_place.yaml` 防退化回归通关（`141.78 s`，南/北绿框得分余量 `+0.85 / +4.04 cm`，终值误差 `1.00 cm`）。旧双层 `--legacy-reloc` 历史对照基线与 `quick.yaml`（`44.90 s`）完整保留。日志与 JSON 报告留存于 `/tmp/r2_sim_mission/`（含 `smoke.log` 与 `smoke_progress.log`）。
 5. **随时中断**：在当前终端按 `Ctrl+C`，脚本会自动回收 Gazebo、FAST-LIO2、Nav2 和 RViz2 全部进程组，不留残留。
 
 ### 方式 B：分终端专项单测侧爬与传递区直入 L1（不走地面段）
@@ -343,7 +350,7 @@ ros2 service call /map_server/load_map nav2_msgs/srv/LoadMap "{map_url: '$HOME/r
 ros2 service call /global_costmap/clear_entirely_global_costmap nav2_msgs/srv/ClearEntireCostmap '{}'
 ros2 service call /local_costmap/clear_entirely_local_costmap nav2_msgs/srv/ClearEntireCostmap '{}'
 
-# 开关右侧（-Y）350 mm 抱石包络盒（先设范围再开开关；FAST-LIO2 与 Nav2 STVL 均支持热调，3D 物理任务由 sim_manipulator 自动联动）
+# 开关右侧（-Y）350 mm 抱石包络盒（FAST-LIO2 与 Nav2 STVL 均支持热调；3D 物理任务由 sim_manipulator 自动联动）
 ros2 param set /laser_mapping envelope.block_box "[-0.25, 0.25, -0.73, -0.23, 0.03, 0.88]"
 ros2 param set /laser_mapping envelope.carrying_block true
 ros2 param set /cloud_filter block_box "[-0.25, 0.25, -0.73, -0.23, 0.03, 0.88]"
@@ -371,7 +378,7 @@ ros2 param set /cloud_filter carrying_block true
 | 相对路径 | 职责 |
 | --- | --- |
 | [`worlds/nvwa_v3.sdf`](worlds/nvwa_v3.sdf) | 女娲补天竞技赛 V3 固定几何与地面标识（原点在场地中心，X 东、Y 北、Z 上） |
-| [`models/`](models/README.md) | 简化模型 `mid360.sdf`、标准 350 mm 物理刚体地石 `earth_block.sdf` 与真车 SW 分色模型 `r2_real/{r2_real.sdf, r2_real_3d.sdf, meshes/*.stl}`（含 3 关节可动夹爪） |
+| [`models/`](models/README.md) | 简化模型 `mid360.sdf`、标准 350 mm 物理刚体地石 `earth_block.sdf` 与真车 SW 分色模型 `r2_real/{r2_real.sdf, r2_real_3d.sdf, meshes/*.stl}`（2026-12-13 已按最新 `stl2` 更新 17 组网格，含 4 柱独立升降立柱、中置辅助轮腿 `aux_leg`、50 件新版天石夹爪机械臂与 3 关节可动地石夹爪） |
 | [`config/field_bridge.yaml`](config/field_bridge.yaml) | Gazebo ↔ ROS 2 基础话题桥接（含地石时由 `field.launch.py` 自动追加夹爪 3 关节与各块地石 `odom/state/attach/detach` 桥接） |
 | [`config/mid360_fastlio.yaml`](config/mid360_fastlio.yaml) | 功能 4 / 5 中 FAST-LIO2 的话题、点云滤波与零外参配置 |
 | [`config/sim_lio_nav.rviz`](config/sim_lio_nav.rviz) / [`config/pcd_viewer.rviz`](config/pcd_viewer.rviz) | 3D 点云导航综合视图（`/prior_pcd_map` + `/Laser_map` + `/cloud_registered` + `/map`） / `view_pcd.py` 回看视图 |

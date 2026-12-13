@@ -1,0 +1,191 @@
+# ==============================================================================
+# 任务名称：build_tower_dual.yaml — 双地基紧紧叠运 -> R2 夹中间一抓双搭 2 层红石塔
+#
+# 功能说明（对齐机械组确认的“两块地石上下紧紧叠放运上来、R2 夹中间一把抓起并一起搭”方案）：
+#   1. 启动区离框 -> 绕西坡底 -> 锁 yaw=0° 四舵轮侧爬 9.73° 西坡 -> 过 1.00 m 窄口入 L1；
+#   2. 切封口地图 L1.yaml、降速 0.50 m/s；
+#   3. 模拟 R1 一次性将 earth_block_1（下块）与 earth_block_2（上块）紧紧上下叠放（总高 700 mm）
+#      递送至西交接区东缘 (-3.20, -1.30)；
+#   4. R2 转向 -90° 正交对齐并静止精修，夹爪升至两块交界中线（Z ≈ 0.35 m，lift ≈ +0.028 m）
+#      跨夹中间位置一把同步抓起两块，自动将 FAST-LIO2 / STVL 包络盒扩至 z_max ≈ 0.80 m 抬离地 6 cm；
+#   5. 抱双石经西南角至南侧公共建造区红方不越线精对位点 (-0.457, -2.545, yaw=+72°)，静止微修后
+#      一趟同时落地建成 2 层红石塔（底块 0.60~0.95 m + 顶块 0.95~1.30 m），逐层审计 500 mm 绿框得分与倾角。
+#
+# 运行：
+#   bash ~/r2_sim_ws/scripts/run_mission.sh --mission ~/r2_sim_ws/config/missions/build_tower_dual.yaml --keep-open
+# ==============================================================================
+
+name: "红方双地基叠运一抓双搭(单趟2层红石塔)"
+description: "居中雷达 44cm/10° + Prior-Map FAST-LIO2 + 两块 350mm 物理地石紧紧上下叠运、夹中间同步抓取、一趟落地建 2 层红石塔并审计绿框得分"
+version: 1
+
+sim:
+  robot_model: r2_real_3d
+  localization: prior_fastlio
+  prior_pcd: maps/field.pcd
+  initial_map: maps/ground.yaml
+  use_stvl: false
+  spawn:
+    x: -4.35
+    y: -5.15
+    surface_z: 0.0
+    yaw_deg: 90.0
+  lidar:
+    x: 0.0
+    y: 0.0
+    height: 0.44
+    pitch_deg: 10.0
+  chassis:
+    arm_folded: true
+    with_block: false
+    caster_collision: true
+  blocks:
+    - name: earth_block_1
+      spawn_on_start: false
+      color: red
+    - name: earth_block_2
+      spawn_on_start: false
+      color: red
+
+control:
+  settle_sec: 1.0
+  default_timeout_sec: 60.0
+  climb_speed: 0.32
+  shift_speed: 0.25
+
+steps:
+  - type: leave_box
+    name: "1_启动区直线离框"
+    target_y: -4.75
+    timeout_sec: 12.0
+
+  - type: nav_to
+    name: "2_地面绕行至西坡底并转正yaw=0°"
+    x: -3.50
+    y: 3.30
+    yaw_deg: 0.0
+
+  - type: climb_ramp
+    name: "3_锁yaw=0°四舵轮侧爬9.73°西坡至传递区"
+    target_x: -3.50
+    target_y: -1.30
+    yaw_deg: 0.0
+    speed: 0.32
+    mid_hold_sec: 0.0
+
+  - type: shift_to
+    name: "4_过1.00m窄口进入L1"
+    target_x: -2.25
+    target_y: -1.30
+    yaw_deg: 0.0
+    speed: 0.25
+
+  - type: switch_map
+    name: "5_切封口L1地图并清代价地图"
+    map: maps/L1.yaml
+
+  - type: set_speed
+    name: "6_台上降速至0.50m/s"
+    max_vel_xy: 0.50
+    max_vel_theta: 1.10
+
+  - type: deliver_block
+    name: "7_R1双地基上下紧叠运至交接区东缘(总高700mm)"
+    blocks: [earth_block_1, earth_block_2]
+    x: -3.20
+    y: -1.30
+    z: 0.78
+    yaw_deg: 0.0
+
+  - type: shift_to
+    name: "8_交接区外转正朝南(-90°正交对齐)"
+    target_x: -2.35
+    target_y: -1.30
+    yaw_deg: -90.0
+    speed: 0.22
+
+  - type: shift_to
+    name: "9_贴边正交伸爪对准双叠地石"
+    target_x: -2.72
+    target_y: -1.30
+    yaw_deg: -90.0
+    speed: 0.14
+    tol_xy_m: 0.015
+    tol_yaw_deg: 1.0
+
+  - type: wait
+    name: "10_停稳1.0s等待定位收敛"
+    sec: 1.0
+
+  - type: shift_to
+    name: "11_抓前微精修对正双石中心"
+    target_x: -2.72
+    target_y: -1.30
+    yaw_deg: -90.0
+    speed: 0.10
+    tol_xy_m: 0.010
+    tol_yaw_deg: 0.8
+
+  - type: grab_block
+    name: "12_夹中间交界一把抓起两块地石并抬离地6cm"
+    blocks: [earth_block_1, earth_block_2]
+    stack_count: 2
+    tol_xy_m: 0.16
+    tol_yaw_deg: 20.0
+    cruise_lift_m: 0.09
+
+  - type: shift_to
+    name: "13_抱双石退回L1安全西廊"
+    target_x: -2.25
+    target_y: -1.30
+    yaw_deg: -90.0
+    speed: 0.18
+
+  - type: nav_to
+    name: "14_抱双石经西南角望L2中央柱"
+    x: -2.25
+    y: -2.25
+    yaw_deg: 45.0
+
+  - type: nav_to
+    name: "15_南公共区外围接近位(+72°正视L2南壁)"
+    x: -0.80
+    y: -2.25
+    yaw_deg: 72.0
+
+  - type: shift_to
+    name: "16_南公共区红方无越线接近对位"
+    target_x: -0.457
+    target_y: -2.545
+    yaw_deg: 72.0
+    speed: 0.14
+    tol_xy_m: 0.015
+    tol_yaw_deg: 1.0
+
+  - type: wait
+    name: "17_落前静止0.8s追平定位滞后"
+    sec: 0.8
+
+  - type: shift_to
+    name: "18_南公共区二次微精修(右爪正中0,-2.70)"
+    target_x: -0.457
+    target_y: -2.545
+    yaw_deg: 72.0
+    speed: 0.10
+    tol_xy_m: 0.010
+    tol_yaw_deg: 0.8
+
+  - type: place_block
+    name: "19_双地基一趟落地建成2层红石塔并审计绿框得分"
+    layer: 1
+    target_x: 0.0
+    target_y: -2.70
+    clearance_m: 0.025
+    auto_stack: true
+
+  - type: shift_to
+    name: "20_退离双层石塔至南廊中线观察"
+    target_x: -0.80
+    target_y: -2.25
+    yaw_deg: 72.0
+    speed: 0.16

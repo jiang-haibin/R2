@@ -1,0 +1,104 @@
+# ==============================================================================
+# 任务名称：climb_l2_quick.yaml — L1 <-> L2 四柱物理双向跨台快速验收（空载）
+#
+# 功能说明：
+#   直接从红方 L1 西沿外侧 (-2.15, 0.0, z=0.60, yaw=180°，-X 辅助小轮朝东对 L2) 出发，
+#   在冻结先验图 Prior-Map FAST-LIO2 真雷达闭环下快速验证：
+#   1. 四柱真实物理顶升跨上 300 mm 高 L2 台阶（climb_l2）；
+#   2. 切 L2.yaml 清代价地图并在 L2 上平移观察；
+#   3. 保持同朝向（-X 辅助小轮留在 L2 内侧）四柱镜像下回 L1（descend_l1）；
+#   4. 切回 L1.yaml 完成双向闭环验收。
+#
+# 运行：
+#   bash ~/r2_sim_ws/scripts/run_mission.sh --mission ~/r2_sim_ws/config/missions/climb_l2_quick.yaml --keep-open
+# ==============================================================================
+
+name: "L1 <-> L2 四柱物理双向跨台快速验收"
+description: "居中雷达 44cm/10° + Prior-Map FAST-LIO2：L1 西沿直接验证辅助小轮反面物理上 L2、切 L2 图与镜像下回 L1"
+version: 1
+
+sim:
+  robot_model: r2_real_3d
+  localization: prior_fastlio
+  prior_pcd: maps/field.pcd
+  initial_map: maps/L1.yaml
+  use_stvl: false
+  spawn:
+    x: -2.15
+    y: 0.0
+    surface_z: 0.60
+    yaw_deg: 180.0
+  lidar:
+    x: 0.0
+    y: 0.0
+    height: 0.44
+    pitch_deg: 10.0
+  chassis:
+    arm_folded: true
+    with_block: false
+    caster_collision: true
+
+control:
+  settle_sec: 1.0
+  default_timeout_sec: 60.0
+  climb_speed: 0.32
+  shift_speed: 0.22
+
+steps:
+  - type: shift_to
+    name: "1_L1西沿预对正(反面辅助小轮朝L2)"
+    target_x: -2.02
+    target_y: 0.0
+    yaw_deg: 180.0
+    speed: 0.16
+    tol_xy_m: 0.020
+    tol_yaw_deg: 1.5
+
+  - type: climb_l2
+    name: "2_四柱真实物理顶升跨上L2(300mm台阶)"
+    edge: west
+    along: 0.0
+    l2_safe_s: 0.58
+    leg_speed: 0.16
+    drive_speed: 0.13
+    timeout_sec: 70.0
+
+  - type: switch_map
+    name: "3_切L2静态图并清空代价地图"
+    map: maps/L2.yaml
+
+  - type: set_speed
+    name: "4_L2台面限速0.40m/s"
+    max_vel_xy: 0.40
+    max_vel_theta: 1.00
+
+  - type: shift_to
+    name: "5_L2台面侧移至西北接近位观察"
+    target_x: -0.95
+    target_y: 0.65
+    yaw_deg: 180.0
+    speed: 0.22
+    tol_xy_m: 0.025
+    tol_yaw_deg: 2.0
+
+  - type: shift_to
+    name: "6_回到L2西沿内侧下台对正位"
+    target_x: -1.05
+    target_y: 0.0
+    yaw_deg: 180.0
+    speed: 0.18
+    tol_xy_m: 0.020
+    tol_yaw_deg: 1.5
+
+  - type: descend_l1
+    name: "7_辅助小轮留L2镜像四柱物理下回L1"
+    edge: west
+    along: 0.0
+    l1_exit_s: -0.65
+    leg_speed: 0.16
+    drive_speed: 0.13
+    timeout_sec: 70.0
+
+  - type: switch_map
+    name: "8_切回L1静态图并清空代价地图"
+    map: maps/L1.yaml

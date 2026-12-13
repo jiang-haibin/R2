@@ -35,14 +35,25 @@ from sim_ideal_odom import (
 
 
 BLOCK_SIZE_M = 0.35
-# lift=0 时右侧夹爪抱持 350 mm 地石中心的车体局部坐标（匹配 SW 夹爪中心 Z=0.322 m，内距 0.350 m）
+# 固连底盘的右侧夹爪（无独立竖直导轨，竖直高度完全由四柱升降底盘驱动）：
+# 实测 stl2 夹板范围 Z∈[0.221, 0.423] m（中心 Z=0.322 m，内距 0.350 m），抓取中心 Y=-0.480 m
 CLAW_GRASP_OFFSET_BODY = (0.0, -0.48, 0.322)
-LIFT_MIN_M = -0.16
-LIFT_MAX_M = 0.76
-LIFT_STOW_M = 0.00
-LIFT_CRUISE_BLOCK_M = -0.085  # 抱石巡航位：地石底面离台面 ~6.2 cm，顶面 ~41.2 cm
+CLAW_FINGER_Z_MIN_BODY = 0.221
+CLAW_FINGER_Z_MAX_BODY = 0.423
+CHASSIS_LIFT_MIN_M = 0.000
+CHASSIS_LIFT_MAX_M = 0.390    # 匹配 stl2 实测四柱硬行程 392 mm（预留 2 mm 软限位）
+LIFT_MIN_M = CHASSIS_LIFT_MIN_M
+LIFT_MAX_M = CHASSIS_LIFT_MAX_M
+LIFT_STOW_M = 0.000
+LIFT_CRUISE_BLOCK_M = 0.062   # 单块零位夹上腰后抬底盘 6.2 cm，底面离地 6.2 cm
+LIFT_CRUISE_DUAL_M = 0.090    # 双块抬 2.8 cm 跨夹交界后抬底盘至 9.0 cm，下块底面离地 6.2 cm
+DUAL_STACK_GAP_M = 0.002      # 递送双块紧叠时的微落坐间隙（2 mm，防止初始穿透弹跳）
 FINGER_OPEN_M = 0.060
 FINGER_CLOSE_M = 0.002
+# 实测 STL 外廓：立柱顶 Z=0.693 m、夹指顶 Z=0.423 m、张开 +0.06 m 时指尖 X_max=+0.393 m
+CLAW_FINGER_TOP_BASE_Z = 0.423
+DEFAULT_BODY_BOX: tuple[float, float, float, float, float, float] = (-0.41, 0.42, -0.44, 0.32, 0.02, 0.80)
+BLOCK_BOX_HALF_XY = 0.25      # 350 mm 方块半边 0.175 m，旋转 22° 投影 0.228 m，取 0.25 m 防角点漏出
 
 BLOCK_COLORS: dict[str, tuple[str, str, str, str]] = {
     'red': (
@@ -81,13 +92,10 @@ def pose_tilt_deg(qx: float, qy: float, qz: float, qw: float) -> float:
     return math.degrees(math.acos(r22))
 
 
-def compute_claw_world_center(robot_pose: Pose3D, lift_m: float) -> tuple[float, float, float]:
-    """根据车体 6-DoF 位姿与夹爪升降量计算右侧抓取中心在世界系中的坐标。"""
-    local_pt = (
-        CLAW_GRASP_OFFSET_BODY[0],
-        CLAW_GRASP_OFFSET_BODY[1],
-        CLAW_GRASP_OFFSET_BODY[2] + float(lift_m),
-    )
+def compute_claw_world_center(robot_pose: Pose3D, lift_m: float = 0.0) -> tuple[float, float, float]:
+    """根据车体 6-DoF 位姿计算固连在底盘上的右侧抓取中心在世界系中的坐标（lift_m 为兼容保留参数，固定夹爪不叠加）。"""
+    _ = lift_m
+    local_pt = CLAW_GRASP_OFFSET_BODY
     rot = quat_rotate_vec((robot_pose.qx, robot_pose.qy, robot_pose.qz, robot_pose.qw), local_pt)
     return (
         robot_pose.x + rot[0],
@@ -105,9 +113,21 @@ def world_point_in_robot_body(robot_pose: Pose3D, world_pt: tuple[float, float, 
     return quat_rotate_vec(q_inv, (dx, dy, dz))
 
 
-def compute_grab_lift_m(robot_z: float, block_center_z: float) -> float:
-    """计算让夹爪中心对准指定地石中心高度所需的升降量 lift_m。"""
-    return clamp(block_center_z - robot_z - CLAW_GRASP_OFFSET_BODY[2], LIFT_MIN_M, LIFT_MAX_M)
+def compute_grab_lift_m(surface_z: float, block_center_z: float) -> float:
+    """计算四柱抬升底盘使固连夹爪对准目标地石（单块夹上腰用 0.0 m，双块交界用 +0.028 m）的抬升量。"""
+    return clamp(block_center_z - surface_z - CLAW_GRASP_OFFSET_BODY[2], CHASSIS_LIFT_MIN_M, CHASSIS_LIFT_MAX_M)
+
+
+def compute_finger_overlap_m(
+    surface_z: float,
+    chassis_raise_m: float,
+    block_z_min: float,
+    block_z_max: float,
+) -> float:
+    """计算指定底盘抬升量下，固连夹板 (Z∈[0.221,0.423]) 与待抓石块竖直区间的重合夹持高度（m）。"""
+    f_lo = float(surface_z) + float(chassis_raise_m) + CLAW_FINGER_Z_MIN_BODY
+    f_hi = float(surface_z) + float(chassis_raise_m) + CLAW_FINGER_Z_MAX_BODY
+    return max(0.0, min(f_hi, float(block_z_max)) - max(f_lo, float(block_z_min)))
 
 
 def compute_place_lift_m(
@@ -116,36 +136,77 @@ def compute_place_lift_m(
     clearance_m: float = 0.025,
     attach_dz_body: float = 0.0,
     support_top_z: float | None = None,
+    stack_count: int = 1,
 ) -> float:
-    """计算落放第 layer 层（或已知支承顶面 support_top_z）时的目标升降量 lift_m。
+    """计算落放第 layer 层（或已知支承顶面 support_top_z）时所需的四柱底盘抬升量 raise_m ∈ [0, 0.390] m。
 
-    attach_dz_body 为吸附瞬间地石中心相对夹爪中心的局部 Z 偏差，补偿后可精准控制释放净空。
+    - robot_z 传入当前车轮所处台面基准高度 surface_z（如 L1 为 0.600 m、L2 为 0.900 m）；
+    - 单块零位夹上腰时 attach_dz_body ≈ -0.147 m，放 L1 空地仅需抬 0.025 m、叠第 2 层需抬 0.375 m；
+    - 双块跨夹交界时 attach_dz_body ≈ 0.000 m，L1 跨层放 L2 (support_top_z=0.900) 需抬 0.353 m（越沿 +0.04 m 时 0.368 m）。
     """
+    n_stack = max(1, int(stack_count))
+    half_h = n_stack * BLOCK_SIZE_M * 0.5
     if support_top_z is not None:
-        target_block_center_z = float(support_top_z) + float(clearance_m) + BLOCK_SIZE_M * 0.5
+        target_stack_center_z = float(support_top_z) + float(clearance_m) + half_h
     else:
         lvl = max(1, int(layer))
-        target_block_center_z = float(robot_z) + (lvl - 1) * BLOCK_SIZE_M + BLOCK_SIZE_M * 0.5 + float(clearance_m)
-    needed_claw_z = target_block_center_z - float(attach_dz_body)
-    return clamp(needed_claw_z - float(robot_z) - CLAW_GRASP_OFFSET_BODY[2], LIFT_MIN_M, LIFT_MAX_M)
+        target_stack_center_z = float(robot_z) + (lvl - 1) * BLOCK_SIZE_M + half_h + float(clearance_m)
+    needed_chassis_z = target_stack_center_z - float(attach_dz_body) - CLAW_GRASP_OFFSET_BODY[2]
+    return clamp(needed_chassis_z - float(robot_z), CHASSIS_LIFT_MIN_M, CHASSIS_LIFT_MAX_M)
+
+
+def compute_dynamic_body_box(
+    lift_m: float,
+    prev_lift_m: float | None = None,
+    min_leg_m: float = 0.0,
+) -> list[float]:
+    """按四柱抬升量计算常驻车体包络盒：下界随四腿伸出自动下扩防立柱漏点，顶界固连夹爪保持 0.80 m。"""
+    hi_raise = max(0.0, float(lift_m), float(prev_lift_m or 0.0))
+    eff_min_leg = min(float(min_leg_m), -hi_raise)
+    z_min = round(min(DEFAULT_BODY_BOX[4], eff_min_leg + 0.03), 3)
+    return [
+        DEFAULT_BODY_BOX[0], DEFAULT_BODY_BOX[1],
+        DEFAULT_BODY_BOX[2], DEFAULT_BODY_BOX[3],
+        z_min, float(DEFAULT_BODY_BOX[5]),
+    ]
+
+
+def infer_field_surface_z(x: float, y: float, fallback_z: float) -> float:
+    """按 nvwa_v3.sdf 静态台面几何推断 (x, y) 正下方的支撑台面高度（用于 L1 跨层向 L2 放石）。"""
+    ax, ay = abs(float(x)), abs(float(y))
+    if ax <= 1.50 and ay <= 1.50:
+        return 0.900
+    if ax <= 3.00 and ay <= 3.00:
+        return 0.600
+    return float(fallback_z)
 
 
 def compute_dynamic_block_box(
     lift_m: float,
     attach_dz_body: float = 0.0,
     prev_lift_m: float | None = None,
+    stack_count: int = 1,
+    attach_dx_body: float = 0.0,
+    attach_dy_body: float = 0.0,
 ) -> list[float]:
-    """按当前升降量（或升降过渡区间）计算右侧抱石在 base_link/base_footprint 下的包络盒。
+    """按固连夹爪的抱石叠数与吸附偏置计算 base_link 局部系下的右侧抱石包络盒。
 
-    传入 prev_lift_m 时取起止高度的 Z 并集，防止夹爪升降过渡期间抱石点云漏进 FAST-LIO2 或 STVL。
+    因夹爪固连底盘并随四柱与底盘一起整体升降，抱持地石在 base_link 局部系中的 Z 坐标恒定为
+    CLAW_GRASP_OFFSET_BODY[2] + attach_dz_body（不随底盘抬升量偏移），避免高举漏点或误裁地板。
     """
-    lo_lift = float(lift_m) if prev_lift_m is None else min(float(lift_m), float(prev_lift_m))
-    hi_lift = float(lift_m) if prev_lift_m is None else max(float(lift_m), float(prev_lift_m))
-    lo_center_z = CLAW_GRASP_OFFSET_BODY[2] + lo_lift + float(attach_dz_body)
-    hi_center_z = CLAW_GRASP_OFFSET_BODY[2] + hi_lift + float(attach_dz_body)
-    z_min = max(0.03, round(lo_center_z - BLOCK_SIZE_M * 0.5 - 0.03, 3))
-    z_max = round(hi_center_z + BLOCK_SIZE_M * 0.5 + 0.04, 3)
-    return [-0.21, 0.21, -0.69, -0.27, z_min, z_max]
+    _ = (lift_m, prev_lift_m)
+    n_stack = max(1, int(stack_count))
+    half_h = n_stack * BLOCK_SIZE_M * 0.5
+    center_z = CLAW_GRASP_OFFSET_BODY[2] + float(attach_dz_body)
+    cx = CLAW_GRASP_OFFSET_BODY[0] + float(attach_dx_body)
+    cy = CLAW_GRASP_OFFSET_BODY[1] + float(attach_dy_body)
+    x_min = round(cx - BLOCK_BOX_HALF_XY, 3)
+    x_max = round(cx + BLOCK_BOX_HALF_XY, 3)
+    y_min = round(cy - BLOCK_BOX_HALF_XY, 3)
+    y_max = round(cy + BLOCK_BOX_HALF_XY, 3)
+    z_min = max(0.03, round(center_z - half_h - 0.03, 3))
+    z_max = round(max(center_z + half_h + 0.12, CLAW_FINGER_TOP_BASE_Z + 0.08), 3)
+    return [x_min, x_max, y_min, y_max, z_min, z_max]
 
 
 def render_earth_block_sdf(template_text: str, block_name: str, color: str = 'red') -> str:
@@ -246,7 +307,7 @@ def build_blocks_bridge_entries(block_names: list[str]) -> list[dict[str, str]]:
 
 @dataclass(frozen=True)
 class GraspCheckResult:
-    """抓取前几何对位容差校验结果。"""
+    """抓取前几何对位容差校验结果（兼容单块与多块紧叠同步抓取）。"""
 
     ok: bool
     block_name: str
@@ -257,6 +318,136 @@ class GraspCheckResult:
     xy_err_m: float
     yaw_err_deg: float
     recommended_lift_m: float
+    block_names: tuple[str, ...] = ()
+
+
+def select_graspable_stack(
+    robot_pose: Pose3D,
+    block_poses: dict[str, Pose3D],
+    preferred_blocks: list[str] | tuple[str, ...] | None = None,
+    stack_count: int = 1,
+    tol_xy_m: float = 0.14,
+    tol_z_m: float = 0.12,
+    tol_yaw_deg: float = 22.0,
+    stack_align_xy_m: float = 0.12,
+) -> GraspCheckResult:
+    """校验单块或上下紧紧叠放的多块地石是否处于右侧夹爪可达抓持容差内。
+
+    - stack_count=1 时与单块抓持完全一致；
+    - stack_count>=2 时要求所选石块按 Z 从低到高紧密叠放（相邻高度差约 0.35 m、水平同轴 <= 12 cm），
+      并计算整叠垂直中点（如双块交界 Z≈0.35 m，对应 lift≈+0.028 m）供夹爪跨夹中间位置。
+    """
+    pref = [str(n).strip() for n in (preferred_blocks or []) if str(n).strip()]
+    need_n = max(1, int(stack_count), len(pref))
+    if need_n == 1:
+        single = select_graspable_block(
+            robot_pose, block_poses,
+            preferred_block=pref[0] if pref else '',
+            tol_xy_m=tol_xy_m, tol_z_m=tol_z_m, tol_yaw_deg=tol_yaw_deg,
+        )
+        return GraspCheckResult(
+            ok=single.ok,
+            block_name=single.block_name,
+            reason=single.reason,
+            dx_body_m=single.dx_body_m,
+            dy_err_m=single.dy_err_m,
+            dz_body_m=single.dz_body_m,
+            xy_err_m=single.xy_err_m,
+            yaw_err_deg=single.yaw_err_deg,
+            recommended_lift_m=single.recommended_lift_m,
+            block_names=(single.block_name,) if single.block_name else (),
+        )
+
+    if not block_poses:
+        return GraspCheckResult(False, '', '场景中无可用地石位姿', 0.0, 0.0, 0.0, 9.99, 99.0, LIFT_STOW_M, ())
+
+    if pref:
+        missing = [n for n in pref if n not in block_poses]
+        if missing:
+            return GraspCheckResult(
+                False, pref[0], f'未收到指定叠放地石位姿：{missing}',
+                0.0, 0.0, 0.0, 9.99, 99.0, LIFT_STOW_M, tuple(pref),
+            )
+        chosen = sorted(pref, key=lambda n: block_poses[n].z)
+    else:
+        # 自动挑选离夹爪平面最近的一列垂直紧叠石块（按 Z 由低到高取 need_n 块）
+        by_dist: list[tuple[float, str]] = []
+        for name, bpose in block_poses.items():
+            bx, by, _ = world_point_in_robot_body(robot_pose, (bpose.x, bpose.y, bpose.z))
+            by_dist.append((math.hypot(bx - CLAW_GRASP_OFFSET_BODY[0], by - CLAW_GRASP_OFFSET_BODY[1]), name))
+        by_dist.sort()
+        anchor_name = by_dist[0][1]
+        ap = block_poses[anchor_name]
+        col = [
+            name for name, bp in block_poses.items()
+            if math.hypot(bp.x - ap.x, bp.y - ap.y) <= stack_align_xy_m
+        ]
+        col.sort(key=lambda n: block_poses[n].z)
+        if len(col) < need_n:
+            return GraspCheckResult(
+                False, anchor_name,
+                f'右侧夹爪附近仅检测到 {len(col)} 块同列地石，不足期望的 {need_n} 块紧叠抓取',
+                0.0, 0.0, 0.0, round(by_dist[0][0], 4), 0.0, LIFT_STOW_M, tuple(col),
+            )
+        chosen = col[:need_n]
+
+    _, _, robot_yaw = rpy_from_quaternion(robot_pose.qx, robot_pose.qy, robot_pose.qz, robot_pose.qw)
+    poses = [block_poses[n] for n in chosen]
+
+    reasons: list[str] = []
+    # 1. 校验上下块确实紧紧叠放（同轴且层距合理）
+    for i in range(1, len(poses)):
+        p_lo, p_hi = poses[i - 1], poses[i]
+        gap_xy = math.hypot(p_hi.x - p_lo.x, p_hi.y - p_lo.y)
+        gap_z = p_hi.z - p_lo.z
+        if gap_xy > stack_align_xy_m:
+            reasons.append(f'{chosen[i - 1]} 与 {chosen[i]} 水平错位 {gap_xy * 100:.1f} cm > {stack_align_xy_m * 100:.1f} cm')
+        if not (BLOCK_SIZE_M - 0.05 <= gap_z <= BLOCK_SIZE_M + 0.07):
+            reasons.append(f'{chosen[i - 1]} 与 {chosen[i]} 竖直层距 {gap_z * 100:.1f} cm 异常（标准 35.0 cm）')
+
+    # 2. 计算每块相对夹爪中心的平面与航向偏差（取最严格上界），并以整叠中点定抓取高度
+    body_pts = [world_point_in_robot_body(robot_pose, (p.x, p.y, p.z)) for p in poses]
+    mean_bx = sum(pt[0] for pt in body_pts) / len(body_pts)
+    mean_by = sum(pt[1] for pt in body_pts) / len(body_pts)
+    mid_world_z = 0.5 * (poses[0].z + poses[-1].z)
+    mid_body_z = 0.5 * (body_pts[0][2] + body_pts[-1][2])
+
+    worst_xy = 0.0
+    worst_yaw = 0.0
+    for name, p, (bx, by, _) in zip(chosen, poses, body_pts):
+        xy_err = math.hypot(bx - CLAW_GRASP_OFFSET_BODY[0], by - CLAW_GRASP_OFFSET_BODY[1])
+        _, _, byaw = rpy_from_quaternion(p.qx, p.qy, p.qz, p.qw)
+        yaw_err_deg = math.degrees(cube_yaw_alignment_err(byaw, robot_yaw))
+        worst_xy = max(worst_xy, xy_err)
+        worst_yaw = max(worst_yaw, yaw_err_deg)
+        if xy_err > tol_xy_m:
+            reasons.append(f'{name} 平面偏离夹爪中心 {xy_err * 100:.1f} cm > {tol_xy_m * 100:.1f} cm')
+        if yaw_err_deg > tol_yaw_deg:
+            reasons.append(f'{name} 航向偏角 {yaw_err_deg:.1f}° > {tol_yaw_deg:.1f}°')
+
+    rec_lift = compute_grab_lift_m(robot_pose.z, mid_world_z)
+    overlap_m = compute_finger_overlap_m(
+        robot_pose.z, rec_lift, poses[0].z - BLOCK_SIZE_M * 0.5, poses[-1].z + BLOCK_SIZE_M * 0.5
+    )
+    claw_z_at_rec = robot_pose.z + rec_lift + CLAW_GRASP_OFFSET_BODY[2]
+    dz_err = mid_world_z - claw_z_at_rec
+    if overlap_m < 0.08 or abs(dz_err) > max(tol_z_m, 0.16):
+        reasons.append(f'叠块交界高度超出底盘四柱升降可达范围（夹板重合 {overlap_m * 100:.1f} cm < 8.0 cm）')
+
+    dy_err = mean_by - CLAW_GRASP_OFFSET_BODY[1]
+    if reasons:
+        return GraspCheckResult(
+            False, chosen[0], '双块叠抓对位超差（模拟抓空）：' + '；'.join(reasons),
+            round(mean_bx, 4), round(dy_err, 4), round(dz_err, 4),
+            round(worst_xy, 4), round(worst_yaw, 2), round(rec_lift, 4),
+            tuple(chosen),
+        )
+    return GraspCheckResult(
+        True, chosen[0], 'ok',
+        round(mean_bx, 4), round(dy_err, 4), round(dz_err, 4),
+        round(worst_xy, 4), round(worst_yaw, 2), round(rec_lift, 4),
+        tuple(chosen),
+    )
 
 
 def select_graspable_block(
@@ -293,22 +484,24 @@ def select_graspable_block(
         dy_err = by - CLAW_GRASP_OFFSET_BODY[1]
         xy_err = math.hypot(bx - CLAW_GRASP_OFFSET_BODY[0], dy_err)
         rec_lift = compute_grab_lift_m(robot_pose.z, bpose.z)
-        claw_z_at_rec = CLAW_GRASP_OFFSET_BODY[2] + rec_lift
-        dz_err = bz - claw_z_at_rec
+        overlap_m = compute_finger_overlap_m(
+            robot_pose.z, rec_lift, bpose.z - BLOCK_SIZE_M * 0.5, bpose.z + BLOCK_SIZE_M * 0.5
+        )
+        dz_err = bpose.z - (robot_pose.z + rec_lift + CLAW_GRASP_OFFSET_BODY[2])
         _, _, byaw = rpy_from_quaternion(bpose.qx, bpose.qy, bpose.qz, bpose.qw)
         yaw_err_deg = math.degrees(cube_yaw_alignment_err(byaw, robot_yaw))
         if xy_err < best_dist:
             best_dist = xy_err
             best_name = name
-            best_metrics = (bx, dy_err, dz_err, xy_err, yaw_err_deg, rec_lift)
+            best_metrics = (bx, dy_err, dz_err, xy_err, yaw_err_deg, rec_lift, overlap_m)
 
     assert best_metrics is not None
-    bx, dy_err, dz_err, xy_err, yaw_err_deg, rec_lift = best_metrics
+    bx, dy_err, dz_err, xy_err, yaw_err_deg, rec_lift, overlap_m = best_metrics
     reasons: list[str] = []
     if xy_err > tol_xy_m:
         reasons.append(f'平面偏离夹爪中心 {xy_err * 100:.1f} cm > {tol_xy_m * 100:.1f} cm')
-    if abs(dz_err) > tol_z_m:
-        reasons.append(f'高度超出升降行程偏差 {abs(dz_err) * 100:.1f} cm > {tol_z_m * 100:.1f} cm')
+    if overlap_m < 0.08:
+        reasons.append(f'高度超出底盘四柱升降可达范围（夹板重合 {overlap_m * 100:.1f} cm < 8.0 cm）')
     if yaw_err_deg > tol_yaw_deg:
         reasons.append(f'航向偏角 {yaw_err_deg:.1f}° > {tol_yaw_deg:.1f}°')
 
@@ -389,11 +582,15 @@ def find_support_top_z(
     block_poses: dict[str, Pose3D],
     exclude_block: str = '',
     footprint_radius_m: float = 0.25,
+    exclude_blocks: set[str] | tuple[str, ...] | list[str] | None = None,
 ) -> float | None:
-    """探测落点正下方是否已有已建石块，返回最高顶面 Z（用于自动叠塔）。"""
+    """探测落点正下方是否已有已建石块，返回最高顶面 Z（用于自动叠塔，支持排除多块持握地石）。"""
+    excluded: set[str] = set(exclude_blocks or ())
+    if exclude_block:
+        excluded.add(exclude_block)
     best_top: float | None = None
     for name, bpose in block_poses.items():
-        if name == exclude_block:
+        if name in excluded:
             continue
         if math.hypot(bpose.x - target_xy[0], bpose.y - target_xy[1]) <= footprint_radius_m:
             top_z = bpose.z + BLOCK_SIZE_M * 0.5
@@ -447,18 +644,25 @@ def main() -> None:
             self._robot_pose: Pose3D | None = None
             self._block_poses: dict[str, Pose3D] = {}
             self._block_attached: dict[str, str] = {n: 'unknown' for n in self._block_names}
-            self._held_block: str = ''
+            self._held_blocks: list[str] = []  # 按 Z 从低到高保存当前同步持握的地石列表
+            self._attach_dx_body: float = 0.0
+            self._attach_dy_body: float = 0.0
             self._attach_dz_body: float = 0.0
-            self._desired_attach: str = ''
+            self._desired_attach: set[str] = set()
+            self._min_leg_m: float = 0.0
+            self._climber_ready: bool = False
+            self._climber_responses: dict[str, dict[str, Any]] = {}
+            self._climber_seq: int = 0
             self._busy = False
 
-            # 当前期望夹爪姿态：初始高抬 + 微张，爬坡/进场零干涉
+            # 当前期望底盘抬升量与双指开合（固连夹爪无独立竖直导轨，由 sim_climber 四柱驱动底盘升降）
             self._target_lift = LIFT_STOW_M
             self._target_finger = FINGER_OPEN_M
 
             self._lift_pub = self.create_publisher(Float64, '/sim/claw/lift_cmd', 10)
             self._fpos_pub = self.create_publisher(Float64, '/sim/claw/finger_pos_cmd', 10)
             self._fneg_pub = self.create_publisher(Float64, '/sim/claw/finger_neg_cmd', 10)
+            self._climber_req_pub = self.create_publisher(String, '/sim/climber/request', 10)
 
             self._attach_pubs = {
                 n: self.create_publisher(Empty, f'/sim/blocks/{n}/attach', 10)
@@ -493,6 +697,8 @@ def main() -> None:
 
             self._pending_req: dict[str, Any] | None = None
             self.create_subscription(String, '/sim/manipulator/request', self._on_request, 10)
+            self.create_subscription(String, '/sim/climber/state', self._on_climber_state, latched_qos)
+            self.create_subscription(String, '/sim/climber/response', self._on_climber_response, latched_qos)
 
             self._startup_t = time.monotonic()
             self._startup_detach_ticks = 0
@@ -517,9 +723,69 @@ def main() -> None:
             val = msg.data.strip().lower()
             self._block_attached[name] = val
             # 防护：空闲或未请求吸附该块时，若 DetachableJoint 开机默认进入 attached 则立刻解绑
-            if val == 'attached' and name != self._desired_attach and name != self._held_block:
+            if val == 'attached' and name not in self._desired_attach and name not in self._held_blocks:
                 self._detach_pubs[name].publish(Empty())
                 self.get_logger().info(f'自动解绑开机默认附着地石：{name}')
+
+        def _on_climber_state(self, msg: String) -> None:
+            try:
+                data = json.loads(msg.data)
+                if data.get('ready'):
+                    self._climber_ready = True
+                legs = data.get('legs')
+                if isinstance(legs, dict) and legs:
+                    self._min_leg_m = min(0.0, min(float(v) for v in legs.values()))
+            except Exception:
+                pass
+
+        def _on_climber_response(self, msg: String) -> None:
+            try:
+                data = json.loads(msg.data)
+                rid = str(data.get('req_id', ''))
+                if rid:
+                    self._climber_responses[rid] = data
+            except Exception:
+                pass
+
+        def _surface_z(self) -> float:
+            """根据车体当前真值 Z 与四柱伸长量还原轮底所处台面基准高度（如 L1=0.60, L2=0.90）。"""
+            assert self._robot_pose is not None
+            return float(self._robot_pose.z) + float(self._min_leg_m)
+
+        def _set_chassis_raise(self, raise_m: float, leg_speed: float = 0.14, timeout_sec: float = 18.0) -> float:
+            """经 sim_climber 四柱同步平滑抬升/回落底盘（固连夹爪随底盘一起升降）。"""
+            clamped = clamp(float(raise_m), CHASSIS_LIFT_MIN_M, CHASSIS_LIFT_MAX_M)
+            target_leg = -clamped
+            prev_lift = max(0.0, -float(self._min_leg_m))
+            self._target_lift = clamped
+            if abs(target_leg - self._min_leg_m) <= 0.002:
+                self._sync_envelope_boxes(bool(self._held_blocks), clamped)
+                return clamped
+            self._sync_envelope_boxes(bool(self._held_blocks), clamped, prev_lift_m=prev_lift)
+            self._climber_seq += 1
+            req_id = f'manip_legs_{self._climber_seq}_{int(time.monotonic() * 1000)}'
+            msg = String()
+            msg.data = json.dumps({
+                'req_id': req_id,
+                'action': 'set_legs',
+                'leg_m': round(target_leg, 4),
+                'leg_speed': float(leg_speed),
+                'settle_sec': 0.30 if abs(target_leg - self._min_leg_m) >= 0.06 else 0.18,
+                'wait_odom_settle': abs(target_leg - self._min_leg_m) >= 0.10,
+            })
+            self._climber_req_pub.publish(msg)
+            deadline = time.monotonic() + float(timeout_sec)
+            while time.monotonic() < deadline and rclpy.ok():
+                self._publish_claw_cmds()
+                rclpy.spin_once(self, timeout_sec=0.04)
+                if req_id in self._climber_responses:
+                    resp = self._climber_responses.pop(req_id)
+                    if not resp.get('ok'):
+                        raise RuntimeError(f'底盘四柱调高至 {clamped:.3f} m 失败：{resp.get("message")}')
+                    self._min_leg_m = target_leg
+                    self._sync_envelope_boxes(bool(self._held_blocks), clamped)
+                    return clamped
+            raise TimeoutError(f'等待 sim_climber 底盘调高至 {clamped:.3f} m 超时')
 
         def _on_request(self, msg: String) -> None:
             try:
@@ -544,7 +810,7 @@ def main() -> None:
         def _on_control_timer(self) -> None:
             self._publish_claw_cmds()
             # 启动前 2 秒持续对非持握地石补发 detach，确保无论模型先后 spawn 均保持自由刚体
-            if self._startup_detach_ticks < 25 and not self._held_block and not self._desired_attach:
+            if self._startup_detach_ticks < 25 and not self._held_blocks and not self._desired_attach:
                 self._startup_detach_ticks += 1
                 if self._startup_detach_ticks % 5 == 0:
                     for name in self._block_names:
@@ -556,7 +822,8 @@ def main() -> None:
             payload = {
                 'ready': (self._robot_pose is not None and init_ready),
                 'busy': self._busy,
-                'held_block': self._held_block,
+                'held_block': self._held_blocks[0] if self._held_blocks else '',
+                'held_blocks': list(self._held_blocks),
                 'spawned_blocks': sorted(self._spawned_blocks),
                 'target_lift_m': round(self._target_lift, 4),
                 'target_finger_m': round(self._target_finger, 4),
@@ -576,7 +843,8 @@ def main() -> None:
                 'req_id': req_id,
                 'ok': bool(ok),
                 'message': message,
-                'held_block': self._held_block,
+                'held_block': self._held_blocks[0] if self._held_blocks else '',
+                'held_blocks': list(self._held_blocks),
                 'audit': audit or {},
             }, ensure_ascii=False)
             self._resp_pub.publish(out)
@@ -586,41 +854,69 @@ def main() -> None:
             carrying: bool,
             lift_m: float,
             prev_lift_m: float | None = None,
+            stack_count: int | None = None,
         ) -> None:
-            """同步热更新 FAST-LIO2 (/laser_mapping) 与 Nav2 STVL (/cloud_filter) 的抱石包络盒。"""
-            box = compute_dynamic_block_box(lift_m, self._attach_dz_body, prev_lift_m=prev_lift_m) if carrying else None
+            """同步热更新 FAST-LIO2 (/laser_mapping) 与 Nav2 STVL (/cloud_filter) 的车体与抱石包络盒。
+
+            更新顺序防竞态：开启抱石时先下发扩高后的 body_box/block_box 再置 carrying_block=True，
+            避免 rclcpp 逐参数回调瞬间用旧小盒漏出上块点云；释放时先置 carrying_block=False 再缩回 body_box。
+            """
+            n_stack = max(1, len(self._held_blocks)) if stack_count is None else max(1, int(stack_count))
+            body_box = compute_dynamic_body_box(lift_m, prev_lift_m=prev_lift_m, min_leg_m=self._min_leg_m)
+            block_box = (
+                compute_dynamic_block_box(
+                    lift_m,
+                    self._attach_dz_body,
+                    prev_lift_m=prev_lift_m,
+                    stack_count=n_stack,
+                    attach_dx_body=self._attach_dx_body,
+                    attach_dy_body=self._attach_dy_body,
+                )
+                if carrying else None
+            )
+
+            def _mk_arr_param(pname: str, vals: list[float]) -> Parameter:
+                p = Parameter()
+                p.name = pname
+                p.value = ParameterValue(
+                    type=ParameterType.PARAMETER_DOUBLE_ARRAY,
+                    double_array_value=vals,
+                )
+                return p
+
+            def _mk_bool_param(pname: str, val: bool) -> Parameter:
+                p = Parameter()
+                p.name = pname
+                p.value = ParameterValue(type=ParameterType.PARAMETER_BOOL, bool_value=bool(val))
+                return p
 
             if self._lio_param_cli.service_is_ready():
                 req_lio = SetParameters.Request()
-                p_carry = Parameter()
-                p_carry.name = 'envelope.carrying_block'
-                p_carry.value = ParameterValue(type=ParameterType.PARAMETER_BOOL, bool_value=bool(carrying))
-                params_lio = [p_carry]
-                if box is not None:
-                    p_box = Parameter()
-                    p_box.name = 'envelope.block_box'
-                    p_box.value = ParameterValue(
-                        type=ParameterType.PARAMETER_DOUBLE_ARRAY,
-                        double_array_value=box,
-                    )
-                    params_lio.append(p_box)
+                if carrying:
+                    params_lio = [_mk_arr_param('envelope.body_box', body_box)]
+                    if block_box is not None:
+                        params_lio.append(_mk_arr_param('envelope.block_box', block_box))
+                    params_lio.append(_mk_bool_param('envelope.carrying_block', True))
+                else:
+                    params_lio = [
+                        _mk_bool_param('envelope.carrying_block', False),
+                        _mk_arr_param('envelope.body_box', body_box),
+                    ]
                 req_lio.parameters = params_lio
                 self._lio_param_cli.call_async(req_lio)
 
             if self._cloud_param_cli.service_is_ready():
                 req_cf = SetParameters.Request()
-                p_carry = Parameter()
-                p_carry.name = 'carrying_block'
-                p_carry.value = ParameterValue(type=ParameterType.PARAMETER_BOOL, bool_value=bool(carrying))
-                params_cf = [p_carry]
-                if box is not None:
-                    p_box = Parameter()
-                    p_box.name = 'block_box'
-                    p_box.value = ParameterValue(
-                        type=ParameterType.PARAMETER_DOUBLE_ARRAY,
-                        double_array_value=box,
-                    )
-                    params_cf.append(p_box)
+                if carrying:
+                    params_cf = [_mk_arr_param('body_box', body_box)]
+                    if block_box is not None:
+                        params_cf.append(_mk_arr_param('block_box', block_box))
+                    params_cf.append(_mk_bool_param('carrying_block', True))
+                else:
+                    params_cf = [
+                        _mk_bool_param('carrying_block', False),
+                        _mk_arr_param('body_box', body_box),
+                    ]
                 req_cf.parameters = params_cf
                 self._cloud_param_cli.call_async(req_cf)
 
@@ -673,128 +969,173 @@ def main() -> None:
                     self._handle_lift(req_id, req)
                 elif action == 'reset_claw':
                     self._target_finger = FINGER_OPEN_M
-                    self._target_lift = float(req.get('lift_m', LIFT_STOW_M))
-                    self._sleep_spin(0.8)
-                    self._send_response(req_id, True, '夹爪已复位')
+                    target_raise = clamp(float(req.get('lift_m', LIFT_STOW_M)), CHASSIS_LIFT_MIN_M, CHASSIS_LIFT_MAX_M)
+                    self._set_chassis_raise(target_raise)
+                    self._sleep_spin(0.35)
+                    self._send_response(req_id, True, '夹爪与四柱已复位')
                 else:
                     self._send_response(req_id, False, f'未知动作：{action}')
             except Exception as exc:
                 self.get_logger().error(f'抓取仿真动作 {action} 异常：{exc}')
                 self._send_response(req_id, False, f'执行异常：{exc}')
             finally:
-                self._desired_attach = ''
+                self._desired_attach.clear()
                 self._busy = False
                 self._on_state_timer()
 
         def _handle_lift(self, req_id: str, req: dict[str, Any]) -> None:
-            """外围预升或复归夹爪高度（叠第 2/3 层前必须先抬过塔顶，避免横移撞翻下层石塔）。"""
+            """经四柱同步抬升或降回底盘高度（固连夹爪随底盘越过 L2 台沿或下层石塔）。"""
             if self._robot_pose is None:
                 self._send_response(req_id, False, '尚未收到底盘真值位姿')
                 return
-            if 'layer' in req and req['layer'] is not None:
-                layer = int(req['layer'])
-                clearance_m = float(req.get('clearance_m', 0.08))
-                target_lift = compute_place_lift_m(
-                    robot_z=self._robot_pose.z,
+            n_held = max(1, len(self._held_blocks))
+            surf_z = self._surface_z()
+            explicit_support = (
+                float(req['support_top_z'])
+                if 'support_top_z' in req and req['support_top_z'] is not None
+                else None
+            )
+            if ('layer' in req and req['layer'] is not None) or explicit_support is not None:
+                layer = int(req.get('layer', 1))
+                clearance_m = float(req.get('clearance_m', 0.04))
+                target_raise = compute_place_lift_m(
+                    robot_z=surf_z,
                     layer=layer,
                     clearance_m=clearance_m,
-                    attach_dz_body=self._attach_dz_body if self._held_block else 0.0,
-                    support_top_z=None,
+                    attach_dz_body=self._attach_dz_body if self._held_blocks else 0.0,
+                    support_top_z=explicit_support,
+                    stack_count=n_held,
                 )
             else:
-                target_lift = clamp(float(req.get('lift_m', LIFT_STOW_M)), LIFT_MIN_M, LIFT_MAX_M)
-            prev_lift = self._target_lift
-            self._target_lift = target_lift
-            if self._held_block:
-                self._sync_envelope_boxes(True, self._target_lift, prev_lift_m=prev_lift)
-            self._sleep_spin(1.2)
-            if self._held_block:
-                self._sync_envelope_boxes(True, self._target_lift)
+                target_raise = clamp(float(req.get('lift_m', LIFT_STOW_M)), CHASSIS_LIFT_MIN_M, CHASSIS_LIFT_MAX_M)
+            actual_raise = self._set_chassis_raise(target_raise)
             audit = {
-                'target_lift_m': round(target_lift, 4),
-                'held_block': self._held_block,
+                'target_lift_m': round(actual_raise, 4),
+                'chassis_raise_m': round(actual_raise, 4),
+                'held_block': self._held_blocks[0] if self._held_blocks else '',
+                'held_blocks': list(self._held_blocks),
             }
-            if self._held_block and self._held_block in self._block_poses:
-                bp = self._block_poses[self._held_block]
-                audit['block_bottom_clearance_m'] = round(bp.z - BLOCK_SIZE_M * 0.5 - self._robot_pose.z, 4)
-            self.get_logger().info(f'夹爪升降到位：lift={target_lift:+.3f} m，持石={self._held_block or "空"}')
-            self._send_response(req_id, True, f'夹爪升降至 {target_lift:+.3f} m', audit)
+            if self._held_blocks and self._held_blocks[0] in self._block_poses:
+                bp = self._block_poses[self._held_blocks[0]]
+                audit['block_bottom_clearance_m'] = round(bp.z - BLOCK_SIZE_M * 0.5 - surf_z, 4)
+            self.get_logger().info(f'四柱抬升底盘到位：raise={actual_raise:+.3f} m，持石={self._held_blocks or "空"}')
+            self._send_response(req_id, True, f'底盘四柱已调至 {actual_raise:+.3f} m', audit)
 
         def _handle_grab(self, req_id: str, req: dict[str, Any]) -> None:
-            if self._held_block:
-                self._send_response(req_id, False, f'当前已持握 {self._held_block}，不能重复抓取')
+            if self._held_blocks:
+                self._send_response(req_id, False, f'当前已持握 {self._held_blocks}，不能重复抓取')
                 return
             if self._robot_pose is None:
                 self._send_response(req_id, False, '尚未收到底盘真值位姿')
                 return
 
-            preferred = str(req.get('block', '')).strip()
+            raw_blocks = req.get('blocks')
+            if isinstance(raw_blocks, list):
+                preferred_list = [str(b).strip() for b in raw_blocks if str(b).strip()]
+            else:
+                preferred_single = str(req.get('block', '')).strip()
+                preferred_list = [preferred_single] if preferred_single else []
+            stack_count = max(1, int(req.get('stack_count', len(preferred_list) or 1)), len(preferred_list))
             tol_xy = float(req.get('tol_xy_m', 0.14))
             tol_yaw = float(req.get('tol_yaw_deg', 22.0))
-            cruise_lift = float(req.get('cruise_lift_m', LIFT_CRUISE_BLOCK_M))
+            default_cruise = LIFT_CRUISE_DUAL_M if stack_count >= 2 else LIFT_CRUISE_BLOCK_M
+            raw_cruise = float(req.get('cruise_lift_m', default_cruise))
+            # 兼容既有单块 YAML 沿用旧虚拟夹爪负巡航值（如 -0.085 m）：统一映射为四柱抬底盘离地 6.2 cm
+            cruise_lift = default_cruise if raw_cruise <= 0.0 else clamp(raw_cruise, CHASSIS_LIFT_MIN_M, CHASSIS_LIFT_MAX_M)
 
-            chk = select_graspable_block(
-                self._robot_pose, self._block_poses,
-                preferred_block=preferred, tol_xy_m=tol_xy, tol_yaw_deg=tol_yaw,
+            surf_z = self._surface_z()
+            ground_robot_pose = Pose3D(
+                self._robot_pose.x, self._robot_pose.y, surf_z,
+                self._robot_pose.qx, self._robot_pose.qy, self._robot_pose.qz, self._robot_pose.qw,
+            )
+            chk = select_graspable_stack(
+                ground_robot_pose, self._block_poses,
+                preferred_blocks=preferred_list,
+                stack_count=stack_count,
+                tol_xy_m=tol_xy, tol_yaw_deg=tol_yaw,
             )
             if not chk.ok:
                 self._send_response(req_id, False, chk.reason, {'grasp_check': chk.__dict__})
                 return
 
-            target = chk.block_name
-            # 1. 张开双指并下降至目标地石腰部高度
+            targets = list(chk.block_names) if chk.block_names else [chk.block_name]
+            # 1. 张开双指并经四柱将底盘调至抓取高度（单块 0.0 m 夹上腰，双块 +0.028 m 跨夹交界）
             self._target_finger = FINGER_OPEN_M
-            self._target_lift = chk.recommended_lift_m
-            self._sleep_spin(0.9)
+            self._set_chassis_raise(chk.recommended_lift_m)
+            self._sleep_spin(0.35)
 
-            # 2. 闭合双指贴合地石两侧
+            # 2. 闭合双指贴合地石两侧（双块时跨夹上下两块交界处）
             self._target_finger = FINGER_CLOSE_M
             self._sleep_spin(0.6)
 
-            # 3. 触发 DetachableJoint 锁附并等待状态回执
-            self._desired_attach = target
-            attached = self._wait_attach_state(target, 'attached', timeout_sec=2.5)
-            if not attached:
-                self._desired_attach = ''
-                self._target_finger = FINGER_OPEN_M
-                self._target_lift = LIFT_STOW_M
-                self._send_response(req_id, False, f'DetachableJoint 吸附 {target} 超时', {'grasp_check': chk.__dict__})
-                return
+            # 3. 逐块触发 DetachableJoint 同步锁附（全部加入 _desired_attach 防止回调误解绑）
+            self._desired_attach = set(targets)
+            attached_ok: list[str] = []
+            for tname in targets:
+                if not self._wait_attach_state(tname, 'attached', timeout_sec=2.5):
+                    # 任一块吸附失败则安全回滚释放已吸附块
+                    self._desired_attach.clear()
+                    for prev_b in attached_ok:
+                        self._wait_attach_state(prev_b, 'detached', timeout_sec=1.5)
+                    self._target_finger = FINGER_OPEN_M
+                    self._set_chassis_raise(LIFT_STOW_M)
+                    self._sync_envelope_boxes(False, LIFT_STOW_M)
+                    self._send_response(
+                        req_id, False, f'DetachableJoint 吸附 {tname} 超时', {'grasp_check': chk.__dict__},
+                    )
+                    return
+                attached_ok.append(tname)
 
-            self._held_block = target
-            # 记录吸附瞬间的局部 Z 偏置，保证后续落放净空精确到毫米级
-            bpose = self._block_poses[target]
-            _, _, bz_body = world_point_in_robot_body(self._robot_pose, (bpose.x, bpose.y, bpose.z))
-            self._attach_dz_body = bz_body - (CLAW_GRASP_OFFSET_BODY[2] + self._target_lift)
+            self._held_blocks = list(targets)
+            # 记录吸附瞬间整叠垂直中点相对固连夹爪中心的局部 XYZ 偏置（随底盘整体运动恒定不变）
+            b_lo = self._block_poses[targets[0]]
+            b_hi = self._block_poses[targets[-1]]
+            mid_pt = (0.5 * (b_lo.x + b_hi.x), 0.5 * (b_lo.y + b_hi.y), 0.5 * (b_lo.z + b_hi.z))
+            bx_body, by_body, bz_body = world_point_in_robot_body(self._robot_pose, mid_pt)
+            self._attach_dx_body = bx_body - CLAW_GRASP_OFFSET_BODY[0]
+            self._attach_dy_body = by_body - CLAW_GRASP_OFFSET_BODY[1]
+            self._attach_dz_body = bz_body - CLAW_GRASP_OFFSET_BODY[2]
 
-            # 4. 抬升至巡航抱石高度并联动 FAST-LIO2 与 STVL 包络盒（过渡期覆盖起止 Z 并集，到位后收紧）
-            prev_lift = self._target_lift
-            self._target_lift = clamp(cruise_lift, LIFT_MIN_M, LIFT_MAX_M)
-            self._sync_envelope_boxes(True, self._target_lift, prev_lift_m=prev_lift)
-            self._sleep_spin(0.8)
-            self._sync_envelope_boxes(True, self._target_lift)
+            # 4. 吸附瞬间立即联动抱石包络盒，再经四柱抬升底盘至巡航离地高度
+            self._sync_envelope_boxes(True, max(cruise_lift, chk.recommended_lift_m))
+            self._set_chassis_raise(cruise_lift)
 
-            after_pose = self._block_poses[target]
+            lo_after = self._block_poses[targets[0]]
+            hi_after = self._block_poses[targets[-1]]
             audit = {
-                'block': target,
+                'block': targets[0],
+                'blocks': list(targets),
+                'stack_count': len(targets),
+                'chassis_raise_m': round(cruise_lift, 4),
                 'grasp_check': chk.__dict__,
-                'lifted_block_xyz': [round(after_pose.x, 4), round(after_pose.y, 4), round(after_pose.z, 4)],
-                'lifted_clearance_m': round(after_pose.z - BLOCK_SIZE_M * 0.5 - self._robot_pose.z, 4),
+                'lifted_block_xyz': [round(lo_after.x, 4), round(lo_after.y, 4), round(lo_after.z, 4)],
+                'lifted_top_z_m': round(hi_after.z + BLOCK_SIZE_M * 0.5, 4),
+                'lifted_clearance_m': round(lo_after.z - BLOCK_SIZE_M * 0.5 - surf_z, 4),
+                'envelope_body_box': compute_dynamic_body_box(cruise_lift, min_leg_m=self._min_leg_m),
+                'envelope_block_box': compute_dynamic_block_box(
+                    cruise_lift,
+                    self._attach_dz_body,
+                    stack_count=len(targets),
+                    attach_dx_body=self._attach_dx_body,
+                    attach_dy_body=self._attach_dy_body,
+                ),
             }
             self.get_logger().info(
-                f'抓取成功：{target}（平面偏置 {chk.xy_err_m * 100:.1f} cm，抬起净空 {audit["lifted_clearance_m"] * 100:.1f} cm）'
+                f'抓取成功：{targets}（叠数={len(targets)}，平面偏置 {chk.xy_err_m * 100:.1f} cm，'
+                f'底面离地 {audit["lifted_clearance_m"] * 100:.1f} cm，顶高 {audit["lifted_top_z_m"]:.3f} m）'
             )
-            self._send_response(req_id, True, f'已抓起 {target}', audit)
+            self._send_response(req_id, True, f'已抓起 {",".join(targets)}', audit)
 
         def _handle_place(self, req_id: str, req: dict[str, Any]) -> None:
-            if not self._held_block:
+            if not self._held_blocks:
                 self._send_response(req_id, False, '当前未持握任何地石，无法执行放置')
                 return
             if self._robot_pose is None:
                 self._send_response(req_id, False, '尚未收到底盘真值位姿')
                 return
 
-            target = self._held_block
+            targets = list(self._held_blocks)
+            n_stack = len(targets)
             layer = int(req.get('layer', 1))
             clearance_m = float(req.get('clearance_m', 0.025))
             auto_stack = bool(req.get('auto_stack', True))
@@ -802,83 +1143,135 @@ def main() -> None:
             if 'target_x' in req and 'target_y' in req:
                 expected_xy = (float(req['target_x']), float(req['target_y']))
 
-            # 探测落点下方是否已有已建石块，支持按真实塔顶高度自动落放
-            claw_xy = compute_claw_world_center(self._robot_pose, self._target_lift)[:2]
+            # 探测落点下方支承面高度：支持显式 support_top_z、下方已建石块自动叠塔、以及车在 L1 跨层放置到 L2 (0.900 m)
+            surf_z = self._surface_z()
+            claw_xy = compute_claw_world_center(self._robot_pose)[:2]
             probe_xy = expected_xy if expected_xy is not None else claw_xy
-            support_top = (
-                find_support_top_z(probe_xy, self._block_poses, exclude_block=target)
-                if auto_stack else None
+            explicit_support = (
+                float(req['support_top_z'])
+                if 'support_top_z' in req and req['support_top_z'] is not None
+                else None
             )
-            place_lift = compute_place_lift_m(
-                robot_z=self._robot_pose.z,
+            if explicit_support is not None:
+                support_top: float | None = explicit_support
+            else:
+                block_top = (
+                    find_support_top_z(probe_xy, self._block_poses, exclude_blocks=set(targets))
+                    if auto_stack else None
+                )
+                surface_at_target = infer_field_surface_z(probe_xy[0], probe_xy[1], surf_z)
+                if block_top is not None:
+                    support_top = max(block_top, surface_at_target)
+                elif layer == 1 and abs(surface_at_target - surf_z) > 0.05:
+                    support_top = surface_at_target
+                else:
+                    support_top = None
+            place_raise = compute_place_lift_m(
+                robot_z=surf_z,
                 layer=layer,
                 clearance_m=clearance_m,
                 attach_dz_body=self._attach_dz_body,
                 support_top_z=support_top,
+                stack_count=n_stack,
             )
 
-            # 1. 升降到目标层落放高度并热更新抱石包络盒（过渡期覆盖起止 Z 并集，到位后收紧）
-            prev_lift = self._target_lift
-            self._target_lift = place_lift
-            self._sync_envelope_boxes(True, self._target_lift, prev_lift_m=prev_lift)
-            self._sleep_spin(1.2)
-            self._sync_envelope_boxes(True, self._target_lift)
+            # 1. 经四柱平滑升降底盘至目标层落放高度
+            self._set_chassis_raise(place_raise)
 
-            # 2. 触发 DetachableJoint 释放，让地石在真实重力下平稳落放到台面/下层石顶
-            self._desired_attach = ''
-            self._held_block = ''
-            detached = self._wait_attach_state(target, 'detached', timeout_sec=2.5)
-            if not detached:
-                self._held_block = target
-                self._send_response(req_id, False, f'DetachableJoint 释放 {target} 超时')
+            # 2. 同步向全部持握地石发送 detach（同时松手让双块整体自由下落 2.5 cm 坐稳，防上下错动）
+            self._desired_attach.clear()
+            self._held_blocks = []
+            for tname in targets:
+                self._detach_pubs[tname].publish(Empty())
+            deadline = time.monotonic() + 2.5
+            next_pub = time.monotonic() + 0.25
+            while time.monotonic() < deadline and rclpy.ok():
+                if all(self._block_attached.get(t) == 'detached' for t in targets):
+                    break
+                if time.monotonic() >= next_pub:
+                    for tname in targets:
+                        if self._block_attached.get(tname) != 'detached':
+                            self._detach_pubs[tname].publish(Empty())
+                    next_pub = time.monotonic() + 0.25
+                self._publish_claw_cmds()
+                rclpy.spin_once(self, timeout_sec=0.04)
+            still_attached = [t for t in targets if self._block_attached.get(t) != 'detached']
+            if still_attached:
+                self._held_blocks = list(still_attached)
+                self._send_response(req_id, False, f'DetachableJoint 释放 {still_attached} 超时')
                 return
 
-            # 3. 张开夹指等待落稳后关闭抱石包络盒（恢复已落石塔可见），再抬爪避让防止退车蹭倒石塔
+            # 3. 张开夹指等待落稳后关闭抱石包络盒（保持当前底盘高度，方便张爪水平直退脱离石塔后再降腿）
             self._target_finger = FINGER_OPEN_M
-            self._sleep_spin(0.9)
-            self._target_lift = clamp(max(LIFT_STOW_M, place_lift + 0.14), LIFT_MIN_M, LIFT_MAX_M)
-            self._sync_envelope_boxes(False, self._target_lift)
-            self._sleep_spin(0.7)
+            self._sleep_spin(0.95 if n_stack >= 2 else 0.85)
+            self._attach_dx_body = 0.0
+            self._attach_dy_body = 0.0
+            self._attach_dz_body = 0.0
+            self._sync_envelope_boxes(False, place_raise)
 
-            settled = evaluate_block_settled(
-                self._block_poses[target],
-                expected_xy=expected_xy,
-                min_center_z=self._robot_pose.z + 0.10,
-            )
+            # 4. 逐块审计落稳倾角、层高与 500 mm 绿框四顶角得分余量
+            settled_list: list[dict[str, Any]] = []
+            failed_reasons: list[str] = []
+            worst_margin: float | None = None
+            all_inside_green: bool | None = None
+            base_check_z = support_top if support_top is not None else surf_z
+            for idx_b, tname in enumerate(targets):
+                st = evaluate_block_settled(
+                    self._block_poses[tname],
+                    expected_xy=expected_xy,
+                    min_center_z=base_check_z + 0.10 + idx_b * (BLOCK_SIZE_M - 0.05),
+                )
+                entry = {'block': tname, 'layer': layer + idx_b, **st.__dict__}
+                settled_list.append(entry)
+                if not st.ok:
+                    failed_reasons.append(f'{tname}(L{layer + idx_b}): {st.reason}')
+                if st.inside_green_box is not None:
+                    all_inside_green = st.inside_green_box if all_inside_green is None else (all_inside_green and st.inside_green_box)
+                if st.green_box_margin_cm is not None:
+                    worst_margin = st.green_box_margin_cm if worst_margin is None else min(worst_margin, st.green_box_margin_cm)
+
+            # 汇总视图保持与既有单块 audit['settled'] 字段完全兼容（顶高取最高块、绿框余量取最严块）
+            summary_settled = dict(settled_list[0])
+            summary_settled['top_z_m'] = max(item['top_z_m'] for item in settled_list)
+            summary_settled['tilt_deg'] = max(item['tilt_deg'] for item in settled_list)
+            if all_inside_green is not None:
+                summary_settled['inside_green_box'] = all_inside_green
+            if worst_margin is not None:
+                summary_settled['green_box_margin_cm'] = worst_margin
+            summary_settled['ok'] = len(failed_reasons) == 0
+            summary_settled['reason'] = 'ok' if not failed_reasons else '；'.join(failed_reasons)
+
             audit = {
-                'block': target,
+                'block': targets[0],
+                'blocks': list(targets),
+                'stack_count': n_stack,
                 'layer': layer,
+                'top_layer': layer + n_stack - 1,
                 'support_top_z_m': round(support_top, 4) if support_top is not None else None,
-                'place_lift_m': round(place_lift, 4),
-                'settled': settled.__dict__,
+                'place_lift_m': round(place_raise, 4),
+                'chassis_raise_m': round(place_raise, 4),
+                'settled': summary_settled,
+                'settled_blocks': settled_list,
             }
-            if not settled.ok:
-                self.get_logger().warning(f'落放审计告警：{target} -> {settled.reason}')
-                self._send_response(req_id, False, settled.reason, audit)
+            if failed_reasons:
+                msg_err = '；'.join(failed_reasons)
+                self.get_logger().warning(f'落放审计告警：{targets} -> {msg_err}')
+                self._send_response(req_id, False, msg_err, audit)
                 return
             self.get_logger().info(
-                f'落放成功：{target}（第 {layer} 层，中心={settled.block_xyz}，顶高={settled.top_z_m:.3f} m，倾角={settled.tilt_deg:.2f}°）'
+                f'落放成功：{targets}（第 {layer}~{layer + n_stack - 1} 层，顶高={summary_settled["top_z_m"]:.3f} m，'
+                f'最大倾角={summary_settled["tilt_deg"]:.2f}°，绿框最严余量={worst_margin} cm）'
             )
-            self._send_response(req_id, True, f'已落放 {target}', audit)
+            self._send_response(req_id, True, f'已落放 {",".join(targets)}', audit)
 
-        def _handle_deliver(self, req_id: str, req: dict[str, Any]) -> None:
-            """模拟 R1 递送地石至交接区：未生成则动态 create 出现并自动解绑，已生成则调用 set_pose 移位。"""
-            target = str(req.get('block', '')).strip()
-            if not target or target not in self._block_names:
-                self._send_response(req_id, False, f'未知待递送地石：{target}')
-                return
-            if target == self._held_block:
-                self._send_response(req_id, False, f'地石 {target} 当前正被 R2 持握，不能递送')
-                return
-            x = float(req['x'])
-            y = float(req['y'])
-            z = float(req.get('z', 0.78))
-            yaw = math.radians(float(req.get('yaw_deg', 0.0)))
+        def _deliver_single_block(self, target: str, x: float, y: float, z: float, yaw_deg: float, color_override: str = '') -> dict[str, Any]:
+            """在 Gazebo 中生成或重定位单块地石，并完成解绑与重力落稳。"""
+            yaw = math.radians(yaw_deg)
             qz = math.sin(yaw * 0.5)
             qw = math.cos(yaw * 0.5)
 
             if target not in self._spawned_blocks:
-                color = str(req.get('color') or self._block_specs.get(target, {}).get('color', 'red'))
+                color = str(color_override or self._block_specs.get(target, {}).get('color', 'red'))
                 tpl = self._block_sdf_template.read_text(encoding='utf-8')
                 bxml = render_earth_block_sdf(tpl, target, color=color)
                 tmp_sdf = Path(f'/tmp/r2_sim_block_{target}.sdf')
@@ -898,23 +1291,18 @@ def main() -> None:
                 ]
                 proc = subprocess.run(cmd, capture_output=True, text=True, env=os.environ.copy(), check=False)
                 if proc.returncode != 0 or 'true' not in proc.stdout.lower():
-                    self._send_response(
-                        req_id, False,
-                        f'动态生成地石 {target} 失败：rc={proc.returncode} out={proc.stdout.strip()} err={proc.stderr.strip()}',
+                    raise RuntimeError(
+                        f'动态生成地石 {target} 失败：rc={proc.returncode} out={proc.stdout.strip()} err={proc.stderr.strip()}'
                     )
-                    return
                 self._spawned_blocks.add(target)
-                # DetachableJoint 在首次发现子模型瞬间会默认 attached，必须立即解绑为自由刚体
                 detached = self._wait_attach_state(target, 'detached', timeout_sec=3.0)
                 if not detached:
-                    self._send_response(req_id, False, f'动态生成地石 {target} 后解绑超时')
-                    return
-                # 等待首帧位姿并让地石在重力下平稳落地
+                    raise RuntimeError(f'动态生成地石 {target} 后解绑超时')
                 deadline = time.monotonic() + 3.0
                 while target not in self._block_poses and time.monotonic() < deadline and rclpy.ok():
                     self._publish_claw_cmds()
                     rclpy.spin_once(self, timeout_sec=0.04)
-                self._sleep_spin(0.8)
+                self._sleep_spin(0.55)
                 mode = 'dynamic_create'
             else:
                 self._wait_attach_state(target, 'detached', timeout_sec=1.5)
@@ -933,23 +1321,79 @@ def main() -> None:
                 ]
                 proc = subprocess.run(cmd, capture_output=True, text=True, env=os.environ.copy(), check=False)
                 if proc.returncode != 0 or 'true' not in proc.stdout.lower():
-                    self._send_response(
-                        req_id, False,
-                        f'递送地石 {target} 调用 set_pose 失败：rc={proc.returncode} out={proc.stdout.strip()} err={proc.stderr.strip()}',
+                    raise RuntimeError(
+                        f'递送地石 {target} 调用 set_pose 失败：rc={proc.returncode} out={proc.stdout.strip()} err={proc.stderr.strip()}'
                     )
-                    return
-                self._sleep_spin(0.8)
+                self._sleep_spin(0.55)
                 mode = 'set_pose'
 
             p = self._block_poses.get(target)
-            audit = {
+            return {
                 'block': target,
                 'mode': mode,
                 'target_xyz': [round(x, 4), round(y, 4), round(z, 4)],
                 'actual_xyz': [round(p.x, 4), round(p.y, 4), round(p.z, 4)] if p is not None else None,
             }
-            self.get_logger().info(f'模拟 R1 递送地石完成({mode})：{target} -> {audit["actual_xyz"]}')
-            self._send_response(req_id, True, f'已递送 {target} 至交接区', audit)
+
+        def _handle_deliver(self, req_id: str, req: dict[str, Any]) -> None:
+            """模拟 R1 递送单块或上下紧叠多块地石至交接区（下块落稳后紧贴顶面生成上块）。"""
+            raw_blocks = req.get('blocks')
+            if isinstance(raw_blocks, list) and raw_blocks:
+                targets = [str(b).strip() for b in raw_blocks if str(b).strip()]
+            else:
+                one = str(req.get('block', '')).strip()
+                targets = [one] if one else []
+            if not targets:
+                self._send_response(req_id, False, '缺少待递送地石名称')
+                return
+            for t in targets:
+                if t not in self._block_names:
+                    self._send_response(req_id, False, f'未知待递送地石：{t}')
+                    return
+                if t in self._held_blocks:
+                    self._send_response(req_id, False, f'地石 {t} 当前正被 R2 持握，不能递送')
+                    return
+
+            x = float(req['x'])
+            y = float(req['y'])
+            base_z = float(req.get('z', 0.78))
+            yaw_deg = float(req.get('yaw_deg', 0.0))
+            stack_gap = float(req.get('stack_gap_m', DUAL_STACK_GAP_M))
+            color_ov = str(req.get('color', ''))
+
+            delivered: list[dict[str, Any]] = []
+            cur_z = base_z
+            for idx_b, tname in enumerate(targets):
+                if idx_b > 0:
+                    prev_pose = self._block_poses.get(targets[idx_b - 1])
+                    if prev_pose is not None:
+                        cur_z = prev_pose.z + BLOCK_SIZE_M + stack_gap
+                    else:
+                        cur_z = base_z + idx_b * (BLOCK_SIZE_M + stack_gap)
+                rec = self._deliver_single_block(tname, x, y, cur_z, yaw_deg, color_override=color_ov)
+                delivered.append(rec)
+
+            # 整叠落稳后再做一次短暂沉降等待，确保两块完全贴紧无晃动
+            self._sleep_spin(0.35)
+            for rec in delivered:
+                p = self._block_poses.get(rec['block'])
+                if p is not None:
+                    rec['actual_xyz'] = [round(p.x, 4), round(p.y, 4), round(p.z, 4)]
+
+            audit = {
+                'block': targets[0],
+                'blocks': list(targets),
+                'stack_count': len(targets),
+                'mode': delivered[0]['mode'],
+                'target_xyz': delivered[0]['target_xyz'],
+                'actual_xyz': delivered[0]['actual_xyz'],
+                'delivered': delivered,
+            }
+            self.get_logger().info(
+                f'模拟 R1 递送地石完成（叠数={len(targets)}）：'
+                + ', '.join(f'{r["block"]}@{r["actual_xyz"]}' for r in delivered)
+            )
+            self._send_response(req_id, True, f'已递送 {",".join(targets)} 至交接区', audit)
 
     rclpy.init()
     node = SimManipulatorNode()

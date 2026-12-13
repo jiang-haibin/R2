@@ -43,8 +43,8 @@ def patch_preprocess_h(text: str) -> str:
   bool block_box_valid = false;
   std::array<double, 9> env_rot = {1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0};
   std::array<double, 3> env_trans = {0.0, 0.0, 0.0};
-  std::array<double, 6> body_box = {-0.41, 0.365, -0.44, 0.32, 0.02, 0.73};
-  std::array<double, 6> block_box = {-0.21, 0.21, -0.69, -0.27, 0.03, 0.45};
+  std::array<double, 6> body_box = {-0.41, 0.42, -0.44, 0.32, 0.02, 0.80};
+  std::array<double, 6> block_box = {-0.25, 0.25, -0.73, -0.23, 0.03, 0.88};
   size_t last_cropped_count = 0;
 
   void set_envelope_extrinsic(const std::vector<double> &pos, const std::vector<double> &rpy_deg);
@@ -265,9 +265,9 @@ def patch_laser_mapping_cpp(text: str) -> str:
         this->declare_parameter<bool>("envelope.enable", false);
         this->declare_parameter<vector<double>>("envelope.lidar_pos", vector<double>{0.0, 0.0, 0.0});
         this->declare_parameter<vector<double>>("envelope.lidar_rpy_deg", vector<double>{0.0, 0.0, 0.0});
-        this->declare_parameter<vector<double>>("envelope.body_box", vector<double>{-0.41, 0.365, -0.44, 0.32, 0.02, 0.73});
+        this->declare_parameter<vector<double>>("envelope.body_box", vector<double>{-0.41, 0.42, -0.44, 0.32, 0.02, 0.80});
         this->declare_parameter<bool>("envelope.carrying_block", false);
-        this->declare_parameter<vector<double>>("envelope.block_box", vector<double>{-0.21, 0.21, -0.69, -0.27, 0.03, 0.45});"""
+        this->declare_parameter<vector<double>>("envelope.block_box", vector<double>{-0.25, 0.25, -0.73, -0.23, 0.03, 0.88});"""
     if anchor_decl not in text:
         raise RuntimeError('laserMapping.cpp 找不到 prior.init_quat 声明锚点')
     text = text.replace(anchor_decl, patch_decl, 1)

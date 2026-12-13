@@ -71,3 +71,34 @@
   ros_type_name: std_msgs/msg/Float64
   gz_type_name: ignition.msgs.Double
   direction: ROS_TO_GZ
+
+# r2_real_3d 四角主立柱与中置第 5 根辅助轮腿位置控制（0.0=平地收齐，负值=向下伸出顶升车体；四柱上限 -0.392 m，中置腿上限 -0.270 m）
+- ros_topic_name: /sim/legs/fl/cmd
+  gz_topic_name: /sim/legs/fl/cmd
+  ros_type_name: std_msgs/msg/Float64
+  gz_type_name: ignition.msgs.Double
+  direction: ROS_TO_GZ
+
+- ros_topic_name: /sim/legs/fr/cmd
+  gz_topic_name: /sim/legs/fr/cmd
+  ros_type_name: std_msgs/msg/Float64
+  gz_type_name: ignition.msgs.Double
+  direction: ROS_TO_GZ
+
+- ros_topic_name: /sim/legs/rl/cmd
+  gz_topic_name: /sim/legs/rl/cmd
+  ros_type_name: std_msgs/msg/Float64
+  gz_type_name: ignition.msgs.Double
+  direction: ROS_TO_GZ
+
+- ros_topic_name: /sim/legs/rr/cmd
+  gz_topic_name: /sim/legs/rr/cmd
+  ros_type_name: std_msgs/msg/Float64
+  gz_type_name: ignition.msgs.Double
+  direction: ROS_TO_GZ
+
+- ros_topic_name: /sim/legs/aux/cmd
+  gz_topic_name: /sim/legs/aux/cmd
+  ros_type_name: std_msgs/msg/Float64
+  gz_type_name: ignition.msgs.Double
+  direction: ROS_TO_GZ

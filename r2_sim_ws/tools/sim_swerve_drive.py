@@ -107,10 +107,11 @@ class SwerveKinematics:
 
 
 def main() -> None:
+    import json
     import rclpy
     from geometry_msgs.msg import Twist
     from rclpy.node import Node
-    from std_msgs.msg import Float64
+    from std_msgs.msg import Float64, String
 
     class SimSwerveDriveNode(Node):
         def __init__(self) -> None:
@@ -118,13 +119,21 @@ def main() -> None:
             self.declare_parameter('cmd_vel_topic', '/sim/mid360/cmd_vel')
             self.declare_parameter('wheel_radius', 0.050)
             self.declare_parameter('cmd_timeout_sec', 0.5)
+            self.declare_parameter('climber_cmd_topic', '/sim/climber/drive_cmd')
+            self.declare_parameter('climber_timeout_sec', 0.4)
 
             cmd_topic = str(self.get_parameter('cmd_vel_topic').value)
             radius = float(self.get_parameter('wheel_radius').value)
             self._timeout_sec = float(self.get_parameter('cmd_timeout_sec').value)
+            self._climber_timeout_sec = float(self.get_parameter('climber_timeout_sec').value)
             self._kin = SwerveKinematics(wheel_radius=radius)
             self._last_cmd = (0.0, 0.0, 0.0)
             self._last_cmd_ns = 0
+            # 跨台动作期间由 sim_climber 短时接管分组舵轮驱动（MCU 保持 STOP，带独立超时保护）
+            self._climber_active = False
+            self._climber_cmd = (0.0, 0.0, 0.0)
+            self._climber_enabled_wheels: set[str] = set(WHEEL_NAMES)
+            self._climber_cmd_ns = 0
 
             self._steer_pubs = {
                 name: self.create_publisher(Float64, f'/sim/swerve/{name}/steer_cmd', 10)
@@ -135,6 +144,9 @@ def main() -> None:
                 for name in WHEEL_NAMES
             }
             self.create_subscription(Twist, cmd_topic, self._on_cmd, 20)
+            self.create_subscription(
+                String, str(self.get_parameter('climber_cmd_topic').value), self._on_climber_cmd, 20,
+            )
             self.create_timer(0.02, self._on_timer)  # 50 Hz 连续刷写，带超时保护
             self.get_logger().info(f'简化四舵轮运动学节点已启动：订阅 {cmd_topic} -> /sim/swerve/*/cmd')
 
@@ -146,9 +158,47 @@ def main() -> None:
             )
             self._last_cmd_ns = self.get_clock().now().nanoseconds
 
+        def _on_climber_cmd(self, msg: String) -> None:
+            try:
+                data = json.loads(msg.data)
+            except Exception:
+                return
+            active = bool(data.get('active', False))
+            self._climber_active = active
+            if not active:
+                self._climber_cmd = (0.0, 0.0, 0.0)
+                self._climber_enabled_wheels = set(WHEEL_NAMES)
+                self._climber_cmd_ns = 0
+                return
+            vx = float(data.get('vx', 0.0))
+            vy = float(data.get('vy', 0.0))
+            wz = float(data.get('wz', 0.0))
+            if not all(math.isfinite(v) for v in (vx, vy, wz)):
+                vx, vy, wz = 0.0, 0.0, 0.0
+            raw_wheels = data.get('enabled_wheels')
+            if isinstance(raw_wheels, list):
+                enabled = {str(w) for w in raw_wheels if str(w) in WHEEL_NAMES}
+            else:
+                enabled = set(WHEEL_NAMES)
+            self._climber_cmd = (vx, vy, wz)
+            self._climber_enabled_wheels = enabled
+            self._climber_cmd_ns = self.get_clock().now().nanoseconds
+
         def _on_timer(self) -> None:
             now_ns = self.get_clock().now().nanoseconds
-            if self._last_cmd_ns > 0 and (now_ns - self._last_cmd_ns) > int(self._timeout_sec * 1e9):
+            enabled_wheels = set(WHEEL_NAMES)
+            if self._climber_active:
+                if (
+                    self._climber_cmd_ns > 0
+                    and (now_ns - self._climber_cmd_ns) <= int(self._climber_timeout_sec * 1e9)
+                ):
+                    vx, vy, wz = self._climber_cmd
+                    enabled_wheels = self._climber_enabled_wheels
+                else:
+                    # 跨台控制断更超时自动安全停转并退出接管
+                    self._climber_active = False
+                    vx, vy, wz = 0.0, 0.0, 0.0
+            elif self._last_cmd_ns > 0 and (now_ns - self._last_cmd_ns) > int(self._timeout_sec * 1e9):
                 vx, vy, wz = 0.0, 0.0, 0.0
             else:
                 vx, vy, wz = self._last_cmd
@@ -157,7 +207,7 @@ def main() -> None:
                 s_msg = Float64()
                 s_msg.data = cmd.steer_rad
                 w_msg = Float64()
-                w_msg.data = cmd.wheel_rad_s
+                w_msg.data = cmd.wheel_rad_s if name in enabled_wheels else 0.0
                 self._steer_pubs[name].publish(s_msg)
                 self._wheel_pubs[name].publish(w_msg)
 

@@ -128,7 +128,7 @@ CLEANUP_DONE="false"
 
 kill_stale_sim_nodes() {
   # 清理上一次异常关窗或连按 Ctrl+C 遗留的仿真/Nav2 僵尸进程，防止旧 active 节点抢答卡死 [2/4]
-  local stale_pat="r2_sim_ws/tools/(mission_runner|ramp_entry_smoke|lio_odom_bridge|pcd_localizer|sim_swerve_drive|sim_ideal_odom|sim_manipulator)\.py|r2_nav/config/nav2_l1\.yaml|ros2 launch r2_nav nav2\.launch\.py|r2_sim_ws/worlds/nvwa_v3\.sdf|r2_sim_ws/config/sim_lio_nav\.rviz"
+  local stale_pat="r2_sim_ws/tools/(mission_runner|ramp_entry_smoke|lio_odom_bridge|pcd_localizer|sim_swerve_drive|sim_ideal_odom|sim_manipulator|sim_climber)\.py|r2_nav/config/nav2_l1\.yaml|ros2 launch r2_nav nav2\.launch\.py|r2_sim_ws/worlds/nvwa_v3\.sdf|r2_sim_ws/config/sim_lio_nav\.rviz"
   if pgrep -f "${stale_pat}" >/dev/null 2>&1; then
     echo "[0/4] 检测到上次遗留的仿真/Nav2 残留进程，正在自动清理..."
     pkill -INT -f "${stale_pat}" 2>/dev/null || true

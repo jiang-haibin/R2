@@ -591,17 +591,9 @@
       "一期三包构建与模拟联调",
       "tasks/r2_workspace/README.md"
     ],
-    "mcu-protocol": [
-      "A5 5A 可编辑原稿与样帧",
-      "tasks/r2_workspace/serial_protocol_v1.md"
-    ],
     "mcu-review": [
-      "R2 串口联合评审 · 发送频率、RDLC 与 A5 5A",
+      "R2 RDLC 第 1 版 · 电控 RX 与 TX 收发说明",
       "tasks/r2_workspace/r2_serial_review.html"
-    ],
-    "mcu-explorer": [
-      "串口实验室 · 逐字节拆包与机构演示",
-      "tasks/r2_workspace/serial_explorer.html"
     ],
     "mcu-sim": [
       "12-02 闭环实测数据",
@@ -722,9 +714,90 @@
     "sim-fastlio-envelope": [
       "FAST-LIO2 预处理动态包络盒补丁脚本 (12-12)",
       "tasks/simulation_environment_setup/r2_sim_ws/tools/patch_fastlio_envelope.py"
+    ],
+    "sim-stl2-tower": [
+      "R2 天石翻色与塔顶放置演示",
+      "tasks/simulation_environment_setup/r2_stl2.html#tower"
+    ],
+    "sim-dual-l1": [
+      "R2 双地石同放 L1 南侧绿框",
+      "tasks/simulation_environment_setup/r2_stl2.html#dual-l1"
+    ],
+    "sim-dual-l2": [
+      "R2 留在 L1 直放双地石到 L2 西南绿框",
+      "tasks/simulation_environment_setup/r2_stl2.html#dual-l2"
+    ],
+    "sim-stl2-view": [
+      "R2 整车看图与四柱跨台演示（stl2）",
+      "tasks/simulation_environment_setup/r2_stl2.html"
+    ],
+    "sim-l2-climb-qa": [
+      "L1 <-> L2 四柱物理双向跨台与绿框得分实测验收 (12-13)",
+      "tasks/simulation_environment_setup/qa/2026-12-13-l2-four-leg-climb.json"
+    ],
+    "sim-l1-reach-l2-qa": [
+      "新版 stl2 纯靠四柱抬底盘 L1 直搭 L2 双绿框实测验收 (12-13)",
+      "tasks/simulation_environment_setup/qa/2026-12-13-l1-reach-l2-dual.json"
+    ],
+    "sim-stl2-5leg-climb-qa": [
+      "新版 stl2 居中重心 + 第 5 腿双向物理跨台实测验收 (12-13)",
+      "tasks/simulation_environment_setup/qa/2026-12-13-stl2-5leg-climb.json"
     ]
   },
   "history": [
+    {
+      "date": "2026-12-13",
+      "changes": [
+        {
+          "task": "nav-layers",
+          "text": "按新版 stl2 真实结构将 r2_real_3d 升级为“居中重心 (x_cg≈+0.002 m) + 中置偏前第 5 根升降辅助腿 aux_leg_joint + 四柱硬行程 -0.392 m + 固连夹爪无独立导轨纯靠四柱抬底盘”（备份于 /home/rc/robot_data/deployment/stl2-5leg-chassis-lift-20261213/），本机单测 24/24 与 ign sdf -k Valid. 全绿。上位机3 域 87 无头双套实跑（Prior-Map FAST-LIO2 零真值闭环、零残留）：① l1_reach_l2_dual.yaml 33/33 通关（127.53 s），纯靠四柱抬底盘 368/353 mm 越沿使主框高过 L2 21 cm、右腿立柱留 2.0 cm 隙停靠，原装夹爪零加长一次性搭完 L2 西南/西北两座 2 层红地基（顶高 1.600 m、倾角 0.00°–0.08°、最严绿框余量跃升至 +4.19 / +4.34 cm，收尾误差 0.56 cm）；② climb_l2_quick.yaml 8/8 通关（59.59 s），五腿居中重心上台 z=0.898 m / 最大倾角骤降至 5.07°（旧版 10.45°）、下台 z=0.598 m / 最大倾角 6.01°（旧版 9.09°），终值误差 0.34 cm / 0.01°。"
+        },
+        {
+          "task": "sim-model",
+          "text": "stl2 看图页新增双地石同放 L1 南侧和从 L1 直放 L2 西南框两段演示。按 build_tower_dual 与 l1_reach_l2_dual 的停靠位插值，夹爪固定在车架上，四柱同步抬升。Windows Chrome 已检查特写、俯视、拖动与重播，每段抽查 2,401 个时刻的抓取、越沿与落点几何。本次未运行 Gazebo，负载稳定性和实际干涉待验证。"
+        },
+        {
+          "task": "sim-model",
+          "text": "在 stl2 看图页加入天石封顶和塔顶特写。按红方已抱住蓝面朝上的天石、已有两层地石的情景，演示翻腕、四柱顶升、对中、落放和退爪。Windows Chrome 验证暂停、拖动、重播和原有视图切换，离线抽查 1,761 个时刻的天石与塔面位置。机械臂行程、夹持和顶升稳定性仍待验证，未修改 Gazebo 模型或控制程序。"
+        },
+        {
+          "task": "sim-model",
+          "text": "本机 Windows Chrome 验证 stl2 离线看图页，可对照居中雷达与机械原图前装、点选和单看零件、检查中置辅助腿相对位置。跨台演示按 r2_real_3d 网格和 sim_climber.py 的动作顺序插值，可暂停和拖动。修复旧问题缺少状态时仿真任务列表无法显示的问题，已从看板点开看图页。本次未启动 Gazebo，未改变仿真配置或机械原图。"
+        },
+        {
+          "task": "sim-model",
+          "text": "按机械最新 3D 装配体（stl2，1,002 个唯一 STL）全量更新 r2_real / r2_real_3d 全部 17 组网格并同步上位机3 验收（备份于 /home/rc/robot_data/deployment/r2-real-stl2-20261213/）：升级 export_r2_real_meshes.py 自动标定原点并剔除 9 个机械自带旧前装雷达/支架件与 1 个 SKY-1 参考天石，导入 50 件新版天石旋转夹爪机械臂并新增中置辅助轮腿 aux_leg.stl（原图下探 -18.9 mm，导出自动上收 +24.9 mm 齐平 +6.0 mm），两份 SDF 挂接 r2_aux_leg 且保持默认居中 44 cm / 10° 与前装 40 cm / 15° 参数化雷达不变；上位机3 4 组 ign sdf -k 返回 Valid.，域 87 无窗口双模型加载均 pts=10000、TF/IMU/落台高度正常且 MESH_LOG_CHECK OK、零残留。另实测 Open3D 射线预警：新增 aux_leg 距居中 44 cm / 10° 雷达正前仅 7.6 cm，致展臂+抱石正前 ±30° 遮挡升至 23.6%（总遮挡 11.9%，折臂 26.1%），对比前装 40 cm / 15° 正前 0.0%（总 7.1–8.8%），待用户决策是否调整支架/辅助腿或重跑定位消融。"
+        },
+        {
+          "task": "nav-layers",
+          "text": "完成“留在 L1 直接搭建 L2 两块地基”几何/规则/力学核算与上位机3 域 87 3D 物理闭环验收（备份于 /home/rc/robot_data/deployment/l1-reach-l2-20261213/）：将 claw_collision 迁至 claw_carriage_link，扩展 sim_manipulator.py 跨层 support_top_z 识别与落稳审计、sim_climber.py set_legs 与双节点包络盒并集同步，本机单测 24/24 全绿。实测证实：跨台偏后配重（x_cg=-0.203 m）下平地四柱微顶 17.5 cm 会因辅助万向轮悬空触发 18.16° 后仰；改用零顶升+纯升爪越沿（lift=+0.398/+0.353 m，真车主框留 1.0 cm 隙）跑通 l1_reach_l2_dual.yaml 32/32 步（113.99 s，零残留），L2 西南绿框（西壁）与西北绿框（北壁）各一次性落稳 2 块红地石（顶高 1.600 m、倾角 0.00°、绿框余量 +1.80 / +1.07 cm）。现车水平伸距偏紧，建议机械将夹爪升降导轨内缩于 Y≥-0.281 m 并将水平探距加长 20–30 mm。"
+        },
+        {
+          "task": "nav-layers",
+          "text": "上线 Gazebo 四柱真实物理 L1 <-> L2 双向跨台仿真并完成上位机3 域 87 三套实跑验收（原文件备份于 /home/rc/robot_data/deployment/l2-climber-20261213/）：从 SW 拆出 4 根独立齿条立柱与固定滑车 STL，r2_real_3d.sdf 加入四柱 Z 轴 prismatic 关节（力控 PI p=3000/i=2000/d=0 + 240 N·s/m 隐式粘性阻尼消除 10.5 G 设定点微分 IMU 脉冲）与偏 -X 配重，新建 sim_climber.py（-X 辅助小轮朝向 L2 内侧双向镜像步态、严格消费 /localization/odom、余弦 S 曲线斜坡与动态 body_box）并接入 mission_runner.py / mission_editor.html。上位机3 无头实测：climb_l2_quick.yaml 8/8 通关（58.66 s，上台 z=0.898 m / 误差 0.39 cm，下台 z=0.599 m / 终值 0.14 cm）；climb_l2.yaml 27/27 通关（137.40 s，抱 1.2 kg 地石物理上 L2 误差 0.28 cm / 最大倾角 10.45°，L2 西北绿框落石得分余量 +2.82 cm / 顶高 1.250 m，镜像下回 L1 z=0.600 m / 最大倾角 9.09°）；既有 37 步 dual_shared_place.yaml 回归通关（141.78 s，南/北余量 +0.85 / +4.04 cm），零残留。"
+        },
+        {
+          "task": "comm-protocol",
+          "text": "按电控视角重写 RX 与 TX 说明，可从手册首页导出独立 HTML。Windows Chrome 检查 9 类场景、35 个例子，完整手册与简版各核对 860 个字段。队内解析器读通示例中 56 处正常报文的结构。待电控确认回报内容与时序，再接板验证。"
+        },
+        {
+          "task": "comm-protocol",
+          "text": "新增电控侧 C99 收包示例，手册可下载源码包。Windows GCC 14.2.0 核对 21 条下发样帧的 407 种分包，25 条上行、24 条反例及 3,088 个单比特错误均未当作新命令。离线验证重复翻转与 100 ms 失联事件，待电控接入实际回调和板端保护。"
+        },
+        {
+          "task": "comm-protocol",
+          "text": "按 RDLC 帧号识别动作请求，取消独立动作号。抓取、释放、预置升降、翻转、上台和下台改为 13 字节零参数命令。Windows Chrome 通过 46 条正例、拒绝 24 条反例，队内解析器读通全部正例结构。待电控核对 R2 操作码、重复请求、断线恢复与停车保护。"
+        },
+        {
+          "task": "comm-protocol",
+          "text": "当日早期稿确定 RDLC 第 1 版为上位机侧对拍基准，补齐固定值、自动编号、保留值和非法组合。当时 Windows Chrome 检查 24 个收发示例和 2,834 组取值，导出 42 条正例与 20 条反例。动作样帧随后修订，以当前手册为准。"
+        },
+        {
+          "task": "comm-protocol",
+          "text": "按用户要求将串口评审统一到 RDLC 收发手册。按任务看导航、停车、夹取和上下台，每个字节可查用途与取值，可模拟分段接收和错误校验。Windows Chrome 核对 36 条样帧并拒绝 4,840 个单比特错误，yolo11 运行 30 份 Python 收发示例。待电控确认 R2 字段和保护条件，再隔离动力接板。"
+        }
+      ]
+    },
     {
       "date": "2026-12-12",
       "changes": [
@@ -1004,17 +1077,15 @@
               "id": "comm-protocol",
               "state": "verify",
               "title": "与电控确认 RC 双向协议",
-              "note": "一个离线 HTML 统一比较发送频率、两版字段、行驶交接和联调确认。首轮评审速度、状态与失联停车。RDLC 为 20 / 25 字节，A5 5A 为 15 / 19 字节，两套样帧不能混用。机构、输入与跨台定位均为提案。",
-              "record": "2026-12-12 上位机3隔离仿真。现用定位 38 段 NAV 受理均值 50.004 ms，50 Hz 等下一拍 P99 19.588 ms，假设漏一拍最长 45.536 ms。对照组 D 第 15 步未通过 3 s 停稳检查。Windows 核对 23 条样帧，检出 2,128 个单比特错误。证据见 HTML 与通信联调记录。",
+              "note": "按 RDLC 第 1 版对拍。手册首页并排展示电控 RX 与 TX，支持保存简版 HTML。速度下发 20 字节、底盘状态 25 字节，首轮验证速度、状态与失联停车。六种固定动作均发 13 字节。RX 有 C99 示例，板端 TX 与实车保护待接入。",
+              "record": "2026-12-13 本机 GCC 编译电控 C99 收包示例，21 条下行样帧共 407 次分包检查通过。Chrome 检查 24 个收发示例、6,669 组字段取值、46 条正例、24 条反例和 6,952 个单比特错误。yolo11 运行 46 份收发示例，队内 RDLC 解析器核对 4 条基准帧和 46 条正例结构。12-12 上位机3隔离仿真，现用定位 38 段 NAV 受理间隔平均 50.004 ms，50 Hz 回放中 59.98% 沿用同一输入，等下一拍 P99 19.588 ms。对照组 D 第 15 步停稳待复核。数据见手册与通信联调记录。",
               "wait": "需与电控确认接线、限速、实速、驻停和接管。仿真只测到软件调度，待接板核实满载接收间隔、ACK 时延及最坏停距。平滑器超时为 1.0 s，应分开测试原始与平滑速度断流。",
-              "next": "与电控选择一套封包并独立编解码。隔离动力比较收到即发与定时下发，先试 50 Hz 下发、20 Hz 回报，复核板端保护余量及航点停稳超时。",
+              "next": "电控核对操作码、接入接收回调、互锁和状态回报，独立对拍。隔离动力测 50 Hz 下发、20 Hz 回报、100 ms 速度失联与 150 ms 上行超时。另测固定动作多传参数、原帧重复、同号换参、帧号回绕、重启和取消竞态。",
               "depends": [
                 "comm-mock"
               ],
               "sources": [
                 "mcu-review",
-                "mcu-explorer",
-                "mcu-protocol",
                 "mcu",
                 "architecture"
               ]
@@ -1030,7 +1101,7 @@
                 "comm-protocol"
               ],
               "sources": [
-                "mcu-protocol",
+                "mcu-review",
                 "mcu",
                 "architecture"
               ]
@@ -1048,7 +1119,7 @@
               ],
               "sources": [
                 "mcu",
-                "mcu-protocol",
+                "mcu-review",
                 "goals",
                 "architecture"
               ]
@@ -1273,8 +1344,8 @@
               "state": "verify",
               "title": "坡道进场与台面控制交接",
               "note": "地面至坡底用 entry_map Nav2，9.73° 坡道采用四舵轮侧爬（yaw=0° 雷达朝东盯赛场中心），抵传递区后直接正向入 L1 并切 l1_map 封口降速；跨台阶仅用于 L1 ↔ L2。",
-              "record": "2026-12-04 确认舵轮底盘与三段接力。2026-12-09 跑通理想 3D 定位正爬与 7 点 L1 环巡，暴露 FAST-LIO2 正爬 4.23 m 漂移。2026-12-10 查明根因为虚空裸场地西坡纵向特征退化（仅 1.8%）叠加折角刚体冲击，随后升级简化四舵轮 r2_real_3d（sim_swerve_drive.py）、新建纯 FAST-LIO2 闭环桥接 lio_odom_bridge.py 与 3D 点云视图 sim_lio_nav.rviz，在上位机3 域 87 纯无外墙裸场地关闭理想定位跑通“启动区→西走廊→yaw=0° 侧爬西坡(15.69 s、横偏 1.11 cm、真值误差 2.32 cm/0.23°)→正向直入 L1(6.23 s、真值误差 5.35 cm)→切 l1_map 降速 0.50 m/s→红方 L1 全域 9/9 航点环巡”（总计 138.73 s、前 120 s 均值误差 8.5 cm、零残留；最后第 9 点拉锯后终点审计 0.77 m）。 2026-12-11 排查前日桌面运行南廊返程擦边（原航点偏北 + failure_tolerance=0.3）并接入基于 nvwa_v3_field.pcd 的退化感知 4-DoF 闭环重定位（pcd_localizer.py 动态发布 map→odom），航点归中 y=±2.25、东端斜望 ∓30°、failure_tolerance 放宽至 1.5 s；上位机3 实测总耗时缩至 111.51 s、297 次配准 100% 通过（4.86 ms / RMSE 1.83 cm），进 L1 误差 2.19 cm、L1 9/9 航点逐点误差 1.54–6.74 cm（终点 6.23 cm / 0.65°、L1 零告警、零残留）。 同日上线统一 YAML 任务引擎 mission_runner.py 与可视化编辑器 sim_mission_editor.html，实测“上坡→交接区外抓石(-2.35,-1.30,-90°)→L1南侧公共建造区(-0.55,-2.25,+45°)”11/11 步 65.68 s 零告警通过（公共区停稳 2.02 cm / 0.32°），并登记无外墙交接区朝南 -90° 短暂 12.25 cm 局部 Y 漂移待优化项（转向看见 L2 立刻拉回 1.01 cm）。",
-              "next": "后续在仿真补充多圈连续巡航、动态障碍 STVL 联调与失定位停车保护，并在实车验证实测先验 .pcd 标定、转舵延迟与万向轮跨坡顶干涉。",
+              "record": "2026-12-04 确认舵轮底盘与三段接力。2026-12-09 跑通理想 3D 定位正爬与 7 点 L1 环巡，暴露 FAST-LIO2 正爬 4.23 m 漂移。2026-12-10 查明根因为虚空裸场地西坡纵向特征退化（仅 1.8%）叠加折角刚体冲击，随后升级简化四舵轮 r2_real_3d（sim_swerve_drive.py）、新建纯 FAST-LIO2 闭环桥接 lio_odom_bridge.py 与 3D 点云视图 sim_lio_nav.rviz，在上位机3 域 87 纯无外墙裸场地关闭理想定位跑通“启动区→西走廊→yaw=0° 侧爬西坡(15.69 s、横偏 1.11 cm、真值误差 2.32 cm/0.23°)→正向直入 L1(6.23 s、真值误差 5.35 cm)→切 l1_map 降速 0.50 m/s→红方 L1 全域 9/9 航点环巡”（总计 138.73 s、前 120 s 均值误差 8.5 cm、零残留；最后第 9 点拉锯后终点审计 0.77 m）。 2026-12-11 排查前日桌面运行南廊返程擦边（原航点偏北 + failure_tolerance=0.3）并接入基于 nvwa_v3_field.pcd 的退化感知 4-DoF 闭环重定位（pcd_localizer.py 动态发布 map→odom），航点归中 y=±2.25、东端斜望 ∓30°、failure_tolerance 放宽至 1.5 s；上位机3 实测总耗时缩至 111.51 s、297 次配准 100% 通过（4.86 ms / RMSE 1.83 cm），进 L1 误差 2.19 cm、L1 9/9 航点逐点误差 1.54–6.74 cm（终点 6.23 cm / 0.65°、L1 零告警、零残留）。 同日上线统一 YAML 任务引擎 mission_runner.py 与可视化编辑器 sim_mission_editor.html，实测“上坡→交接区外抓石(-2.35,-1.30,-90°)→L1南侧公共建造区(-0.55,-2.25,+45°)”11/11 步 65.68 s 零告警通过（公共区停稳 2.02 cm / 0.32°）。 2026-12-13 上线四柱真实物理 L1 <-> L2 双向跨台控制器 sim_climber.py 与力控 PI 隐式阻尼四柱关节，在上位机3 域 87（Prior-Map FAST-LIO2 零真值闭环）跑通 climb_l2_quick.yaml 8/8（58.66 s，上台 z=0.898 m / 误差 0.39 cm，下台 z=0.599 m / 终值 0.14 cm）、climb_l2.yaml 27/27（137.40 s，抱 1.2 kg 地石物理上 L2 误差 0.28 cm / 最大倾角 10.45°、L2 西北绿框落石得分余量 +2.82 cm、镜像下回 L1 z=0.600 m / 最大倾角 9.09°）以及既有 37 步 dual_shared_place.yaml 回归（141.78 s，零残留）。",
+              "next": "后续在仿真补充多圈连续巡航、动态障碍 STVL 联调与失定位停车保护，并在实车验证实测先验 .pcd 标定、转舵延迟、万向轮跨坡顶干涉与电控四柱跨台闭环。",
               "depends": [
                 "sim-route"
               ],
@@ -1286,7 +1357,10 @@
                 "sim-ramp-qa",
                 "sim-lio-side-qa",
                 "sim-prior-reloc-qa",
-                "sim-pickup-build-qa"
+                "sim-pickup-build-qa",
+                "sim-l2-climb-qa",
+                "sim-l1-reach-l2-qa",
+                "sim-stl2-5leg-climb-qa"
               ]
             },
             {
@@ -1815,18 +1889,23 @@
               "state": "todo",
               "title": "换入真实底盘几何、运动学与传感器外参",
               "note": "按舵轮全向底盘的实车外廓、抱石足迹、重力及转舵特性替换理想模型，复跑台面与爬坡路线；已默认切至正装居中 44 cm / 10° 雷达。",
-              "record": "2026-12-02 确认平面理想底盘；2026-12-04 确认舵轮全向底盘方向。2026-12-09 导入机械组 1,263 零件真实 SW 装配体为 r2_real 与 r2_real_3d 并通过四舵轮爬坡验收。2026-12-12 将正装居中 MID-360（0.0, 0.0, 0.44 m, 10°）合入 r2_real / r2_real_3d、field.launch.py（lidar_mount:=center 默认、并存 front 前装 40 cm / 15°）、任务引擎、预设 YAML 与 mission_editor.html，上位机3 四组合 ign sdf -k Valid. 且域 87 实跑居中默认 quick.yaml 终点误差 0.39 cm / 0.94°（前装并存 5.97 cm / 0.82°）、零残留；实车机械折臂与中心净空、真实舵轮转舵延迟与 Nav2 非对称足迹待机械定型后补齐。",
-              "wait": "机械组确认车体中心雷达与折臂净空（当前 115° 估算折臂 arm_folded.stl 与居中 44 cm 雷达视觉重叠）、整车质量/惯量与电控转舵约束。",
+              "record": "2026-12-02 确认平面理想底盘；2026-12-04 确认舵轮全向底盘方向。2026-12-09 导入机械组 1,263 零件真实 SW 装配体为 r2_real 与 r2_real_3d 并通过四舵轮爬坡验收。2026-12-12 将正装居中 MID-360（0.0, 0.0, 0.44 m, 10°）合入 r2_real / r2_real_3d、field.launch.py（lidar_mount:=center 默认、并存 front 前装 40 cm / 15°）、任务引擎、预设 YAML 与 mission_editor.html，上位机3 四组合 ign sdf -k Valid. 且域 87 实跑居中默认 quick.yaml 终点误差 0.39 cm / 0.94°（前装并存 5.97 cm / 0.82°）、零残留。2026-12-13 从 SW 拆出 4 根独立升降立柱与固定滑车 STL，为 r2_real_3d.sdf 加入 4 个 Z 轴 prismatic 关节（力控 PI + 240 N·s/m 隐式阻尼）与偏 -X 配重，跑通空载/抱石双向物理跨上 L2 与 L2 西北绿框落石得分（+2.82 cm 余量）；同日按最新 stl2 装配体（1,002 个 STL）全量更新全部 17 组网格（剔除 9 件旧前装雷达/支架与 SKY-1、导入 50 件新版天石旋转夹爪机械臂、新增中置辅助轮腿 aux_leg.stl 并挂接两份 SDF），上位机3 双端 SHA-256 一致、4 组 ign sdf -k Valid.、域 87 双模型加载 pts=10000 零报错通过；实测新增 aux_leg 距居中 44 cm / 10° 雷达仅 7.6 cm 致正前 ±30° 遮挡 23.6%（总遮挡 11.9%，折臂 26.1%），待确认方案；实车机械折臂与中心净空、真实舵轮转舵延迟与 Nav2 非对称足迹待机械定型后补齐。 同日新增 stl2 看图页，读取 1,002 个 STL（3,683,680 个三角面）。按用户说明默认预览居中 44 cm、前倾 10° 的雷达，支架沿用仿真简化几何，保留原图前装对照。Windows Chrome 离线检查零件选择、视角与跨台播放。仍需机械组核对支架、辅助腿及折臂净空。 另附天石封顶动作示意，按 stl2 轴心与理想居中夹持演示。平稳顶升为画面假设，实际动作仍需核对重心、关节限位和夹爪干涉。 双地石演示以 stl2 固定夹爪和四柱升降为准。L2 取西南框，主轮留在 L1，车身抬升 368 mm 越沿，降至 353 mm 放手，保持该高度退爪。",
+              "wait": "机械组确认车体中心雷达与中置辅助轮腿 aux_leg（距光心 7.6 cm、正前 ±30° 遮挡 23.6%）/折臂（当前 115° 估算折臂 arm_folded.stl 与居中 44 cm 雷达重叠）净空、整车质量/惯量与电控转舵约束。",
               "next": "待机械定型中心支架与折臂包络后复核真车外参，并补齐舵轮转舵动力学与 Nav2 非对称足迹。",
               "depends": [
                 "sim-drive",
                 "loc-mount"
               ],
               "sources": [
+                "sim-stl2-view",
+                "sim-dual-l1",
+                "sim-dual-l2",
+                "sim-stl2-tower",
                 "goals",
                 "sim-drive",
                 "sim-scan",
                 "sim-ramp-qa",
+                "sim-l2-climb-qa",
                 "mount",
                 "hardware"
               ]
@@ -2103,7 +2182,7 @@
       const linkedIssues = sortIssues(data.issues.filter(item => item.task === task.id));
       const openLinked = linkedIssues.filter(item => item.status !== 'resolved').length;
       const issueLinks = linkedIssues.map(item =>
-        `<a href="#issue/${item.id}" data-issue-state="${item.status}"><i class="dot" aria-hidden="true"></i>${html(item.title)}<span>· ${issueStatuses[item.status].label}</span></a>`).join('');
+        `<a href="${item.id ? '#issue/' + html(item.id) : '#issues'}" data-issue-state="${html(item.status || '')}"><i class="dot" aria-hidden="true"></i>${html(item.title)}<span>· ${issueStatuses[item.status]?.label || '未标状态'}</span></a>`).join('');
       return `<details class="task" id="task-${task.id}"><summary>
           ${chip(task.state)}<span class="task-title">${html(task.title)}${openLinked ? `<span class="task-issue-flag">未解决问题 ${openLinked}</span>` : ''}</span><span class="task-note">${html(task.note)}</span>
         </summary><div class="task-body"><dl>

@@ -1,11 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <sdf version="1.8">
-  <!-- R2 真实 SolidWorks 装配体分色仿真模型（轮底行驶面为 Z=0，底盘主框中心为 XY=0）。
+  <!-- R2 真实 SolidWorks 装配体分色仿真模型（2026-12-13 基于最新 stl2 1,002 零件更新；轮底行驶面为 Z=0，底盘主框中心为 XY=0）。
        坐标约定（右手系）：
          +X = 干净无机构侧（车头朝向与雷达俯倾方向，前沿 +0.299 m，干净横梁中心 +0.275 m）
          -X = 外伸两只万向轮侧（后沿 -0.379 m，轮底离地 +0.006 m）
-         +Y = 左侧 R2 机械臂（宇树关节位于 (+0.00155, +0.2219, +0.31475) m）
+         +Y = 左侧 R2 机械臂（新版 50 件含完整天石旋转夹爪，宇树肩关节约 (+0.002, +0.2218, +0.3145) m）
          -Y = 右侧地块夹爪（右沿 -0.408 m，可选 350 mm 抱持地石）
+       注：导出网格已剔除机械自带的 9 个旧前装雷达/支架件与 1 个 SKY-1 参考天石，新增中置小辅助轮腿 aux_leg.stl（收平至 +6 mm 不穿地）。
        默认 MID-360 安装（2026-12-12 确认）：正装居中 (0.0, 0.0, 0.44 m)、向 +X 俯倾 10°；
        并可通过 lidar_mount:=front 一键切回前横梁 (+0.275, 0.0, 0.40 m, 15°) 兜底方案。
        注：livox_mid360_gz_sim 插件会自动跳过本模型 collision，故本模型采用纯视觉真实 STL 网格
@@ -90,6 +91,19 @@
         <material>
           <ambient>0.24 0.26 0.29 1</ambient>
           <diffuse>0.36 0.38 0.42 1</diffuse>
+        </material>
+      </visual>
+
+      <!-- 6b. 中槽偏前 (+X≈0.088 m) 新增中置小辅助轮腿（85 全向轮已收平至 +6 mm 齐平后万向轮） -->
+      <visual name="r2_aux_leg">
+        <pose>0 0 0 0 0 0</pose>
+        <geometry>
+          <mesh><uri>__R2_MESH_DIR__/aux_leg.stl</uri></mesh>
+        </geometry>
+        <material>
+          <ambient>0.30 0.36 0.42 1</ambient>
+          <diffuse>0.42 0.50 0.58 1</diffuse>
+          <specular>0.25 0.25 0.25 1</specular>
         </material>
       </visual>
 

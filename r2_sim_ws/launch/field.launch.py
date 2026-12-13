@@ -451,6 +451,21 @@ def start_field(context):
             ],
             output='screen',
         ))
+        climber_script = workspace / 'tools/sim_climber.py'
+        if use_prior_fastlio or use_prior_pcd_reloc:
+            climber_odom_topic = '/localization/odom'
+        elif use_lio_odom_bridge or use_ideal_odom:
+            climber_odom_topic = '/odom'
+        else:
+            climber_odom_topic = '/sim/chassis/odom'
+        processes.append(ExecuteProcess(
+            cmd=[
+                sys.executable, str(climber_script), '--ros-args',
+                '-p', 'use_sim_time:=true',
+                '-p', f'odom_topic:={climber_odom_topic}',
+            ],
+            output='screen',
+        ))
     if use_ideal_odom:
         ideal_odom_script = workspace / 'tools/sim_ideal_odom.py'
         processes.append(ExecuteProcess(
@@ -496,9 +511,9 @@ def start_field(context):
                 'envelope.enable': True,
                 'envelope.lidar_pos': [float(lidar_x), float(lidar_y), float(lidar_height)],
                 'envelope.lidar_rpy_deg': [0.0, float(pitch_deg), 0.0],
-                'envelope.body_box': [-0.41, 0.365, -0.44, 0.32, 0.02, 0.73],
+                'envelope.body_box': [-0.41, 0.42, -0.44, 0.32, 0.02, 0.80],
                 'envelope.carrying_block': bool(with_block),
-                'envelope.block_box': [-0.21, 0.21, -0.69, -0.27, 0.03, 0.45],
+                'envelope.block_box': [-0.25, 0.25, -0.73, -0.23, 0.03, 0.88],
             })
             print(
                 f'已启用 FAST-LIO2 预处理包络盒：lidar=({lidar_x:.3f}, {lidar_y:.3f}, {lidar_height:.3f}) m, '

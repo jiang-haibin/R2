@@ -33,6 +33,9 @@ VALID_STEP_TYPES = (
     'leave_box',
     'nav_to',
     'climb_ramp',
+    'climb_l2',
+    'descend_l1',
+    'set_legs',
     'shift_to',
     'switch_map',
     'set_speed',
@@ -43,6 +46,7 @@ VALID_STEP_TYPES = (
     'deliver_block',
     'loop',
 )
+VALID_L2_EDGES = ('west', 'east', 'south', 'north')
 
 
 def wrap_angle(rad: float) -> float:
@@ -149,6 +153,23 @@ def _expand_steps(
                 item.get('timeout_sec', control_defaults['default_timeout_sec']),
                 f'{label}.timeout_sec', 5.0, 300.0,
             )
+        elif stype in ('climb_l2', 'descend_l1'):
+            edge = str(item.get('edge', 'west')).strip().lower()
+            if edge not in VALID_L2_EDGES:
+                raise ValueError(f'{stype} "{label}" 的 edge="{edge}" 无效，可选：{VALID_L2_EDGES}')
+            step['edge'] = edge
+            step['along'] = _finite_float(item.get('along', 0.0), f'{label}.along', -0.85, 0.85)
+            step['leg_speed'] = _finite_float(item.get('leg_speed', 0.16), f'{label}.leg_speed', 0.05, 0.25)
+            step['drive_speed'] = _finite_float(item.get('drive_speed', 0.13), f'{label}.drive_speed', 0.05, 0.22)
+            if stype == 'climb_l2':
+                step['l2_safe_s'] = _finite_float(item.get('l2_safe_s', 0.58), f'{label}.l2_safe_s', 0.35, 0.95)
+            else:
+                step['l1_exit_s'] = _finite_float(item.get('l1_exit_s', -0.65), f'{label}.l1_exit_s', -1.05, -0.45)
+            step['timeout_sec'] = _finite_float(item.get('timeout_sec', 60.0), f'{label}.timeout_sec', 10.0, 180.0)
+        elif stype == 'set_legs':
+            step['leg_m'] = _finite_float(item.get('leg_m', 0.0), f'{label}.leg_m', -0.392, 0.0)
+            step['leg_speed'] = _finite_float(item.get('leg_speed', 0.14), f'{label}.leg_speed', 0.05, 0.25)
+            step['timeout_sec'] = _finite_float(item.get('timeout_sec', 20.0), f'{label}.timeout_sec', 5.0, 90.0)
         elif stype == 'shift_to':
             step['target_x'] = _finite_float(item['target_x'], f'{label}.target_x', -6.0, 6.0)
             step['target_y'] = _finite_float(item['target_y'], f'{label}.target_y', -6.0, 6.0)
@@ -175,13 +196,30 @@ def _expand_steps(
         elif stype == 'wait':
             step['sec'] = _finite_float(item.get('sec', 1.0), f'{label}.sec', 0.0, 60.0)
         elif stype == 'grab_block':
-            step['block'] = str(item.get('block', '')).strip()
+            raw_blocks = item.get('blocks')
+            block_list: list[str] = []
+            if isinstance(raw_blocks, list):
+                block_list = [str(b).strip() for b in raw_blocks if str(b).strip()]
+            elif isinstance(raw_blocks, str) and raw_blocks.strip():
+                block_list = [b.strip() for b in raw_blocks.split(',') if b.strip()]
+            single_block = str(item.get('block', '')).strip()
+            if not block_list and single_block:
+                block_list = [single_block]
+            stack_count = int(item.get('stack_count', len(block_list) or 1))
+            if stack_count < 1 or stack_count > 3:
+                raise ValueError(f'grab_block "{label}" 的 stack_count={stack_count} 须在 [1, 3] 内')
+            stack_count = max(stack_count, len(block_list))
+            step['block'] = block_list[0] if block_list else ''
+            if block_list:
+                step['blocks'] = block_list
+            step['stack_count'] = stack_count
             step['tol_xy_m'] = _finite_float(item.get('tol_xy_m', 0.16), f'{label}.tol_xy_m', 0.02, 0.50)
             step['tol_yaw_deg'] = _finite_float(item.get('tol_yaw_deg', 22.0), f'{label}.tol_yaw_deg', 2.0, 45.0)
+            default_cruise = 0.090 if stack_count >= 2 else -0.085
             step['cruise_lift_m'] = _finite_float(
-                item.get('cruise_lift_m', -0.085), f'{label}.cruise_lift_m', -0.16, 0.76
+                item.get('cruise_lift_m', default_cruise), f'{label}.cruise_lift_m', -0.16, 0.76
             )
-            step['timeout_sec'] = _finite_float(item.get('timeout_sec', 12.0), f'{label}.timeout_sec', 2.0, 60.0)
+            step['timeout_sec'] = _finite_float(item.get('timeout_sec', 18.0 if stack_count >= 2 else 15.0), f'{label}.timeout_sec', 2.0, 60.0)
         elif stype == 'place_block':
             step['layer'] = int(item.get('layer', 1))
             if step['layer'] < 1 or step['layer'] > 4:
@@ -191,26 +229,43 @@ def _expand_steps(
             if 'target_x' in item and 'target_y' in item:
                 step['target_x'] = _finite_float(item['target_x'], f'{label}.target_x', -6.0, 6.0)
                 step['target_y'] = _finite_float(item['target_y'], f'{label}.target_y', -6.0, 6.0)
-            step['timeout_sec'] = _finite_float(item.get('timeout_sec', 12.0), f'{label}.timeout_sec', 2.0, 60.0)
+            if 'support_top_z' in item and item['support_top_z'] is not None:
+                step['support_top_z'] = _finite_float(item['support_top_z'], f'{label}.support_top_z', 0.0, 2.5)
+            step['timeout_sec'] = _finite_float(item.get('timeout_sec', 18.0), f'{label}.timeout_sec', 2.0, 60.0)
         elif stype == 'lift_claw':
-            if 'layer' in item and item['layer'] is not None:
+            if 'support_top_z' in item and item['support_top_z'] is not None:
+                step['support_top_z'] = _finite_float(item['support_top_z'], f'{label}.support_top_z', 0.0, 2.5)
+                step['layer'] = int(item.get('layer', 1))
+                step['clearance_m'] = _finite_float(item.get('clearance_m', 0.04), f'{label}.clearance_m', 0.01, 0.30)
+            elif 'layer' in item and item['layer'] is not None:
                 step['layer'] = int(item['layer'])
                 if step['layer'] < 1 or step['layer'] > 4:
                     raise ValueError(f'lift_claw "{label}" 的 layer={step["layer"]} 须在 [1, 4] 内')
-                step['clearance_m'] = _finite_float(item.get('clearance_m', 0.08), f'{label}.clearance_m', 0.01, 0.25)
+                step['clearance_m'] = _finite_float(item.get('clearance_m', 0.04), f'{label}.clearance_m', 0.01, 0.25)
             else:
                 step['lift_m'] = _finite_float(item.get('lift_m', 0.0), f'{label}.lift_m', -0.16, 0.76)
-            step['timeout_sec'] = _finite_float(item.get('timeout_sec', 10.0), f'{label}.timeout_sec', 2.0, 60.0)
+            step['timeout_sec'] = _finite_float(item.get('timeout_sec', 18.0), f'{label}.timeout_sec', 2.0, 60.0)
         elif stype == 'deliver_block':
+            raw_blocks = item.get('blocks')
+            block_list = []
+            if isinstance(raw_blocks, list):
+                block_list = [str(b).strip() for b in raw_blocks if str(b).strip()]
+            elif isinstance(raw_blocks, str) and raw_blocks.strip():
+                block_list = [b.strip() for b in raw_blocks.split(',') if b.strip()]
             bname = str(item.get('block', '')).strip()
-            if not bname:
-                raise ValueError(f'deliver_block "{label}" 缺少 block 名称')
-            step['block'] = bname
+            if not block_list and bname:
+                block_list = [bname]
+            if not block_list:
+                raise ValueError(f'deliver_block "{label}" 缺少 block 或 blocks 名称')
+            step['block'] = block_list[0]
+            if len(block_list) > 1 or 'blocks' in item:
+                step['blocks'] = block_list
             step['x'] = _finite_float(item['x'], f'{label}.x', -6.0, 6.0)
             step['y'] = _finite_float(item['y'], f'{label}.y', -6.0, 6.0)
             step['z'] = _finite_float(item.get('z', 0.78), f'{label}.z', 0.10, 2.0)
             step['yaw_deg'] = _finite_float(item.get('yaw_deg', 0.0), f'{label}.yaw_deg', -360.0, 360.0)
-            step['timeout_sec'] = _finite_float(item.get('timeout_sec', 10.0), f'{label}.timeout_sec', 2.0, 60.0)
+            step['stack_gap_m'] = _finite_float(item.get('stack_gap_m', 0.002), f'{label}.stack_gap_m', 0.0, 0.05)
+            step['timeout_sec'] = _finite_float(item.get('timeout_sec', 14.0 if len(block_list) > 1 else 10.0), f'{label}.timeout_sec', 2.0, 60.0)
 
         expanded.append(step)
     return expanded
@@ -324,6 +379,25 @@ def load_mission_yaml(
     if not steps:
         raise ValueError('任务 steps 不能为空')
 
+    # 自动补齐步骤中引用但未在 sim.blocks 声明的地石（默认开局不生成、红方），
+    # 避免用户切双块递送/抓取时漏配 sim.blocks 导致爬完坡到交接区才报未知地石
+    for step in steps:
+        if step['type'] not in ('deliver_block', 'grab_block'):
+            continue
+        ref_names: list[str] = []
+        if isinstance(step.get('blocks'), list):
+            ref_names.extend(str(b).strip() for b in step['blocks'] if str(b).strip())
+        elif step.get('block'):
+            ref_names.append(str(step['block']).strip())
+        for bn in ref_names:
+            if bn and bn not in seen_blocks:
+                seen_blocks.add(bn)
+                blocks.append({
+                    'name': bn,
+                    'spawn_on_start': False,
+                    'color': 'red',
+                })
+
     # 应用命令行临时覆写（兼容 --mid-hold 与 --front-climb）
     for idx, step in enumerate(steps):
         if override_mid_hold_sec is not None and step['type'] == 'climb_ramp':
@@ -405,6 +479,7 @@ def execute_mission_ros(mission: dict[str, Any], sim_ws: Path, odom_topic: str) 
         mission['sim'].get('blocks')
         or step_types.intersection({'grab_block', 'place_block', 'lift_claw', 'deliver_block'})
     )
+    needs_climber = bool(step_types.intersection({'climb_l2', 'descend_l1', 'set_legs'}))
 
     class MissionRunnerNode(Node):
         def __init__(self) -> None:
@@ -447,7 +522,10 @@ def execute_mission_ros(mission: dict[str, Any], sim_ws: Path, odom_topic: str) 
                 self.create_client(GetParameters, '/velocity_smoother/get_parameters')
                 if needs_speed_set else None
             )
-            self._mcu_action_cli = ActionClient(self, McuAction, '/mcu_action') if needs_manipulator else None
+            self._mcu_action_cli = (
+                ActionClient(self, McuAction, '/mcu_action')
+                if (needs_manipulator or needs_climber) else None
+            )
             self._manip_req_pub = self.create_publisher(String, '/sim/manipulator/request', 10) if needs_manipulator else None
             self._manip_state: dict[str, Any] | None = None
             self._manip_responses: dict[str, dict[str, Any]] = {}
@@ -459,6 +537,18 @@ def execute_mission_ros(mission: dict[str, Any], sim_ws: Path, odom_topic: str) 
                 )
                 self.create_subscription(String, '/sim/manipulator/state', self._on_manip_state, latched_qos)
                 self.create_subscription(String, '/sim/manipulator/response', self._on_manip_response, latched_qos)
+
+            self._climber_req_pub = self.create_publisher(String, '/sim/climber/request', 10) if needs_climber else None
+            self._climber_state: dict[str, Any] | None = None
+            self._climber_responses: dict[str, dict[str, Any]] = {}
+            self._climber_seq = 0
+            if needs_climber:
+                climber_qos = QoSProfile(
+                    depth=1, reliability=ReliabilityPolicy.RELIABLE,
+                    durability=DurabilityPolicy.TRANSIENT_LOCAL,
+                )
+                self.create_subscription(String, '/sim/climber/state', self._on_climber_state, climber_qos)
+                self.create_subscription(String, '/sim/climber/response', self._on_climber_response, climber_qos)
 
         def _on_odom(self, msg: Odometry) -> None:
             self._last_odom = msg
@@ -484,6 +574,21 @@ def execute_mission_ros(mission: dict[str, Any], sim_ws: Path, odom_topic: str) 
                 rid = str(data.get('req_id', ''))
                 if rid:
                     self._manip_responses[rid] = data
+            except Exception:
+                pass
+
+        def _on_climber_state(self, msg: String) -> None:
+            try:
+                self._climber_state = json.loads(msg.data)
+            except Exception:
+                pass
+
+        def _on_climber_response(self, msg: String) -> None:
+            try:
+                data = json.loads(msg.data)
+                rid = str(data.get('req_id', ''))
+                if rid:
+                    self._climber_responses[rid] = data
             except Exception:
                 pass
 
@@ -532,10 +637,11 @@ def execute_mission_ros(mission: dict[str, Any], sim_ws: Path, odom_topic: str) 
                 rclpy.spin_once(self, timeout_sec=0.05)
             if self._last_odom is None:
                 raise RuntimeError(f'未收到定位话题 {self._odom_topic}')
-            if needs_manipulator:
+            if needs_manipulator or needs_climber:
                 assert self._mcu_action_cli is not None
                 if not self._mcu_action_cli.wait_for_server(timeout_sec=timeout_sec):
                     raise RuntimeError('等待 /mcu_action 超时')
+            if needs_manipulator:
                 m_deadline = time.monotonic() + timeout_sec
                 while time.monotonic() < m_deadline:
                     rclpy.spin_once(self, timeout_sec=0.05)
@@ -546,6 +652,14 @@ def execute_mission_ros(mission: dict[str, Any], sim_ws: Path, odom_topic: str) 
                             break
                 if not (self._manip_state and self._manip_state.get('ready')):
                     raise RuntimeError(f'等待 sim_manipulator 就绪超时：{self._manip_state}')
+            if needs_climber:
+                c_deadline = time.monotonic() + timeout_sec
+                while time.monotonic() < c_deadline:
+                    rclpy.spin_once(self, timeout_sec=0.05)
+                    if self._climber_state and self._climber_state.get('ready'):
+                        break
+                if not (self._climber_state and self._climber_state.get('ready')):
+                    raise RuntimeError(f'等待 sim_climber 就绪超时：{self._climber_state}')
 
         def set_mode(self, mode: int) -> None:
             req = SetMode.Request()
@@ -911,25 +1025,107 @@ def execute_mission_ros(mission: dict[str, Any], sim_ws: Path, odom_topic: str) 
                     return resp
             raise TimeoutError(f'等待 sim_manipulator 响应超时：{body}')
 
+        def _call_climber(self, payload: dict[str, Any], timeout_sec: float = 60.0) -> dict[str, Any]:
+            assert self._climber_req_pub is not None
+            self._climber_seq += 1
+            req_id = f'climb_{self._climber_seq}_{int(time.monotonic() * 1000)}'
+            body = dict(payload)
+            body['req_id'] = req_id
+            msg = String()
+            msg.data = json.dumps(body, ensure_ascii=False)
+            self._climber_req_pub.publish(msg)
+            deadline = time.monotonic() + float(timeout_sec)
+            while time.monotonic() < deadline:
+                rclpy.spin_once(self, timeout_sec=0.04)
+                if req_id in self._climber_responses:
+                    resp = self._climber_responses.pop(req_id)
+                    if not resp.get('ok'):
+                        raise RuntimeError(f'仿真跨台执行失败：{resp.get("message")} | audit={resp.get("audit")}')
+                    return resp
+            raise TimeoutError(f'等待 sim_climber 响应超时：{body}')
+
+        def do_climb_l2(self, step: dict[str, Any]) -> dict[str, Any]:
+            self.set_mode(0)
+            self.wait_stopped(timeout_sec=2.0)
+            t0 = time.monotonic()
+            # 经现有 McuAction(LIFT) 走通 r2_mcu 的 STOP 互锁，跨台期间上位机速度出口保持锁定 STOP
+            mcu_res = self._call_mcu_action(McuAction.Goal.LIFT)
+            resp = self._call_climber({
+                'action': 'climb_l2',
+                'edge': step['edge'],
+                'along': step['along'],
+                'l2_safe_s': step['l2_safe_s'],
+                'leg_speed': step['leg_speed'],
+                'drive_speed': step['drive_speed'],
+            }, timeout_sec=step['timeout_sec'])
+            return {
+                'elapsed_sec': round(time.monotonic() - t0, 3),
+                'mcu_action': mcu_res,
+                'climber_audit': resp.get('audit'),
+                'end_state': self.round_state(self.state()),
+                'truth_audit': self.truth_audit(),
+            }
+
+        def do_descend_l1(self, step: dict[str, Any]) -> dict[str, Any]:
+            self.set_mode(0)
+            self.wait_stopped(timeout_sec=2.0)
+            t0 = time.monotonic()
+            mcu_res = self._call_mcu_action(McuAction.Goal.LIFT)
+            resp = self._call_climber({
+                'action': 'descend_l1',
+                'edge': step['edge'],
+                'along': step['along'],
+                'l1_exit_s': step['l1_exit_s'],
+                'leg_speed': step['leg_speed'],
+                'drive_speed': step['drive_speed'],
+            }, timeout_sec=step['timeout_sec'])
+            return {
+                'elapsed_sec': round(time.monotonic() - t0, 3),
+                'mcu_action': mcu_res,
+                'climber_audit': resp.get('audit'),
+                'end_state': self.round_state(self.state()),
+                'truth_audit': self.truth_audit(),
+            }
+
+        def do_set_legs(self, step: dict[str, Any]) -> dict[str, Any]:
+            self.set_mode(0)
+            self.wait_stopped(timeout_sec=2.0)
+            t0 = time.monotonic()
+            mcu_res = self._call_mcu_action(McuAction.Goal.LIFT)
+            resp = self._call_climber({
+                'action': 'set_legs',
+                'leg_m': step['leg_m'],
+                'leg_speed': step['leg_speed'],
+            }, timeout_sec=step['timeout_sec'])
+            return {
+                'elapsed_sec': round(time.monotonic() - t0, 3),
+                'mcu_action': mcu_res,
+                'climber_audit': resp.get('audit'),
+                'end_state': self.round_state(self.state()),
+                'truth_audit': self.truth_audit(),
+            }
+
         def do_grab_block(self, step: dict[str, Any]) -> dict[str, Any]:
             self.set_mode(0)
             self.wait_stopped(timeout_sec=2.0)
             t0 = time.monotonic()
             mcu_res = self._call_mcu_action(McuAction.Goal.GRAB)
-            resp = self._call_manipulator(
-                {
-                    'action': 'grab',
-                    'block': step['block'],
-                    'tol_xy_m': step['tol_xy_m'],
-                    'tol_yaw_deg': step['tol_yaw_deg'],
-                    'cruise_lift_m': step['cruise_lift_m'],
-                },
-                timeout_sec=step['timeout_sec'],
-            )
+            req: dict[str, Any] = {
+                'action': 'grab',
+                'block': step['block'],
+                'stack_count': step.get('stack_count', 1),
+                'tol_xy_m': step['tol_xy_m'],
+                'tol_yaw_deg': step['tol_yaw_deg'],
+                'cruise_lift_m': step['cruise_lift_m'],
+            }
+            if step.get('blocks'):
+                req['blocks'] = list(step['blocks'])
+            resp = self._call_manipulator(req, timeout_sec=step['timeout_sec'])
             return {
                 'elapsed_sec': round(time.monotonic() - t0, 3),
                 'mcu_action': mcu_res,
                 'held_block': resp.get('held_block'),
+                'held_blocks': resp.get('held_blocks'),
                 'manipulator_audit': resp.get('audit'),
                 'truth_audit': self.truth_audit(),
             }
@@ -948,6 +1144,8 @@ def execute_mission_ros(mission: dict[str, Any], sim_ws: Path, odom_topic: str) 
             if 'target_x' in step and 'target_y' in step:
                 req['target_x'] = step['target_x']
                 req['target_y'] = step['target_y']
+            if 'support_top_z' in step:
+                req['support_top_z'] = step['support_top_z']
             resp = self._call_manipulator(req, timeout_sec=step['timeout_sec'])
             return {
                 'elapsed_sec': round(time.monotonic() - t0, 3),
@@ -962,6 +1160,8 @@ def execute_mission_ros(mission: dict[str, Any], sim_ws: Path, odom_topic: str) 
             t0 = time.monotonic()
             mcu_res = self._call_mcu_action(McuAction.Goal.LIFT)
             req: dict[str, Any] = {'action': 'lift'}
+            if 'support_top_z' in step:
+                req['support_top_z'] = step['support_top_z']
             if 'layer' in step:
                 req['layer'] = step['layer']
                 req['clearance_m'] = step['clearance_m']
@@ -980,17 +1180,18 @@ def execute_mission_ros(mission: dict[str, Any], sim_ws: Path, odom_topic: str) 
             self.set_mode(0)
             self.wait_stopped(timeout_sec=2.0)
             t0 = time.monotonic()
-            resp = self._call_manipulator(
-                {
-                    'action': 'deliver',
-                    'block': step['block'],
-                    'x': step['x'],
-                    'y': step['y'],
-                    'z': step['z'],
-                    'yaw_deg': step['yaw_deg'],
-                },
-                timeout_sec=step['timeout_sec'],
-            )
+            req: dict[str, Any] = {
+                'action': 'deliver',
+                'block': step['block'],
+                'x': step['x'],
+                'y': step['y'],
+                'z': step['z'],
+                'yaw_deg': step['yaw_deg'],
+                'stack_gap_m': step.get('stack_gap_m', 0.002),
+            }
+            if step.get('blocks'):
+                req['blocks'] = list(step['blocks'])
+            resp = self._call_manipulator(req, timeout_sec=step['timeout_sec'])
             return {
                 'elapsed_sec': round(time.monotonic() - t0, 3),
                 'manipulator_audit': resp.get('audit'),
@@ -1027,6 +1228,12 @@ def execute_mission_ros(mission: dict[str, Any], sim_ws: Path, odom_topic: str) 
                 r = node.do_nav_to(step)
             elif stype == 'climb_ramp':
                 r = node.do_climb_ramp(step)
+            elif stype == 'climb_l2':
+                r = node.do_climb_l2(step)
+            elif stype == 'descend_l1':
+                r = node.do_descend_l1(step)
+            elif stype == 'set_legs':
+                r = node.do_set_legs(step)
             elif stype == 'shift_to':
                 r = node.do_shift_to(step)
             elif stype == 'switch_map':
@@ -1056,7 +1263,12 @@ def execute_mission_ros(mission: dict[str, Any], sim_ws: Path, odom_topic: str) 
                 st_aud = ma['settled']
                 if st_aud.get('inside_green_box') is not None:
                     flag = '绿框内得分' if st_aud['inside_green_box'] else '出绿框'
-                    box_txt = f'，[{flag} 余量 {st_aud["green_box_margin_cm"]:+.2f} cm]'
+                    n_st = int(ma.get('stack_count', 1))
+                    tag = f'{n_st}层叠塔{flag}' if n_st >= 2 else flag
+                    box_txt = f'，[{tag} 最严余量 {st_aud["green_box_margin_cm"]:+.2f} cm / 顶高 {st_aud["top_z_m"]:.3f} m]'
+            ca = r.get('climber_audit')
+            if isinstance(ca, dict) and ca.get('final_z_m') is not None:
+                box_txt += f'，[跨台落稳 z={ca["final_z_m"]:.3f} m / 最大倾角 {ca.get("max_tilt_deg", 0.0):.2f}°]'
             el_txt = f'耗时 {r["elapsed_sec"]:.2f}s' if 'elapsed_sec' in r else '完成'
             print(f'  -> {el_txt}{ta_txt}{box_txt}', file=sys.stderr, flush=True)
             results.append({'index': idx, 'type': stype, 'name': step['name'], 'result': r})

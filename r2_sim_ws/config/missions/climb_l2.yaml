@@ -1,0 +1,242 @@
+# ==============================================================================
+# 任务名称：climb_l2.yaml — 完整实战：爬坡 -> L1 抓石 -> 抱石四柱物理上 L2 -> L2 绿框得分 -> 下回 L1
+#
+# 功能说明（几何经全车 6 轮防掉台边界与 500 mm 绿框四顶角包络精确求解）：
+#   1. 启动区离框 -> 地面绕行至西坡底 -> 锁 yaw=0° 侧爬 9.73° 西坡 -> 过 1.00 m 窄口入 L1；
+#   2. 切 L1.yaml 降速 0.50 m/s，在交接区东缘递送并抓取 earth_block_1 抬至巡航高度（底面高出底盘 +6.2 cm）；
+#   3. 抱石移至 L2 西沿外对正位 (-2.02, 0.0, yaw=180°)：-X 辅助小轮朝东对 L2、右爪抱石朝北平行台沿零干涉；
+#   4. 执行 climb_l2：四柱真实物理顶升跨上 300 mm 高的 L2，稳停于 (-0.92, 0.0, z=0.90)；
+#   5. 切 L2.yaml 清代价地图，向西北精对位至 (-1.126, +0.786, yaw=-165°)（全车 6 轮距悬崖 ≥ 9.8 cm），
+#      将地石精准落放至红方 L2 西北绿框 (-1.25, +1.25) 并审计四顶角得分（理论余量 +3.57 cm）；
+#   6. 退回 L2 西沿内侧 (-1.05, 0.0, yaw=180°)，执行 descend_l1 镜像四柱物理下回 L1 并切回 L1.yaml。
+#
+# 运行：
+#   bash ~/r2_sim_ws/scripts/run_mission.sh --mission ~/r2_sim_ws/config/missions/climb_l2.yaml --keep-open
+# ==============================================================================
+
+name: "红方完整实战：爬坡 -> 抱石物理上L2 -> L2绿框落石得分 -> 下回L1"
+description: "居中雷达 44cm/10° + Prior-Map FAST-LIO2：全程真雷达闭环，抱石四柱物理上 L2 落放西北绿框得分并镜像下回 L1"
+version: 1
+
+sim:
+  robot_model: r2_real_3d
+  localization: prior_fastlio
+  prior_pcd: maps/field.pcd
+  initial_map: maps/ground.yaml
+  use_stvl: false
+  spawn:
+    x: -4.35
+    y: -5.15
+    surface_z: 0.0
+    yaw_deg: 90.0
+  lidar:
+    x: 0.0
+    y: 0.0
+    height: 0.44
+    pitch_deg: 10.0
+  chassis:
+    arm_folded: true
+    with_block: false
+    caster_collision: true
+  blocks:
+    - name: earth_block_1
+      spawn_on_start: false
+      color: red
+
+control:
+  settle_sec: 1.0
+  default_timeout_sec: 60.0
+  climb_speed: 0.32
+  shift_speed: 0.22
+
+steps:
+  # ---- 阶段 1：地面启动区 -> 绕西坡 -> 9.73° 侧爬 -> 过 1m 窄口入 L1 ----
+  - type: leave_box
+    name: "1_启动区直线离框"
+    target_y: -4.75
+    timeout_sec: 12.0
+
+  - type: nav_to
+    name: "2_地面绕行至西坡底并转正yaw=0°"
+    x: -3.50
+    y: 3.30
+    yaw_deg: 0.0
+
+  - type: climb_ramp
+    name: "3_锁yaw=0°四舵轮侧爬9.73°西坡至传递区"
+    target_x: -3.50
+    target_y: -1.30
+    yaw_deg: 0.0
+    speed: 0.32
+    mid_hold_sec: 0.0
+
+  - type: shift_to
+    name: "4_锁yaw=0°过1.00m窄口进入L1"
+    target_x: -2.25
+    target_y: -1.30
+    yaw_deg: 0.0
+    speed: 0.25
+
+  - type: switch_map
+    name: "5_切封口L1地图并清空代价地图"
+    map: maps/L1.yaml
+
+  - type: set_speed
+    name: "6_台上降速至0.50m/s"
+    max_vel_xy: 0.50
+    max_vel_theta: 1.10
+
+  # ---- 阶段 2：L1 交接区精对位抓取地石 ----
+  - type: deliver_block
+    name: "7_递送红地石至交接区东缘"
+    block: earth_block_1
+    x: -3.20
+    y: -1.30
+    z: 0.78
+    yaw_deg: 0.0
+
+  - type: shift_to
+    name: "8_交接区外转正朝南(-90°正交对齐)"
+    target_x: -2.35
+    target_y: -1.30
+    yaw_deg: -90.0
+    speed: 0.22
+
+  - type: shift_to
+    name: "9_贴边正交伸爪对准地石"
+    target_x: -2.72
+    target_y: -1.30
+    yaw_deg: -90.0
+    speed: 0.14
+    tol_xy_m: 0.015
+    tol_yaw_deg: 1.0
+
+  - type: wait
+    name: "10_停稳0.8s等待重定位收敛"
+    sec: 0.8
+
+  - type: shift_to
+    name: "11_抓前二次微精修对正地石中心"
+    target_x: -2.72
+    target_y: -1.30
+    yaw_deg: -90.0
+    speed: 0.10
+    tol_xy_m: 0.010
+    tol_yaw_deg: 0.8
+
+  - type: grab_block
+    name: "12_抓取地石并抬升巡航(离地+6.2cm)"
+    block: earth_block_1
+    tol_xy_m: 0.16
+    tol_yaw_deg: 20.0
+    cruise_lift_m: -0.085
+
+  # ---- 阶段 3：抱石对正 L2 西沿 -> 四柱物理跨上 L2 ----
+  - type: shift_to
+    name: "13_抱石退回L1西廊并转正yaw=180°(反面朝L2)"
+    target_x: -2.20
+    target_y: -1.30
+    yaw_deg: 180.0
+    speed: 0.20
+
+  - type: shift_to
+    name: "14_抱石移至L2西沿中段对正预备位"
+    target_x: -2.02
+    target_y: 0.0
+    yaw_deg: 180.0
+    speed: 0.20
+    tol_xy_m: 0.020
+    tol_yaw_deg: 1.5
+
+  - type: climb_l2
+    name: "15_抱石四柱真实物理顶升跨上L2(300mm台阶)"
+    edge: west
+    along: 0.0
+    l2_safe_s: 0.58
+    leg_speed: 0.16
+    drive_speed: 0.13
+    timeout_sec: 70.0
+
+  - type: switch_map
+    name: "16_切L2静态图并清空代价地图"
+    map: maps/L2.yaml
+
+  - type: set_speed
+    name: "17_L2台面限速0.40m/s"
+    max_vel_xy: 0.40
+    max_vel_theta: 1.00
+
+  # ---- 阶段 4：L2 台面精对位落放西北绿框 (-1.25, +1.25) 并审计四顶角得分 ----
+  - type: shift_to
+    name: "18_移至L2西北绿框外围并偏转至-165°"
+    target_x: -1.00
+    target_y: 0.55
+    yaw_deg: -165.0
+    speed: 0.18
+    tol_xy_m: 0.025
+    tol_yaw_deg: 1.5
+
+  - type: shift_to
+    name: "19_西北绿框精准对位(右爪中心落-1.25,+1.25)"
+    target_x: -1.126
+    target_y: 0.786
+    yaw_deg: -165.0
+    speed: 0.12
+    tol_xy_m: 0.015
+    tol_yaw_deg: 1.0
+
+  - type: wait
+    name: "20_落前静止0.6s追平定位滞后"
+    sec: 0.6
+
+  - type: shift_to
+    name: "21_落前二次微精修锁死绿框正中"
+    target_x: -1.126
+    target_y: 0.786
+    yaw_deg: -165.0
+    speed: 0.09
+    tol_xy_m: 0.010
+    tol_yaw_deg: 0.8
+
+  - type: place_block
+    name: "22_落放地石至L2西北绿框(-1.25,+1.25)并审计得分"
+    layer: 1
+    target_x: -1.25
+    target_y: 1.25
+    clearance_m: 0.025
+    auto_stack: true
+
+  # ---- 阶段 5：退离石塔 -> 四柱镜像物理下回 L1 -> 切回 L1.yaml ----
+  - type: shift_to
+    name: "23_松爪后平稳退离L2西北石塔"
+    target_x: -0.95
+    target_y: 0.45
+    yaw_deg: 180.0
+    speed: 0.18
+
+  - type: shift_to
+    name: "24_回到L2西沿内侧下台对正位"
+    target_x: -1.05
+    target_y: 0.0
+    yaw_deg: 180.0
+    speed: 0.18
+    tol_xy_m: 0.020
+    tol_yaw_deg: 1.5
+
+  - type: descend_l1
+    name: "25_辅助小轮留L2镜像四柱物理下回L1"
+    edge: west
+    along: 0.0
+    l1_exit_s: -0.65
+    leg_speed: 0.16
+    drive_speed: 0.13
+    timeout_sec: 70.0
+
+  - type: switch_map
+    name: "26_切回L1静态图并清空代价地图"
+    map: maps/L1.yaml
+
+  - type: set_speed
+    name: "27_恢复L1台上速度0.50m/s"
+    max_vel_xy: 0.50
+    max_vel_theta: 1.10

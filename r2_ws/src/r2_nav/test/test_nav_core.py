@@ -418,12 +418,16 @@ class TestSimRobotModelVisual(unittest.TestCase):
         self.assertNotIn('caster_right_collision', col_names)
         self.assertIn('chassis_collision', col_names)
 
-        # 验证右侧可动夹爪 3 个 prismatic 关节及 DetachableJoint 动态注入
+        # 验证新版 stl2：右侧固连夹爪 2 个对开夹指 + 四角升降主立柱 4 个 + 中置第 5 腿 aux_leg 共 7 个 prismatic 关节
         pris_joints = {j.get('name') for j in root.findall('.//joint[@type="prismatic"]')}
         self.assertEqual(
             pris_joints,
-            {'claw_lift_joint', 'claw_finger_pos_x_joint', 'claw_finger_neg_x_joint'},
+            {
+                'aux_leg_joint', 'claw_finger_pos_x_joint', 'claw_finger_neg_x_joint',
+                'fl_leg_joint', 'fr_leg_joint', 'rl_leg_joint', 'rr_leg_joint',
+            },
         )
+        self.assertEqual(root.find('.//joint[@name="claw_lift_joint"]').get('type'), 'fixed')
         import sim_manipulator
         dj_xml = sim_manipulator.render_detachable_joints_xml(['earth_block_1', 'earth_block_2'])
         xml_with_dj = build_fn(
@@ -446,14 +450,17 @@ class TestSimRobotModelVisual(unittest.TestCase):
         self.assertEqual(root.findtext('.//collision/geometry/box/size').strip(), '0.35 0.35 0.35')
         self.assertEqual(root.findtext('.//plugin/odom_topic').strip(), '/sim/blocks/earth_block_1/odom')
 
-        # 2. 交接区取石几何对位：车在 (-2.72, -1.30, 0.60, yaw=-90°) 时右爪 (-Y) 精确对准 (-3.20, -1.30)
+        # 2. 交接区取石几何对位：车在 (-2.72, -1.30, 0.60, yaw=-90°) 时固连右爪 (-Y) 零位即夹住单块上半腰 (重合 12.9 cm)
         q_south = sim_ideal_odom.quaternion_from_rpy(0.0, 0.0, -math.pi * 0.5)
         r_grab = sim_ideal_odom.Pose3D(-2.72, -1.30, 0.60, *q_south)
         b_ok = sim_ideal_odom.Pose3D(-3.20, -1.30, 0.775, 0.0, 0.0, 0.0, 1.0)
         chk_ok = sim_manipulator.select_graspable_block(r_grab, {'earth_block_1': b_ok})
         self.assertTrue(chk_ok.ok, chk_ok.reason)
         self.assertLess(chk_ok.xy_err_m, 0.005)
-        self.assertAlmostEqual(chk_ok.recommended_lift_m, -0.147, places=3)
+        self.assertAlmostEqual(chk_ok.recommended_lift_m, 0.000, places=3)
+        self.assertAlmostEqual(
+            sim_manipulator.compute_finger_overlap_m(0.60, 0.0, 0.60, 0.95), 0.129, places=3
+        )
 
         # 超差模拟抓空拒绝（偏离 25 cm）
         b_far = sim_ideal_odom.Pose3D(-3.45, -1.30, 0.775, 0.0, 0.0, 0.0, 1.0)
@@ -468,8 +475,10 @@ class TestSimRobotModelVisual(unittest.TestCase):
         self.assertAlmostEqual(claw_w[0], 0.0, delta=0.005)
         self.assertAlmostEqual(claw_w[1], -2.70, delta=0.005)
 
-        lift_l1 = sim_manipulator.compute_place_lift_m(robot_z=0.60, layer=1, clearance_m=0.025)
-        lift_l2 = sim_manipulator.compute_place_lift_m(robot_z=0.60, layer=2, clearance_m=0.025, support_top_z=0.95)
+        lift_l1 = sim_manipulator.compute_place_lift_m(robot_z=0.60, layer=1, clearance_m=0.025, attach_dz_body=-0.147)
+        lift_l2 = sim_manipulator.compute_place_lift_m(robot_z=0.60, layer=2, clearance_m=0.025, attach_dz_body=-0.147, support_top_z=0.95)
+        self.assertAlmostEqual(lift_l1, 0.025, places=3)
+        self.assertAlmostEqual(lift_l2, 0.375, places=3)
         self.assertAlmostEqual(lift_l2 - lift_l1, 0.35, places=4)
 
         b_placed = sim_ideal_odom.Pose3D(0.01, -2.69, 1.125, 0.0, 0.0, 0.0, 1.0)
@@ -513,6 +522,87 @@ class TestSimRobotModelVisual(unittest.TestCase):
                     l1.value_at_world(st['x'], st['y']),
                     gen_2d_maps.FREE_PIXEL,
                     f'build_tower 航点 {st["name"]} ({st["x"]}, {st["y"]}) 不在 L1 空闲区',
+                )
+
+        # 5. 双块紧紧上下叠放（总高 700 mm）同步抓放几何、动态包络盒扩高及 build_tower_dual.yaml 校验
+        b_lo = sim_ideal_odom.Pose3D(-3.20, -1.30, 0.775, 0.0, 0.0, 0.0, 1.0)
+        b_hi = sim_ideal_odom.Pose3D(-3.20, -1.30, 1.125, 0.0, 0.0, 0.0, 1.0)
+        chk_dual = sim_manipulator.select_graspable_stack(
+            r_grab, {'earth_block_1': b_lo, 'earth_block_2': b_hi},
+            preferred_blocks=['earth_block_1', 'earth_block_2'], stack_count=2,
+        )
+        self.assertTrue(chk_dual.ok, chk_dual.reason)
+        self.assertEqual(chk_dual.block_names, ('earth_block_1', 'earth_block_2'))
+        # 夹爪应自动升至两块交界中线 Z=0.95 m（相对台面 0.35 m -> lift ≈ +0.028 m）
+        self.assertAlmostEqual(chk_dual.recommended_lift_m, 0.028, places=3)
+
+        # 上下块错位 20 cm 时拒绝双块叠抓
+        b_hi_bad = sim_ideal_odom.Pose3D(-3.40, -1.30, 1.125, 0.0, 0.0, 0.0, 1.0)
+        chk_dual_bad = sim_manipulator.select_graspable_stack(
+            r_grab, {'earth_block_1': b_lo, 'earth_block_2': b_hi_bad},
+            preferred_blocks=['earth_block_1', 'earth_block_2'], stack_count=2,
+        )
+        self.assertFalse(chk_dual_bad.ok)
+        self.assertIn('水平错位', chk_dual_bad.reason)
+
+        # 固连夹爪随底盘整体抬升，双块在 base_link 局部系顶面恒为 0.672 m（+12 cm 余量 -> 0.792 m）且水平 ±0.25 m
+        dual_box = sim_manipulator.compute_dynamic_block_box(
+            sim_manipulator.LIFT_CRUISE_DUAL_M, stack_count=2,
+        )
+        self.assertAlmostEqual(dual_box[0], -0.25, places=3)
+        self.assertAlmostEqual(dual_box[1], 0.25, places=3)
+        self.assertGreaterEqual(dual_box[5], 0.79)
+        self.assertLessEqual(dual_box[4], 0.05)
+
+        # 吸附抓偏 (dx, dy) 时动态包络盒应同步跟随平移，避免偏心/偏角角点漏出
+        shifted_box = sim_manipulator.compute_dynamic_block_box(
+            sim_manipulator.LIFT_CRUISE_DUAL_M, stack_count=2,
+            attach_dx_body=0.05, attach_dy_body=-0.04,
+        )
+        self.assertAlmostEqual(shifted_box[0], -0.20, places=3)
+        self.assertAlmostEqual(shifted_box[1], 0.30, places=3)
+        self.assertAlmostEqual(shifted_box[2], -0.77, places=3)
+        self.assertAlmostEqual(shifted_box[3], -0.27, places=3)
+
+        # 四柱抬升底盘时常驻车体包络盒下界自动下扩滤除伸出立柱，过渡期取并集，顶界保持 0.80 m
+        body_low = sim_manipulator.compute_dynamic_body_box(0.0)
+        self.assertAlmostEqual(body_low[1], 0.42, places=3)
+        self.assertAlmostEqual(body_low[4], 0.02, places=3)
+        self.assertAlmostEqual(body_low[5], 0.80, places=3)
+        body_hi = sim_manipulator.compute_dynamic_body_box(0.368)
+        self.assertAlmostEqual(body_hi[4], -0.338, places=3)
+        body_trans = sim_manipulator.compute_dynamic_body_box(0.0, prev_lift_m=0.368)
+        self.assertAlmostEqual(body_trans[4], body_hi[4], places=3)
+
+        # 双块放 L1 空地（0.053 m）、L1 跨层放 L2（0.353 m）及超行程软限位（0.390 m）校验
+        lift_dual_l1 = sim_manipulator.compute_place_lift_m(robot_z=0.60, layer=1, clearance_m=0.025, stack_count=2)
+        self.assertAlmostEqual(lift_dual_l1, 0.053, places=3)
+        lift_dual_l2 = sim_manipulator.compute_place_lift_m(
+            robot_z=0.60, layer=1, clearance_m=0.025, support_top_z=0.90, stack_count=2,
+        )
+        self.assertAlmostEqual(lift_dual_l2, 0.353, places=3)
+        lift_dual_cap = sim_manipulator.compute_place_lift_m(
+            robot_z=0.60, layer=3, clearance_m=0.025, support_top_z=1.30, stack_count=2,
+        )
+        self.assertAlmostEqual(lift_dual_cap, sim_manipulator.CHASSIS_LIFT_MAX_M, places=3)
+
+        m_dual = mission_runner.load_mission_yaml(SIM_WS_DIR / 'config/missions/build_tower_dual.yaml')
+        self.assertEqual(len(m_dual['steps']), 20)
+        deliver_st = next(s for s in m_dual['steps'] if s['type'] == 'deliver_block')
+        grab_st = next(s for s in m_dual['steps'] if s['type'] == 'grab_block')
+        self.assertEqual(deliver_st['blocks'], ['earth_block_1', 'earth_block_2'])
+        self.assertEqual(grab_st['blocks'], ['earth_block_1', 'earth_block_2'])
+        self.assertEqual(grab_st['stack_count'], 2)
+        self.assertAlmostEqual(grab_st['cruise_lift_m'], 0.09, places=3)
+        after_sw = False
+        for st in m_dual['steps']:
+            if st['type'] == 'switch_map':
+                after_sw = True
+            elif after_sw and st['type'] == 'nav_to':
+                self.assertEqual(
+                    l1.value_at_world(st['x'], st['y']),
+                    gen_2d_maps.FREE_PIXEL,
+                    f'build_tower_dual 航点 {st["name"]} ({st["x"]}, {st["y"]}) 不在 L1 空闲区',
                 )
 
     def test_lio_odom_bridge_se3_conversion_and_twist(self):
@@ -745,6 +835,7 @@ class TestSimRobotModelVisual(unittest.TestCase):
         self.assertIn('id="conn-strip"', editor_html)
         self.assertIn('id="btn-pick-dir"', editor_html)
         # 3D 物理地石与叠塔操作控件及预设检查
+        self.assertIn('value="build_tower_dual"', editor_html)
         self.assertIn('value="build_tower"', editor_html)
         self.assertIn('data-add="deliver_block"', editor_html)
         self.assertIn('data-add="grab_block"', editor_html)
@@ -752,6 +843,8 @@ class TestSimRobotModelVisual(unittest.TestCase):
         self.assertIn('data-add="place_block"', editor_html)
         self.assertIn('id="sim-blocks-list"', editor_html)
         self.assertIn('id="btn-add-block"', editor_html)
+        self.assertIn('ed-gb-mode', editor_html)
+        self.assertIn('ed-db-mode', editor_html)
         # 步骤左侧按需亮灯控件检查
         self.assertIn('id="vis-lit"', editor_html)
         self.assertIn('id="vis-all"', editor_html)
@@ -801,7 +894,7 @@ class TestSimRobotModelVisual(unittest.TestCase):
             self.assertEqual(actions[:2], ['import', 'export'])
             self.assertIn(str(target_dir.resolve()), info['recent_dirs'])
 
-            # 验证 3D 物理地石与叠塔任务 YAML（build_tower.yaml）可直接校验导出与读回
+            # 验证 3D 物理地石与叠塔任务 YAML（build_tower.yaml + build_tower_dual.yaml）可直接校验导出与读回
             tower_yaml = (SIM_WS_DIR / 'config/missions/build_tower.yaml').read_text(encoding='utf-8')
             exp_tower = store.export_yaml(str(target_dir), 'my_tower', tower_yaml)
             self.assertTrue(exp_tower['ok'])
@@ -812,6 +905,14 @@ class TestSimRobotModelVisual(unittest.TestCase):
             self.assertIn('deliver_block', loaded_tower['content'])
             self.assertIn('place_block', loaded_tower['content'])
             self.assertIn('spawn_on_start: false', loaded_tower['content'])
+
+            dual_yaml = (SIM_WS_DIR / 'config/missions/build_tower_dual.yaml').read_text(encoding='utf-8')
+            exp_dual = store.export_yaml(str(target_dir), 'my_dual', dual_yaml)
+            self.assertTrue(exp_dual['ok'])
+            self.assertEqual(exp_dual['step_count'], 20)
+            loaded_dual = store.load_yaml(exp_dual['path'])
+            self.assertTrue(loaded_dual['ok'])
+            self.assertIn('stack_count: 2', loaded_dual['content'])
 
             # select_dir 应记忆目标目录并置顶 recent_dirs
             sel = store.select_dir(str(second_dir))
@@ -876,7 +977,7 @@ class TestSimRobotModelVisual(unittest.TestCase):
                 self.assertEqual(st, 200)
                 self.assertTrue(data['ok'])
                 self.assertEqual(data['dir'], str(target_dir.resolve()))
-                self.assertEqual(len(data['listing']['files']), 2)
+                self.assertEqual(len(data['listing']['files']), 3)
 
                 # 3. 取消选择与无图形会话降级
                 pick_behavior['mode'] = 'cancel'
@@ -1013,31 +1114,37 @@ class TestSimRobotModelVisual(unittest.TestCase):
         self.assertAlmostEqual(p0.z, 0.0, places=6)
 
     def test_fastlio_envelope_crop_integration(self):
+        import tempfile
+        import mission_runner
         import sim_manipulator
         import patch_fastlio_envelope
 
-        # 1. 静态高度与升降过渡区间并集包络盒校验
-        box_cruise = sim_manipulator.compute_dynamic_block_box(-0.085)
-        self.assertEqual(len(box_cruise), 6)
-        self.assertAlmostEqual(box_cruise[4], 0.032, places=3)
-        self.assertAlmostEqual(box_cruise[5], 0.452, places=3)
+        # 1. 固连夹爪随底盘整体升降时，base_link 局部系下右侧抱石包络盒由 attach_dz_body 与 stack_count 决定
+        box_single = sim_manipulator.compute_dynamic_block_box(0.062, attach_dz_body=-0.147, stack_count=1)
+        self.assertEqual(len(box_single), 6)
+        self.assertAlmostEqual(box_single[0], -0.25, places=3)
+        self.assertAlmostEqual(box_single[1], 0.25, places=3)
+        self.assertGreaterEqual(box_single[4], 0.03)  # 地板底线保护
+        self.assertAlmostEqual(box_single[5], 0.503, places=3)
 
-        box_low = sim_manipulator.compute_dynamic_block_box(-0.15)
-        self.assertGreaterEqual(box_low[4], 0.03)  # 地板底线保护
+        box_dual = sim_manipulator.compute_dynamic_block_box(0.368, attach_dz_body=0.0, stack_count=2)
+        self.assertAlmostEqual(box_dual[4], 0.03, places=3)
+        self.assertAlmostEqual(box_dual[5], 0.792, places=3)
 
-        # 从巡航位 (-0.085) 预升到二层位 (+0.34) 的过渡区间并集应同时包住低位和高位
-        box_lift_hi = sim_manipulator.compute_dynamic_block_box(0.34)
-        box_trans = sim_manipulator.compute_dynamic_block_box(0.34, prev_lift_m=-0.085)
-        self.assertAlmostEqual(box_trans[4], box_cruise[4], places=3)
-        self.assertAlmostEqual(box_trans[5], box_lift_hi[5], places=3)
+        # 底盘四柱抬升时，车体 body_box 下界随伸腿量同步下扩，防止 368 mm 伸出立柱污染点云
+        body_raised = sim_manipulator.compute_dynamic_body_box(0.368, prev_lift_m=0.09)
+        self.assertAlmostEqual(body_raised[4], -0.338, places=3)
+        self.assertAlmostEqual(body_raised[5], 0.80, places=3)
 
-        # 2. field.launch.py 与 sim_manipulator.py 关键接入校验
+        # 2. field.launch.py 与 sim_manipulator.py 关键接入及更新顺序校验
         launch_src = (SIM_WS_DIR / 'launch/field.launch.py').read_text(encoding='utf-8')
         for key in (
             'envelope_crop', "'envelope.enable'", "'envelope.lidar_pos'",
             "'envelope.lidar_rpy_deg'", "'envelope.body_box'",
             "'envelope.carrying_block'", "'envelope.block_box'",
             "'publish.map_en': False",
+            '[-0.41, 0.42, -0.44, 0.32, 0.02, 0.80]',
+            '[-0.25, 0.25, -0.73, -0.23, 0.03, 0.88]',
         ):
             self.assertIn(key, launch_src)
 
@@ -1045,16 +1152,203 @@ class TestSimRobotModelVisual(unittest.TestCase):
         for key in (
             '/laser_mapping/set_parameters',
             '/cloud_filter/set_parameters',
+            'envelope.body_box',
             'envelope.carrying_block',
             'envelope.block_box',
+            'compute_dynamic_body_box',
             'prev_lift_m=prev_lift',
         ):
             self.assertIn(key, manip_src)
 
-        # 3. 补丁脚本语法与函数接口校验
+        # 3. mission_runner 自动补注册缺失地石（防用户改双块递送漏配 sim.blocks 导致运行中报错）
+        with tempfile.TemporaryDirectory() as td:
+            yfile = Path(td) / 'autoreg_dual.yaml'
+            yfile.write_text(
+                'name: autoreg\n'
+                'sim:\n'
+                '  blocks:\n'
+                '    - name: earth_block_1\n'
+                '      spawn_on_start: false\n'
+                '      color: red\n'
+                'steps:\n'
+                '  - type: deliver_block\n'
+                '    name: dual_deliver\n'
+                '    blocks: [earth_block_1, earth_block_2]\n'
+                '    x: -3.20\n'
+                '    y: -1.30\n'
+                '    z: 0.78\n'
+                '  - type: grab_block\n'
+                '    name: dual_grab\n'
+                '    blocks: [earth_block_1, earth_block_2]\n'
+                '    stack_count: 2\n',
+                encoding='utf-8',
+            )
+            parsed = mission_runner.load_mission_yaml(yfile)
+            bnames = [b['name'] for b in parsed['sim']['blocks']]
+            self.assertEqual(bnames, ['earth_block_1', 'earth_block_2'])
+            self.assertFalse(parsed['sim']['blocks'][1]['spawn_on_start'])
+
+        # 4. 补丁脚本语法与函数接口校验
         self.assertTrue(callable(patch_fastlio_envelope.patch_preprocess_h))
         self.assertTrue(callable(patch_fastlio_envelope.patch_preprocess_cpp))
         self.assertTrue(callable(patch_fastlio_envelope.patch_laser_mapping_cpp))
+
+    def test_l2_four_leg_climber_geometry_and_missions(self):
+        import tempfile
+        import mission_runner
+        import sim_climber
+
+        # 1. 新拆分的 5 组独立立柱与固定滑车 STL 存在且非空
+        mesh_dir = SIM_WS_DIR / 'models/r2_real/meshes'
+        for stem in ('pillars_fixed', 'leg_fl', 'leg_fr', 'leg_rl', 'leg_rr'):
+            p = mesh_dir / f'{stem}.stl'
+            self.assertTrue(p.is_file(), f'缺少新立柱网格：{p}')
+            self.assertGreater(p.stat().st_size, 1024)
+
+        # 2. r2_real_3d.sdf 含 4 个 Z 轴 prismatic 腿关节、4 个腿控制器，且空载/抱单石/抱双石质心均在 [-0.343, -0.1865] 内
+        sdf_text = (SIM_WS_DIR / 'models/r2_real/r2_real_3d.sdf').read_text(encoding='utf-8')
+        # 替换占位符再校验 XML 合法性
+        rendered = (
+            sdf_text
+            .replace('__R2_MESH_DIR__', 'file:///tmp')
+            .replace('__R2_ARM_STL__', 'arm_folded.stl')
+            .replace('__LIDAR_X__', '0.0').replace('__LIDAR_Y__', '0.0').replace('__LIDAR_Z__', '0.44')
+            .replace('__MID360_PITCH_RAD__', '0.1745329')
+            .replace('__BRACKET_MID_Z__', '0.33').replace('__BRACKET_LEN__', '0.14')
+            .replace('__DETACHABLE_JOINTS__', '')
+            .replace('__MID360_PATTERN__', '/tmp/p.csv')
+        )
+        root = ET.fromstring(rendered)
+        joints = {j.get('name'): j for j in root.findall('.//joint')}
+        for leg in ('fl', 'fr', 'rl', 'rr'):
+            j = joints.get(f'{leg}_leg_joint')
+            self.assertIsNotNone(j, f'缺少 {leg}_leg_joint')
+            self.assertEqual(j.get('type'), 'prismatic')
+            self.assertLessEqual(float(j.findtext('./axis/limit/lower')), -0.39)
+            self.assertEqual(joints[f'{leg}_steer_joint'].findtext('parent'), f'{leg}_leg_link')
+            self.assertIn(f'/sim/legs/{leg}/cmd', sdf_text)
+        j_aux = joints.get('aux_leg_joint')
+        self.assertIsNotNone(j_aux, '缺少第 5 根中置辅助腿 aux_leg_joint')
+        self.assertEqual(j_aux.get('type'), 'prismatic')
+        self.assertLessEqual(float(j_aux.findtext('./axis/limit/lower')), -0.25)
+        self.assertIn('/sim/legs/aux/cmd', sdf_text)
+
+        # 新版 stl2 居中重心校验：空载/单石/双石均稳落于四舵轮 [-0.1865,+0.1865] 与五腿跨台 [-0.343,+0.088] 正中
+        chassis_link = next(lk for lk in root.findall('.//link') if lk.get('name') == 'chassis_link')
+        aux_link = next(lk for lk in root.findall('.//link') if lk.get('name') == 'aux_leg_link')
+        c_mass = float(chassis_link.findtext('./inertial/mass'))
+        c_x = float(chassis_link.findtext('./inertial/pose').split()[0])
+        a_mass = float(aux_link.findtext('./inertial/mass'))
+        a_x = float(aux_link.findtext('./inertial/pose').split()[0])
+        other_mass = 4.6 + 0.9 + 0.265  # 四腿总成 + 夹爪 + MID-360
+        for block_mass in (0.0, 1.2, 2.4):
+            x_cg = (c_mass * c_x + a_mass * a_x) / (c_mass + a_mass + other_mass + block_mass)
+            self.assertLess(abs(x_cg), 0.05, f'block={block_mass}kg 质心未保持居中')
+            self.assertGreater(x_cg, -sim_climber.WHEEL_X_M + 0.05, f'block={block_mass}kg 平地抬底盘有后仰风险')
+            self.assertLess(x_cg, sim_climber.AUX_LEG_X_M - 0.05, f'block={block_mass}kg 跨台收前轮有前栽风险')
+
+        # 3. field_bridge.yaml 含五腿桥接话题
+        bridge = yaml.safe_load((SIM_WS_DIR / 'config/field_bridge.yaml').read_text(encoding='utf-8'))
+        topics = {item['ros_topic_name'] for item in bridge}
+        for leg in ('fl', 'fr', 'rl', 'rr', 'aux'):
+            self.assertIn(f'/sim/legs/{leg}/cmd', topics)
+
+        # 4. sim_climber 四边通用坐标往返、目标朝向、速度方向、平滑斜坡与动态包络盒校验
+        for edge, expected_deg in (('west', 180.0), ('east', 0.0), ('south', -90.0), ('north', 90.0)):
+            yaw_deg = math.degrees(sim_climber.edge_target_yaw_rad(edge))
+            self.assertAlmostEqual(abs(sim_climber.wrap_angle(math.radians(yaw_deg - expected_deg))), 0.0, places=6)
+            wx, wy = sim_climber.edge_st_to_world(edge, -0.376, 0.25)
+            s_back, t_back = sim_climber.world_to_edge_st(edge, wx, wy)
+            self.assertAlmostEqual(s_back, -0.376, places=6)
+            self.assertAlmostEqual(t_back, 0.25, places=6)
+            plan = sim_climber.build_climb_plan_points(edge, along_coord=0.1)
+            self.assertEqual(plan.edge, edge)
+
+        # 车头 +X 背离 L2、-X 辅助小轮朝 L2：向 L2 推进 (target_s > cur_s) 应输出 vx_body < 0
+        vx_in, _, _, ds_in, _ = sim_climber.compute_edge_body_twist('west', -1.90, 0.0, math.pi, -0.25, 0.0)
+        self.assertGreater(ds_in, 0.0)
+        self.assertLess(vx_in, 0.0)
+        vx_out, _, _, ds_out, _ = sim_climber.compute_edge_body_twist('west', -1.20, 0.0, math.pi, -0.35, 0.0)
+        self.assertLess(ds_out, 0.0)
+        self.assertGreater(vx_out, 0.0)
+
+        box_ext = sim_climber.compute_climb_body_box({n: -0.324 for n in sim_climber.LEG_NAMES})
+        self.assertAlmostEqual(box_ext[4], -0.294, places=3)
+        box_zero = sim_climber.compute_climb_body_box({n: 0.0 for n in sim_climber.LEG_NAMES})
+        self.assertAlmostEqual(box_zero[4], 0.02, places=3)
+
+        stepped = sim_climber.step_leg_targets({'fl': 0.0, 'fr': 0.0, 'rl': 0.0, 'rr': 0.0},
+                                               {'fl': -0.32, 'fr': -0.32, 'rl': 0.0, 'rr': 0.0}, 0.05)
+        self.assertAlmostEqual(stepped['fl'], -0.05, places=6)
+        self.assertAlmostEqual(stepped['rl'], 0.0, places=6)
+
+        # 5. 两份新跨台任务 YAML 校验通过 + 非法参数拦截
+        for yname in ('climb_l2_quick.yaml', 'climb_l2.yaml'):
+            m = mission_runner.load_mission_yaml(SIM_WS_DIR / 'config/missions' / yname)
+            stypes = [s['type'] for s in m['steps']]
+            self.assertIn('climb_l2', stypes)
+            self.assertIn('descend_l1', stypes)
+
+        with tempfile.TemporaryDirectory() as td:
+            bad = Path(td) / 'bad_edge.yaml'
+            bad.write_text('name: bad\nsteps:\n  - type: climb_l2\n    edge: diagonal\n', encoding='utf-8')
+            with self.assertRaises(ValueError):
+                mission_runner.load_mission_yaml(bad)
+
+        # 校验 sim_climber.py 语法
+        ast.parse((SIM_WS_DIR / 'tools/sim_climber.py').read_text(encoding='utf-8'))
+
+    def test_l1_reach_l2_dual_support_and_mission(self):
+        import tempfile
+        import mission_runner
+        import sim_manipulator
+
+        # 1. 台面高程推断：L2 区域返回 0.900 m，L1 廊道返回 0.600 m，地面返回回退值
+        self.assertAlmostEqual(sim_manipulator.infer_field_surface_z(-1.25, -1.25, 0.60), 0.900, places=6)
+        self.assertAlmostEqual(sim_manipulator.infer_field_surface_z(-2.25, -1.25, 0.60), 0.600, places=6)
+        self.assertAlmostEqual(sim_manipulator.infer_field_surface_z(-4.35, -5.15, 0.00), 0.000, places=6)
+
+        # 2. 新版 stl2 无独立导轨纯靠四柱抬底盘行程校验（双块 L1->L2 落放 +0.353 m，越沿 +0.04 m 时 +0.368 m < 0.392 m）
+        raise_place = sim_manipulator.compute_place_lift_m(
+            robot_z=0.600, layer=1, clearance_m=0.025, support_top_z=0.900, stack_count=2,
+        )
+        self.assertAlmostEqual(raise_place, 0.353, places=3)
+        raise_clear = sim_manipulator.compute_place_lift_m(
+            robot_z=0.600, layer=1, clearance_m=0.040, support_top_z=0.900, stack_count=2,
+        )
+        self.assertAlmostEqual(raise_clear, 0.368, places=3)
+        self.assertLess(raise_clear, sim_manipulator.CHASSIS_LIFT_MAX_M)
+
+        # 3. 四柱抬升底盘 0.368 m 时，body_box 下界自动扩至 -0.338 m，顶界保持 0.80 m
+        bb = sim_manipulator.compute_dynamic_body_box(lift_m=0.368, min_leg_m=-0.368)
+        self.assertAlmostEqual(bb[4], -0.338, places=3)
+        self.assertAlmostEqual(bb[5], 0.80, places=3)
+
+        # 4. r2_real_3d.sdf 中 claw_collision 挂在随升降运动的 claw_carriage_link 上
+        sdf_text = (SIM_WS_DIR / 'models/r2_real/r2_real_3d.sdf').read_text(encoding='utf-8')
+        root = ET.fromstring(sdf_text)
+        claw_link = root.find('.//link[@name="claw_carriage_link"]')
+        self.assertIsNotNone(claw_link)
+        self.assertIn('claw_collision', {c.get('name') for c in claw_link.findall('./collision')})
+
+        # 5. l1_reach_l2_dual.yaml 可通过校验且包含两个 L2 support_top_z=0.90 跨层落放步骤，同时校验 set_legs 解析
+        m = mission_runner.load_mission_yaml(SIM_WS_DIR / 'config/missions/l1_reach_l2_dual.yaml')
+        places = [s for s in m['steps'] if s['type'] == 'place_block']
+        self.assertEqual(len(places), 2)
+        self.assertTrue(all(abs(p.get('support_top_z', 0.0) - 0.90) < 1e-6 for p in places))
+        self.assertEqual(len(m['sim']['blocks']), 4)
+        with tempfile.TemporaryDirectory() as td:
+            legs_yaml = Path(td) / 'legs_check.yaml'
+            legs_yaml.write_text(
+                'name: legs\nsteps:\n  - type: set_legs\n    leg_m: -0.175\n    leg_speed: 0.13\n',
+                encoding='utf-8',
+            )
+            ml = mission_runner.load_mission_yaml(legs_yaml)
+            self.assertEqual(ml['steps'][0]['type'], 'set_legs')
+            self.assertAlmostEqual(ml['steps'][0]['leg_m'], -0.175, places=6)
+
+        ast.parse((SIM_WS_DIR / 'tools/sim_manipulator.py').read_text(encoding='utf-8'))
+        ast.parse((SIM_WS_DIR / 'tools/mission_runner.py').read_text(encoding='utf-8'))
 
 
 if __name__ == '__main__':

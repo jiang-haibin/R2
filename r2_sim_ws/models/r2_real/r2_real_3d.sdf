@@ -1,11 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <sdf version="1.8">
-  <!-- R2 真实 SolidWorks 装配体 3D 物理爬坡模型（带重力、简化四舵轮全向驱动与可选后万向轮碰撞）。
+  <!-- R2 真实 SolidWorks 装配体 3D 物理爬坡模型（2026-12-13 基于最新 stl2 1,002 零件更新；带重力、简化四舵轮全向驱动与可选后万向轮碰撞）。
        坐标约定（右手系，轮底行驶面 Z=0，底盘主框中心 XY=0）：
          +X = 干净无机构侧（车头朝向与雷达俯倾方向；侧爬 yaw=0° 时朝东直视 L1/L2 赛场中心）
-         -X = 外伸两只万向轮侧（后沿 -0.379 m，轮底离地 +0.0061 m）
-         +Y = 左侧 R2 机械臂（宇树关节位于 (+0.00155, +0.2219, +0.31475) m）
+         -X = 外伸两只万向轮侧（后沿 -0.379 m，轮底离地 +0.006 m）
+         +Y = 左侧 R2 机械臂（新版 50 件含完整天石旋转夹爪，宇树肩关节约 (+0.002, +0.2218, +0.3145) m）
          -Y = 右侧地块夹爪（右沿 -0.408 m，可选 350 mm 抱持地石；侧爬 yaw=0° 时朝西坡顶）
+       注：导出网格已剔除机械自带的 9 个旧前装雷达/支架件与 1 个 SKY-1 参考天石，新增中置小辅助轮腿 aux_leg.stl（收平至 +6 mm 不穿地）。
        默认 MID-360 安装（2026-12-12 确认）：正装居中 (0.0, 0.0, 0.44 m)、向 +X 俯倾 10°；
        并可通过 lidar_mount:=front 一键切回前横梁 (+0.275, 0.0, 0.40 m, 15°) 兜底方案。
        驱动方案：简化 4 舵轮（4 个 Z 轴舵向关节 + 4 个 Y 轴纯橡胶滚轮，各向同性摩擦 mu=mu2=1.5），
@@ -17,10 +18,13 @@
       <pose>0 0 0 0 0 0</pose>
       <gravity>true</gravity>
       <inertial>
-        <!-- 质心大致位于车体主框中心高 0.22 m 处（远低于坡上倾覆阈值） -->
-        <pose>0 0 0.22 0 0 0</pose>
-        <mass>15.0</mass>
-        <inertia><ixx>0.75</ixx><iyy>0.75</iyy><izz>1.10</izz></inertia>
+        <!-- 新版 stl2 居中重心（配备中置偏前 X=+0.088 m 第 5 根升降小辅助轮腿 aux_leg，无需偏后配重）：
+             叠加对称四腿(4.6 kg)、中置腿(0.55 kg)、固定夹爪(0.9 kg)与雷达(0.265 kg)后，
+             空载/单石/双石综合 x_cg ≈ +0.002 m，稳落于四舵轮 [-0.1865, +0.1865] m 与跨台三排支点 [-0.343, +0.088] m 正中，
+             既支持平地四柱同步抬升整车底盘 392 mm 搭高/跨层放 L2 地基，也支持五腿平稳跨台 L1↔L2。 -->
+        <pose>0.0 0.0 0.18 0 0 0</pose>
+        <mass>18.0</mass>
+        <inertia><ixx>0.90</ixx><iyy>0.95</iyy><izz>1.30</izz></inertia>
       </inertial>
 
       <!-- 主底盘简化防穿模碰撞盒（底面 Z=0.16 m，贴合实测 chassis Z_min=0.1584 m，坡顶绝不托底） -->
@@ -34,40 +38,56 @@
         </surface>
       </collision>
 
-      <!-- 右侧夹爪导轨背板防穿模碰撞盒（收窄至 Y∈[-0.300,-0.276]，与 -Y 抱持地石留 5 mm 净空，避免 DetachableJoint 附着时父子碰撞） -->
-      <collision name="claw_collision">
-        <pose>0.0 -0.288 0.31 0 0 0</pose>
-        <geometry><box><size>0.26 0.024 0.16</size></box></geometry>
-        <surface>
-          <friction>
-            <ode><mu>0.4</mu><mu2>0.4</mu2></ode>
-          </friction>
-        </surface>
-      </collision>
-
-      <!-- 后侧两只外伸万向轮低摩擦弹性球体碰撞（实测 X≈-0.343 m, Y≈±0.044 m, 球底 Z=0.0061 m）。
-           配弹性 contact 避免硬碰撞冲击尖峰；可通过 caster_collision:=false 关闭做对照。 -->
+      <!-- 后侧两只外伸辅助万向轮低摩擦弹性球体碰撞（X=-0.343 m, Y=±0.060 m, 球底精确共面 Z=0.000 m，
+           与四舵轮齐平承重；跨台上 L2 顶升期配合上方同外沿防倾导引球轻贴 L2 立壁垂直滑升）。
+           可通过 caster_collision:=false 关闭做对照。 -->
       <collision name="caster_left_collision">
-        <pose>-0.343 0.044 0.0311 0 0 0</pose>
+        <pose>-0.343 0.060 0.025 0 0 0</pose>
         <geometry><sphere><radius>0.025</radius></sphere></geometry>
         <surface>
           <friction>
-            <ode><mu>0.02</mu><mu2>0.02</mu2></ode>
+            <ode><mu>0.015</mu><mu2>0.015</mu2></ode>
           </friction>
           <contact>
-            <ode><kp>5000</kp><kd>150</kd><soft_cfm>0.002</soft_cfm><soft_erp>0.2</soft_erp></ode>
+            <ode><kp>15000</kp><kd>350</kd><soft_cfm>0.001</soft_cfm><soft_erp>0.2</soft_erp></ode>
           </contact>
         </surface>
       </collision>
       <collision name="caster_right_collision">
-        <pose>-0.343 -0.044 0.0311 0 0 0</pose>
+        <pose>-0.343 -0.060 0.025 0 0 0</pose>
         <geometry><sphere><radius>0.025</radius></sphere></geometry>
         <surface>
           <friction>
-            <ode><mu>0.02</mu><mu2>0.02</mu2></ode>
+            <ode><mu>0.015</mu><mu2>0.015</mu2></ode>
           </friction>
           <contact>
-            <ode><kp>5000</kp><kd>150</kd><soft_cfm>0.002</soft_cfm><soft_erp>0.2</soft_erp></ode>
+            <ode><kp>15000</kp><kd>350</kd><soft_cfm>0.001</soft_cfm><soft_erp>0.2</soft_erp></ode>
+          </contact>
+        </surface>
+      </collision>
+      <!-- 车尾万向轮支架上缘低摩擦贴壁导引球（位于玻纤板包络内 Z=0.165 m，外沿与万向轮齐平 -0.368 m）：
+           四柱同步顶升起步阶段轻贴 L2 竖直侧壁滑动，防止偏 -X 重心微仰。 -->
+      <collision name="caster_guide_left_collision">
+        <pose>-0.343 0.060 0.165 0 0 0</pose>
+        <geometry><sphere><radius>0.025</radius></sphere></geometry>
+        <surface>
+          <friction>
+            <ode><mu>0.01</mu><mu2>0.01</mu2></ode>
+          </friction>
+          <contact>
+            <ode><kp>10000</kp><kd>250</kd><soft_cfm>0.001</soft_cfm><soft_erp>0.2</soft_erp></ode>
+          </contact>
+        </surface>
+      </collision>
+      <collision name="caster_guide_right_collision">
+        <pose>-0.343 -0.060 0.165 0 0 0</pose>
+        <geometry><sphere><radius>0.025</radius></sphere></geometry>
+        <surface>
+          <friction>
+            <ode><mu>0.01</mu><mu2>0.01</mu2></ode>
+          </friction>
+          <contact>
+            <ode><kp>10000</kp><kd>250</kd><soft_cfm>0.001</soft_cfm><soft_erp>0.2</soft_erp></ode>
           </contact>
         </surface>
       </collision>
@@ -85,11 +105,11 @@
         </material>
       </visual>
 
-      <!-- 2. 四角 45° 竖直齿条升降立柱 + 舵轮总成（深钢灰） -->
-      <visual name="r2_pillars">
+      <!-- 2. 四角固定下层滑车（固定在主车架，四根独立齿条立柱挂接于各 *_leg_link 沿 Z 轴独立升降） -->
+      <visual name="r2_pillars_fixed">
         <pose>0 0 0 0 0 0</pose>
         <geometry>
-          <mesh><uri>__R2_MESH_DIR__/pillars.stl</uri></mesh>
+          <mesh><uri>__R2_MESH_DIR__/pillars_fixed.stl</uri></mesh>
         </geometry>
         <material>
           <ambient>0.22 0.25 0.30 1</ambient>
@@ -193,22 +213,41 @@
       </visual>
     </link>
 
-    <!-- 四组简化舵轮转向座与纯橡胶驱动轮（外观由 pillars.stl 呈现，轮底精确贴合 Z=0）。
-         舵向关节绕 Z 轴转动，驱动轮绕舵座局部 +Y 轴正转时向舵座 +X 方向纯滚动前进。 -->
-    <link name="fl_steer_link">
-      <pose>0.1865 0.178 0.050 0 0 0</pose>
+    <!-- 四组独立竖直齿条升降立柱 -> 舵轮转向座 -> 纯橡胶驱动轮（零位轮底精确贴合 Z=0）。
+         每条腿通过 Z 轴 prismatic 关节相对 chassis_link 独立伸长 [-0.392, +0.003] m（匹配 stl2 实测 291->683 mm 硬行程），
+         驱动轮绕舵座局部 +Y 轴正转时向舵座 +X 方向纯滚动前进。 -->
+    <link name="fl_leg_link">
+      <pose relative_to="chassis_link">0 0 0 0 0 0</pose>
       <gravity>true</gravity>
       <inertial>
-        <mass>0.25</mass>
+        <pose>0.1865 0.178 0.32 0 0 0</pose>
+        <mass>0.45</mass>
+        <inertia><ixx>0.015</ixx><iyy>0.015</iyy><izz>0.002</izz></inertia>
+      </inertial>
+      <visual name="r2_leg_fl">
+        <pose>0 0 0 0 0 0</pose>
+        <geometry><mesh><uri>__R2_MESH_DIR__/leg_fl.stl</uri></mesh></geometry>
+        <material>
+          <ambient>0.22 0.25 0.30 1</ambient>
+          <diffuse>0.30 0.34 0.40 1</diffuse>
+          <specular>0.25 0.25 0.25 1</specular>
+        </material>
+      </visual>
+    </link>
+    <link name="fl_steer_link">
+      <pose relative_to="fl_leg_link">0.1865 0.178 0.050 0 0 0</pose>
+      <gravity>true</gravity>
+      <inertial>
+        <mass>0.20</mass>
         <inertia><ixx>0.0008</ixx><iyy>0.0008</iyy><izz>0.0008</izz></inertia>
       </inertial>
     </link>
     <link name="front_left_wheel">
-      <pose>0.1865 0.178 0.050 0 0 0</pose>
+      <pose relative_to="fl_leg_link">0.1865 0.178 0.050 0 0 0</pose>
       <gravity>true</gravity>
       <inertial>
-        <mass>0.7</mass>
-        <inertia><ixx>0.0018</ixx><iyy>0.0018</iyy><izz>0.0018</izz></inertia>
+        <mass>0.50</mass>
+        <inertia><ixx>0.0015</ixx><iyy>0.0015</iyy><izz>0.0015</izz></inertia>
       </inertial>
       <collision name="collision">
         <geometry><sphere><radius>0.050</radius></sphere></geometry>
@@ -223,20 +262,38 @@
       </collision>
     </link>
 
-    <link name="fr_steer_link">
-      <pose>0.1865 -0.178 0.050 0 0 0</pose>
+    <link name="fr_leg_link">
+      <pose relative_to="chassis_link">0 0 0 0 0 0</pose>
       <gravity>true</gravity>
       <inertial>
-        <mass>0.25</mass>
+        <pose>0.1865 -0.178 0.32 0 0 0</pose>
+        <mass>0.45</mass>
+        <inertia><ixx>0.015</ixx><iyy>0.015</iyy><izz>0.002</izz></inertia>
+      </inertial>
+      <visual name="r2_leg_fr">
+        <pose>0 0 0 0 0 0</pose>
+        <geometry><mesh><uri>__R2_MESH_DIR__/leg_fr.stl</uri></mesh></geometry>
+        <material>
+          <ambient>0.22 0.25 0.30 1</ambient>
+          <diffuse>0.30 0.34 0.40 1</diffuse>
+          <specular>0.25 0.25 0.25 1</specular>
+        </material>
+      </visual>
+    </link>
+    <link name="fr_steer_link">
+      <pose relative_to="fr_leg_link">0.1865 -0.178 0.050 0 0 0</pose>
+      <gravity>true</gravity>
+      <inertial>
+        <mass>0.20</mass>
         <inertia><ixx>0.0008</ixx><iyy>0.0008</iyy><izz>0.0008</izz></inertia>
       </inertial>
     </link>
     <link name="front_right_wheel">
-      <pose>0.1865 -0.178 0.050 0 0 0</pose>
+      <pose relative_to="fr_leg_link">0.1865 -0.178 0.050 0 0 0</pose>
       <gravity>true</gravity>
       <inertial>
-        <mass>0.7</mass>
-        <inertia><ixx>0.0018</ixx><iyy>0.0018</iyy><izz>0.0018</izz></inertia>
+        <mass>0.50</mass>
+        <inertia><ixx>0.0015</ixx><iyy>0.0015</iyy><izz>0.0015</izz></inertia>
       </inertial>
       <collision name="collision">
         <geometry><sphere><radius>0.050</radius></sphere></geometry>
@@ -251,20 +308,38 @@
       </collision>
     </link>
 
-    <link name="rl_steer_link">
-      <pose>-0.1865 0.178 0.050 0 0 0</pose>
+    <link name="rl_leg_link">
+      <pose relative_to="chassis_link">0 0 0 0 0 0</pose>
       <gravity>true</gravity>
       <inertial>
-        <mass>0.25</mass>
+        <pose>-0.1865 0.178 0.32 0 0 0</pose>
+        <mass>0.45</mass>
+        <inertia><ixx>0.015</ixx><iyy>0.015</iyy><izz>0.002</izz></inertia>
+      </inertial>
+      <visual name="r2_leg_rl">
+        <pose>0 0 0 0 0 0</pose>
+        <geometry><mesh><uri>__R2_MESH_DIR__/leg_rl.stl</uri></mesh></geometry>
+        <material>
+          <ambient>0.22 0.25 0.30 1</ambient>
+          <diffuse>0.30 0.34 0.40 1</diffuse>
+          <specular>0.25 0.25 0.25 1</specular>
+        </material>
+      </visual>
+    </link>
+    <link name="rl_steer_link">
+      <pose relative_to="rl_leg_link">-0.1865 0.178 0.050 0 0 0</pose>
+      <gravity>true</gravity>
+      <inertial>
+        <mass>0.20</mass>
         <inertia><ixx>0.0008</ixx><iyy>0.0008</iyy><izz>0.0008</izz></inertia>
       </inertial>
     </link>
     <link name="rear_left_wheel">
-      <pose>-0.1865 0.178 0.050 0 0 0</pose>
+      <pose relative_to="rl_leg_link">-0.1865 0.178 0.050 0 0 0</pose>
       <gravity>true</gravity>
       <inertial>
-        <mass>0.7</mass>
-        <inertia><ixx>0.0018</ixx><iyy>0.0018</iyy><izz>0.0018</izz></inertia>
+        <mass>0.50</mass>
+        <inertia><ixx>0.0015</ixx><iyy>0.0015</iyy><izz>0.0015</izz></inertia>
       </inertial>
       <collision name="collision">
         <geometry><sphere><radius>0.050</radius></sphere></geometry>
@@ -279,20 +354,38 @@
       </collision>
     </link>
 
-    <link name="rr_steer_link">
-      <pose>-0.1865 -0.178 0.050 0 0 0</pose>
+    <link name="rr_leg_link">
+      <pose relative_to="chassis_link">0 0 0 0 0 0</pose>
       <gravity>true</gravity>
       <inertial>
-        <mass>0.25</mass>
+        <pose>-0.1865 -0.178 0.32 0 0 0</pose>
+        <mass>0.45</mass>
+        <inertia><ixx>0.015</ixx><iyy>0.015</iyy><izz>0.002</izz></inertia>
+      </inertial>
+      <visual name="r2_leg_rr">
+        <pose>0 0 0 0 0 0</pose>
+        <geometry><mesh><uri>__R2_MESH_DIR__/leg_rr.stl</uri></mesh></geometry>
+        <material>
+          <ambient>0.22 0.25 0.30 1</ambient>
+          <diffuse>0.30 0.34 0.40 1</diffuse>
+          <specular>0.25 0.25 0.25 1</specular>
+        </material>
+      </visual>
+    </link>
+    <link name="rr_steer_link">
+      <pose relative_to="rr_leg_link">-0.1865 -0.178 0.050 0 0 0</pose>
+      <gravity>true</gravity>
+      <inertial>
+        <mass>0.20</mass>
         <inertia><ixx>0.0008</ixx><iyy>0.0008</iyy><izz>0.0008</izz></inertia>
       </inertial>
     </link>
     <link name="rear_right_wheel">
-      <pose>-0.1865 -0.178 0.050 0 0 0</pose>
+      <pose relative_to="rr_leg_link">-0.1865 -0.178 0.050 0 0 0</pose>
       <gravity>true</gravity>
       <inertial>
-        <mass>0.7</mass>
-        <inertia><ixx>0.0018</ixx><iyy>0.0018</iyy><izz>0.0018</izz></inertia>
+        <mass>0.50</mass>
+        <inertia><ixx>0.0015</ixx><iyy>0.0015</iyy><izz>0.0015</izz></inertia>
       </inertial>
       <collision name="collision">
         <geometry><sphere><radius>0.050</radius></sphere></geometry>
@@ -307,9 +400,18 @@
       </collision>
     </link>
 
-    <!-- 4 个连续舵向关节 + 4 个驱动轮旋转关节 -->
-    <joint name="fl_steer_joint" type="revolute">
+    <!-- 4 个竖直升降立柱关节 + 4 个连续舵向关节 + 4 个驱动轮旋转关节 -->
+    <joint name="fl_leg_joint" type="prismatic">
       <parent>chassis_link</parent>
+      <child>fl_leg_link</child>
+      <axis>
+        <xyz>0 0 1</xyz>
+        <limit><lower>-0.392</lower><upper>0.003</upper><effort>600.0</effort><velocity>0.35</velocity></limit>
+        <dynamics><damping>240.0</damping><friction>0.5</friction></dynamics>
+      </axis>
+    </joint>
+    <joint name="fl_steer_joint" type="revolute">
+      <parent>fl_leg_link</parent>
       <child>fl_steer_link</child>
       <axis>
         <xyz>0 0 1</xyz>
@@ -322,13 +424,22 @@
       <child>front_left_wheel</child>
       <axis>
         <xyz>0 1 0</xyz>
-        <limit><lower>-1.79769e+308</lower><upper>1.79769e+308</upper><effort>40.0</effort></limit>
+        <limit><lower>-1.79769e+308</lower><upper>1.79769e+308</upper><effort>50.0</effort></limit>
         <dynamics><damping>0.05</damping></dynamics>
       </axis>
     </joint>
 
-    <joint name="fr_steer_joint" type="revolute">
+    <joint name="fr_leg_joint" type="prismatic">
       <parent>chassis_link</parent>
+      <child>fr_leg_link</child>
+      <axis>
+        <xyz>0 0 1</xyz>
+        <limit><lower>-0.392</lower><upper>0.003</upper><effort>600.0</effort><velocity>0.35</velocity></limit>
+        <dynamics><damping>240.0</damping><friction>0.5</friction></dynamics>
+      </axis>
+    </joint>
+    <joint name="fr_steer_joint" type="revolute">
+      <parent>fr_leg_link</parent>
       <child>fr_steer_link</child>
       <axis>
         <xyz>0 0 1</xyz>
@@ -341,13 +452,22 @@
       <child>front_right_wheel</child>
       <axis>
         <xyz>0 1 0</xyz>
-        <limit><lower>-1.79769e+308</lower><upper>1.79769e+308</upper><effort>40.0</effort></limit>
+        <limit><lower>-1.79769e+308</lower><upper>1.79769e+308</upper><effort>50.0</effort></limit>
         <dynamics><damping>0.05</damping></dynamics>
       </axis>
     </joint>
 
-    <joint name="rl_steer_joint" type="revolute">
+    <joint name="rl_leg_joint" type="prismatic">
       <parent>chassis_link</parent>
+      <child>rl_leg_link</child>
+      <axis>
+        <xyz>0 0 1</xyz>
+        <limit><lower>-0.392</lower><upper>0.003</upper><effort>600.0</effort><velocity>0.35</velocity></limit>
+        <dynamics><damping>240.0</damping><friction>0.5</friction></dynamics>
+      </axis>
+    </joint>
+    <joint name="rl_steer_joint" type="revolute">
+      <parent>rl_leg_link</parent>
       <child>rl_steer_link</child>
       <axis>
         <xyz>0 0 1</xyz>
@@ -360,13 +480,22 @@
       <child>rear_left_wheel</child>
       <axis>
         <xyz>0 1 0</xyz>
-        <limit><lower>-1.79769e+308</lower><upper>1.79769e+308</upper><effort>40.0</effort></limit>
+        <limit><lower>-1.79769e+308</lower><upper>1.79769e+308</upper><effort>50.0</effort></limit>
         <dynamics><damping>0.05</damping></dynamics>
       </axis>
     </joint>
 
-    <joint name="rr_steer_joint" type="revolute">
+    <joint name="rr_leg_joint" type="prismatic">
       <parent>chassis_link</parent>
+      <child>rr_leg_link</child>
+      <axis>
+        <xyz>0 0 1</xyz>
+        <limit><lower>-0.392</lower><upper>0.003</upper><effort>600.0</effort><velocity>0.35</velocity></limit>
+        <dynamics><damping>240.0</damping><friction>0.5</friction></dynamics>
+      </axis>
+    </joint>
+    <joint name="rr_steer_joint" type="revolute">
+      <parent>rr_leg_link</parent>
       <child>rr_steer_link</child>
       <axis>
         <xyz>0 0 1</xyz>
@@ -379,12 +508,56 @@
       <child>rear_right_wheel</child>
       <axis>
         <xyz>0 1 0</xyz>
-        <limit><lower>-1.79769e+308</lower><upper>1.79769e+308</upper><effort>40.0</effort></limit>
+        <limit><lower>-1.79769e+308</lower><upper>1.79769e+308</upper><effort>50.0</effort></limit>
         <dynamics><damping>0.05</damping></dynamics>
       </axis>
     </joint>
 
-    <!-- 右侧 (-Y) 可升降、平行对开地块夹爪关节链（1 竖直升降 + 2 对称开合夹指） -->
+    <!-- 第 5 根中置偏前 (+X=0.088 m) 独立升降小辅助轮腿（带 85 全向轮低摩擦球体碰撞，零位轮底离地 +6.0 mm；
+         跨台上 L2 收前轮或下 L1 探前轮时微伸 -8 mm 稳撑 L2 顶面，与后轮/车尾轮共同托住居中重心，彻底取消偏后配重） -->
+    <link name="aux_leg_link">
+      <pose relative_to="chassis_link">0 0 0 0 0 0</pose>
+      <gravity>true</gravity>
+      <inertial>
+        <pose>0.088 0.0 0.25 0 0 0</pose>
+        <mass>0.55</mass>
+        <inertia><ixx>0.008</ixx><iyy>0.008</iyy><izz>0.001</izz></inertia>
+      </inertial>
+      <collision name="aux_wheel_collision">
+        <pose>0.088 0.0 0.0285 0 0 0</pose>
+        <geometry><sphere><radius>0.0225</radius></sphere></geometry>
+        <surface>
+          <friction>
+            <ode><mu>0.015</mu><mu2>0.015</mu2></ode>
+          </friction>
+          <contact>
+            <ode><kp>15000</kp><kd>350</kd><soft_cfm>0.001</soft_cfm><soft_erp>0.2</soft_erp></ode>
+          </contact>
+        </surface>
+      </collision>
+      <visual name="r2_aux_leg">
+        <pose>0 0 0 0 0 0</pose>
+        <geometry>
+          <mesh><uri>__R2_MESH_DIR__/aux_leg.stl</uri></mesh>
+        </geometry>
+        <material>
+          <ambient>0.30 0.36 0.42 1</ambient>
+          <diffuse>0.42 0.50 0.58 1</diffuse>
+          <specular>0.25 0.25 0.25 1</specular>
+        </material>
+      </visual>
+    </link>
+    <joint name="aux_leg_joint" type="prismatic">
+      <parent>chassis_link</parent>
+      <child>aux_leg_link</child>
+      <axis>
+        <xyz>0 0 1</xyz>
+        <limit><lower>-0.270</lower><upper>0.020</upper><effort>450.0</effort><velocity>0.35</velocity></limit>
+        <dynamics><damping>160.0</damping><friction>0.3</friction></dynamics>
+      </axis>
+    </joint>
+
+    <!-- 右侧 (-Y) 固连底盘的平行对开地块夹爪（真实 stl2 无独立夹爪竖直导轨，竖直高度完全由四根底盘升降立柱抬升驱动） -->
     <link name="claw_carriage_link">
       <pose relative_to="chassis_link">0 0 0 0 0 0</pose>
       <gravity>true</gravity>
@@ -393,6 +566,16 @@
         <mass>0.6</mass>
         <inertia><ixx>0.005</ixx><iyy>0.005</iyy><izz>0.005</izz></inertia>
       </inertial>
+      <!-- 右侧夹爪背板防穿模碰撞盒（随底盘整体升降，Y∈[-0.300,-0.276] 与 -Y 抱持地石留 5 mm 净空） -->
+      <collision name="claw_collision">
+        <pose>0.0 -0.288 0.31 0 0 0</pose>
+        <geometry><box><size>0.26 0.024 0.16</size></box></geometry>
+        <surface>
+          <friction>
+            <ode><mu>0.4</mu><mu2>0.4</mu2></ode>
+          </friction>
+        </surface>
+      </collision>
       <visual name="r2_claw_base">
         <pose>0 0 0 0 0 0</pose>
         <geometry>
@@ -404,14 +587,9 @@
         </material>
       </visual>
     </link>
-    <joint name="claw_lift_joint" type="prismatic">
+    <joint name="claw_lift_joint" type="fixed">
       <parent>chassis_link</parent>
       <child>claw_carriage_link</child>
-      <axis>
-        <xyz>0 0 1</xyz>
-        <limit><lower>-0.16</lower><upper>0.76</upper><effort>120.0</effort><velocity>0.8</velocity></limit>
-        <dynamics><damping>2.0</damping></dynamics>
-      </axis>
     </joint>
 
     <link name="claw_finger_pos_x_link">
@@ -511,6 +689,80 @@
       <child>mid360_link</child>
     </joint>
 
+    <!-- 4 根独立齿条升降立柱力控 PI 闭环 + 关节物理隐式粘性阻尼（240 N·s/m）：
+         刻意设 d_gain=0.0 以杜绝离散设定点步进触发误差微分冲击（避免向底盘 IMU 注入虚假高 G 尖峰），
+         全部阻尼由 DART 隐式关节阻尼提供，空载/满载均平滑无振颤，积分项消静差。 -->
+    <plugin filename="libignition-gazebo-joint-position-controller-system.so"
+            name="ignition::gazebo::systems::JointPositionController">
+      <joint_name>fl_leg_joint</joint_name>
+      <topic>/sim/legs/fl/cmd</topic>
+      <use_velocity_commands>false</use_velocity_commands>
+      <initial_position>0.0</initial_position>
+      <p_gain>3000.0</p_gain>
+      <i_gain>2000.0</i_gain>
+      <d_gain>0.0</d_gain>
+      <i_max>260.0</i_max>
+      <i_min>-260.0</i_min>
+      <cmd_max>450.0</cmd_max>
+      <cmd_min>-450.0</cmd_min>
+    </plugin>
+    <plugin filename="libignition-gazebo-joint-position-controller-system.so"
+            name="ignition::gazebo::systems::JointPositionController">
+      <joint_name>fr_leg_joint</joint_name>
+      <topic>/sim/legs/fr/cmd</topic>
+      <use_velocity_commands>false</use_velocity_commands>
+      <initial_position>0.0</initial_position>
+      <p_gain>3000.0</p_gain>
+      <i_gain>2000.0</i_gain>
+      <d_gain>0.0</d_gain>
+      <i_max>260.0</i_max>
+      <i_min>-260.0</i_min>
+      <cmd_max>450.0</cmd_max>
+      <cmd_min>-450.0</cmd_min>
+    </plugin>
+    <plugin filename="libignition-gazebo-joint-position-controller-system.so"
+            name="ignition::gazebo::systems::JointPositionController">
+      <joint_name>rl_leg_joint</joint_name>
+      <topic>/sim/legs/rl/cmd</topic>
+      <use_velocity_commands>false</use_velocity_commands>
+      <initial_position>0.0</initial_position>
+      <p_gain>3000.0</p_gain>
+      <i_gain>2000.0</i_gain>
+      <d_gain>0.0</d_gain>
+      <i_max>260.0</i_max>
+      <i_min>-260.0</i_min>
+      <cmd_max>450.0</cmd_max>
+      <cmd_min>-450.0</cmd_min>
+    </plugin>
+    <plugin filename="libignition-gazebo-joint-position-controller-system.so"
+            name="ignition::gazebo::systems::JointPositionController">
+      <joint_name>rr_leg_joint</joint_name>
+      <topic>/sim/legs/rr/cmd</topic>
+      <use_velocity_commands>false</use_velocity_commands>
+      <initial_position>0.0</initial_position>
+      <p_gain>3000.0</p_gain>
+      <i_gain>2000.0</i_gain>
+      <d_gain>0.0</d_gain>
+      <i_max>260.0</i_max>
+      <i_min>-260.0</i_min>
+      <cmd_max>450.0</cmd_max>
+      <cmd_min>-450.0</cmd_min>
+    </plugin>
+    <plugin filename="libignition-gazebo-joint-position-controller-system.so"
+            name="ignition::gazebo::systems::JointPositionController">
+      <joint_name>aux_leg_joint</joint_name>
+      <topic>/sim/legs/aux/cmd</topic>
+      <use_velocity_commands>false</use_velocity_commands>
+      <initial_position>0.0</initial_position>
+      <p_gain>2500.0</p_gain>
+      <i_gain>1500.0</i_gain>
+      <d_gain>0.0</d_gain>
+      <i_max>220.0</i_max>
+      <i_min>-220.0</i_min>
+      <cmd_max>380.0</cmd_max>
+      <cmd_min>-380.0</cmd_min>
+    </plugin>
+
     <!-- 4 舵向角闭环控制（速度命令模式，快响应零超调） -->
     <plugin filename="libignition-gazebo-joint-position-controller-system.so"
             name="ignition::gazebo::systems::JointPositionController">
@@ -567,15 +819,7 @@
       <topic>/sim/swerve/rr/wheel_cmd</topic>
     </plugin>
 
-    <!-- 右侧地块夹爪升降与双指对称开合位置闭环控制 -->
-    <plugin filename="libignition-gazebo-joint-position-controller-system.so"
-            name="ignition::gazebo::systems::JointPositionController">
-      <joint_name>claw_lift_joint</joint_name>
-      <topic>/sim/claw/lift_cmd</topic>
-      <use_velocity_commands>true</use_velocity_commands>
-      <cmd_max>0.6</cmd_max>
-      <p_gain>12.0</p_gain>
-    </plugin>
+    <!-- 右侧固连地块夹爪双指对称开合位置闭环控制（竖直高度由四根主立柱驱动） -->
     <plugin filename="libignition-gazebo-joint-position-controller-system.so"
             name="ignition::gazebo::systems::JointPositionController">
       <joint_name>claw_finger_pos_x_joint</joint_name>

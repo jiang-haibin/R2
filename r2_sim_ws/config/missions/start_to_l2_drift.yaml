@@ -1,0 +1,180 @@
+name: "起点到L2物理登台与L2全场双圈漂移压测"
+description: "红方地面起点 -> 侧爬西坡 -> L1 -> 四柱物理上L2 -> L2背柱朝外第1圈 + 面柱第2圈绕柱环巡 + 5秒静漂测试（零真值作弊）"
+version: 1
+
+sim:
+  robot_model: r2_real_3d
+  localization: prior_fastlio
+  prior_pcd: maps/field.pcd
+  initial_map: maps/ground.yaml
+  use_stvl: false
+  spawn:
+    x: -4.35
+    y: -5.15
+    surface_z: 0.0
+    yaw_deg: 90.0
+  lidar:
+    x: 0.0
+    y: 0.0
+    height: 0.44
+    pitch_deg: 10.0
+  chassis:
+    arm_folded: true
+    with_block: false
+    caster_collision: true
+
+control:
+  settle_sec: 0.8
+  default_timeout_sec: 60.0
+  climb_speed: 0.32
+  shift_speed: 0.22
+
+steps:
+  # ===== 阶段 1：红方地面起点 -> 西坡侧爬 -> L1 =====
+  - type: leave_box
+    name: "1_起点直线离框"
+    target_y: -4.75
+    timeout_sec: 12.0
+
+  - type: nav_to
+    name: "2_地面绕西走廊至坡底并转正yaw=0°"
+    x: -3.50
+    y: 3.30
+    yaw_deg: 0.0
+
+  - type: climb_ramp
+    name: "3_锁yaw=0°四舵轮侧爬9.73°西坡至传递区"
+    target_x: -3.50
+    target_y: -1.30
+    yaw_deg: 0.0
+    speed: 0.32
+    mid_hold_sec: 0.0
+
+  - type: shift_to
+    name: "4_锁yaw=0°过1.00m窄口进入L1"
+    target_x: -2.25
+    target_y: -1.30
+    yaw_deg: 0.0
+    speed: 0.24
+
+  - type: switch_map
+    name: "5_切封口L1静态图并清代价地图"
+    map: maps/L1.yaml
+
+  - type: set_speed
+    name: "6_L1台上限速0.50m/s"
+    max_vel_xy: 0.50
+    max_vel_theta: 1.10
+
+  # ===== 阶段 2：L1 西沿对正 -> 四柱真实物理上 L2 =====
+  - type: shift_to
+    name: "7_移至L2西沿预对正位并转反面yaw=180°"
+    target_x: -2.04
+    target_y: 0.00
+    yaw_deg: 180.0
+    speed: 0.24
+    tol_xy_m: 0.025
+    tol_yaw_deg: 2.0
+
+  - type: climb_l2
+    name: "8_四柱真实物理顶升跨上L2(300mm台阶)"
+    edge: west
+    along: 0.0
+    l2_safe_s: 0.58
+    leg_speed: 0.14
+    drive_speed: 0.13
+    timeout_sec: 95.0
+
+  - type: switch_map
+    name: "9_切L2静态图并清空代价地图"
+    map: maps/L2.yaml
+
+  - type: set_speed
+    name: "10_L2台面限速0.40m/s"
+    max_vel_xy: 0.40
+    max_vel_theta: 1.00
+
+  # ===== 阶段 3：L2 刚登台静置 + 第 1 圈（刻意背对中央柱朝场外）=====
+  - type: wait
+    name: "11_刚上L2西沿静置3s基线"
+    sec: 3.0
+
+  - type: nav_to
+    name: "12_L2_圈1_西北角_背柱朝外(yaw=135°)"
+    x: -0.85
+    y: 0.85
+    yaw_deg: 135.0
+
+  - type: nav_to
+    name: "13_L2_圈1_北中段_背柱朝北(yaw=90°)"
+    x: 0.00
+    y: 0.88
+    yaw_deg: 90.0
+
+  - type: nav_to
+    name: "14_L2_圈1_东北角_背柱朝外(yaw=45°)"
+    x: 0.85
+    y: 0.85
+    yaw_deg: 45.0
+
+  - type: nav_to
+    name: "15_L2_圈1_东中段_背柱朝东(yaw=0°)"
+    x: 0.88
+    y: 0.00
+    yaw_deg: 0.0
+
+  - type: nav_to
+    name: "16_L2_圈1_东南角_背柱朝外(yaw=-45°)"
+    x: 0.85
+    y: -0.85
+    yaw_deg: -45.0
+
+  - type: nav_to
+    name: "17_L2_圈1_南中段_背柱朝南(yaw=-90°)"
+    x: 0.00
+    y: -0.88
+    yaw_deg: -90.0
+
+  - type: nav_to
+    name: "18_L2_圈1_西南角_背柱朝外(yaw=-135°)"
+    x: -0.85
+    y: -0.85
+    yaw_deg: -135.0
+
+  # ===== 阶段 4：L2 第 2 圈（转向面向中央柱对照自愈）+ 5 秒静漂 =====
+  - type: nav_to
+    name: "19_L2_圈2_西北角_面柱(yaw=-45°)"
+    x: -0.85
+    y: 0.85
+    yaw_deg: -45.0
+
+  - type: nav_to
+    name: "20_L2_圈2_东北角_面柱(yaw=-135°)"
+    x: 0.85
+    y: 0.85
+    yaw_deg: -135.0
+
+  - type: nav_to
+    name: "21_L2_圈2_东南角_面柱(yaw=135°)"
+    x: 0.85
+    y: -0.85
+    yaw_deg: 135.0
+
+  - type: nav_to
+    name: "22_L2_圈2_西南角_面柱(yaw=45°)"
+    x: -0.85
+    y: -0.85
+    yaw_deg: 45.0
+
+  - type: shift_to
+    name: "23_回L2西沿基准点(-0.92,0,yaw=180°)"
+    target_x: -0.92
+    target_y: 0.00
+    yaw_deg: 180.0
+    speed: 0.22
+    tol_xy_m: 0.020
+    tol_yaw_deg: 1.5
+
+  - type: wait
+    name: "24_L2终态静置5s测静态漂移率"
+    sec: 5.0

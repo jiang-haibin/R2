@@ -1,13 +1,22 @@
-"""将 SolidWorks 导出的 R2 子零件 STL 批量清洗、对齐坐标系并导出为 Gazebo 分色轻量化二进制 STL。
+"""将 SolidWorks 导出的 R2 子零件 STL 批量清洗、自动对齐坐标系并导出为 Gazebo 分色轻量化二进制 STL。
 
-坐标约定（严格右手刚体旋转，无镜像）：
-- 原 SW 坐标系（mm）：主底盘 X ∈ [141.1, 683.1]（中心 412.10）、Y ∈ [40.2, 638.9]（中心 339.55）、轮底 Z0 = 24.25
-- 仿真车体 base_link（m，原点在底盘主框中心、轮底行驶面 Z = 0）：
-  - +X（车头）：干净无机构侧（原 -Y_sw，主框前沿 +0.299 m，干净横梁中心 +0.275 m）
-  - -X（车尾）：两只外伸万向轮侧（原 +Y_sw，外探至 -0.379 m，轮底离地 +0.006 m）
-  - +Y（车左）：R2 机械臂侧（原 +X_sw，宇树关节轴位于 (+0.00155, +0.2219, +0.31475) m）
-  - -Y（车右）：地块夹爪侧（原 -X_sw，夹爪外探至 -0.408 m）
-  - +Z（向上）：轮底行驶面竖直向上（四柱顶盖 +0.6934 m，底盘上层铝管顶面 +0.2574 m）
+兼容两代装配体命名（旧版 `R2半成品 - ...STEP-1` 与新版 `总装 - R2底盘-1 ...`），
+自动以四个主舵轮复用轮毂底面为行驶面 Z=0、以底盘主框前后左右铝管中点为水平原点 XY=0。
+
+坐标约定（严格右手刚体旋转 +90°，无镜像）：
+- 仿真车体 base_link（m，原点在底盘主框中心、主舵轮着地面 Z = 0）：
+  - +X（车头）：干净无机构侧（原 -Y_sw，主框前沿 +0.2993 m，前铝管中心 +0.2893 m）
+  - -X（车尾）：两只外伸万向轮侧（原 +Y_sw，外探至 -0.3793 m，轮底离地 +0.0059 m）
+  - +Y（车左）：R2 机械臂侧（原 +X_sw，宇树肩关节轴约 (+0.002, +0.2218, +0.3145) m）
+  - -Y（车右）：地块夹爪侧（原 -X_sw，夹爪外探至 -0.4080 m）
+  - +Z（向上）：主舵轮着地面竖直向上（上层铝管顶面 +0.2574 m，四柱顶盖 +0.6934 m）
+
+自动清洗项：
+- 剔除机械自带的未更新雷达与旧支架（`mid-360` / `mid360`），由 SDF/launch 统一参数化控制；
+- 剔除装配体参考天石样品（`SKY-1`）；
+- 剔除旧版车外悬浮散件与 `< 10 mm` 的细碎螺丝/垫片；
+- 将新版中置第 5 根 `小辅助轮腿` 单独导出为 `aux_leg.stl`，默认将轮底从 SW 下探态收平至 `+6.0 mm`
+  （与后万向轮离地高度齐平，避免平地巡航视觉穿地）。
 """
 
 from __future__ import annotations
@@ -19,11 +28,14 @@ import struct
 import numpy as np
 import open3d as o3d
 
-CX_SW = 412.10
-CY_SW = 339.55
-Z0_SW = 24.25
-# 宇树大臂关节旋转轴心（车体 base_link 坐标系，单位 m）
-ARM_PIVOT_BODY = np.array([0.00155, 0.22190, 0.31475], dtype=np.float64)
+# 回退默认基准（新版 stl2 将由铝管与舵轮轮毂自动精确标定覆盖）
+DEFAULT_CX_SW = 412.10
+DEFAULT_CY_SW = 341.35
+DEFAULT_Z0_SW = 24.25
+# 宇树大臂肩关节旋转轴心（车体 base_link 坐标系，单位 m）
+ARM_PIVOT_BODY = np.array([0.00215, 0.22180, 0.31445], dtype=np.float64)
+# 平地巡航态中置小辅助轮腿目标离地间隙（与后万向轮 +6.0 mm 对齐，避免穿地）
+AUX_LEG_TARGET_CLEARANCE_M = 0.006
 
 
 def read_binary_stl_verts(path: Path) -> np.ndarray:
@@ -39,11 +51,37 @@ def read_binary_stl_verts(path: Path) -> np.ndarray:
     return arr['v'].reshape(-1, 3).astype(np.float64)
 
 
-def sw_to_body(verts_mm: np.ndarray) -> np.ndarray:
+def detect_sw_origin(stls: list[Path]) -> tuple[float, float, float]:
+    """根据四舵轮轮毂最低点与底盘主框前后/左右铝管自动标定 SW 坐标原点 (cx, cy, z0) mm。"""
+    wheel_z_mins: list[float] = []
+    frame_xs: list[tuple[float, float]] = []
+    frame_ys: list[tuple[float, float]] = []
+    for p in stls:
+        name = p.name
+        if '复用轮毂' in name:
+            v = read_binary_stl_verts(p)
+            if len(v):
+                wheel_z_mins.append(float(v[:, 2].min()))
+        elif '底盘左铝管' in name or '上层左铝管' in name:
+            v = read_binary_stl_verts(p)
+            if len(v):
+                frame_xs.append((float(v[:, 0].min()), float(v[:, 0].max())))
+        elif '底盘前铝管' in name or '上层前铝管' in name:
+            v = read_binary_stl_verts(p)
+            if len(v):
+                frame_ys.append((float(v[:, 1].min()), float(v[:, 1].max())))
+
+    z0 = min(wheel_z_mins) if wheel_z_mins else DEFAULT_Z0_SW
+    cx = 0.5 * (min(a for a, _ in frame_xs) + max(b for _, b in frame_xs)) if frame_xs else DEFAULT_CX_SW
+    cy = 0.5 * (min(a for a, _ in frame_ys) + max(b for _, b in frame_ys)) if frame_ys else DEFAULT_CY_SW
+    return cx, cy, z0
+
+
+def sw_to_body(verts_mm: np.ndarray, cx_sw: float, cy_sw: float, z0_sw: float) -> np.ndarray:
     """将 SW 毫米坐标按右手系旋转 +90° 并归零至车体 base_link（米）。"""
-    x = -(verts_mm[:, 1] - CY_SW) / 1000.0
-    y = +(verts_mm[:, 0] - CX_SW) / 1000.0
-    z = +(verts_mm[:, 2] - Z0_SW) / 1000.0
+    x = -(verts_mm[:, 1] - cy_sw) / 1000.0
+    y = +(verts_mm[:, 0] - cx_sw) / 1000.0
+    z = +(verts_mm[:, 2] - z0_sw) / 1000.0
     return np.column_stack((x, y, z))
 
 
@@ -108,11 +146,16 @@ def build_simplified(verts_list: list[np.ndarray], voxel_m: float, min_area: flo
 
 def main() -> None:
     parser = argparse.ArgumentParser(description='导出 R2 真实分色轻量化 Gazebo STL 网格')
-    parser.add_argument('--src', type=Path, default=Path(r'D:\codex_workspace\rc\江海彬'))
+    parser.add_argument('--src', type=Path, default=Path(r'C:\Users\J\Downloads\stl2\stl2'))
     parser.add_argument(
         '--dst',
         type=Path,
         default=Path(__file__).resolve().parents[1] / 'models/r2_real/meshes',
+    )
+    parser.add_argument(
+        '--keep-aux-leg-raw-z',
+        action='store_true',
+        help='保留小辅助轮腿在原 SW 中的下探 Z 高度（默认自动收平至离地 +6 mm 避免平地穿地）',
     )
     args = parser.parse_args()
 
@@ -120,42 +163,73 @@ def main() -> None:
     if not stls:
         raise FileNotFoundError(f'在 {args.src} 下未找到任何 STL 文件')
 
+    cx_sw, cy_sw, z0_sw = detect_sw_origin(stls)
+    print(f'自动标定 SW 原点：CX={cx_sw:.2f} mm, CY={cy_sw:.2f} mm, 轮底 Z0={z0_sw:.2f} mm')
+
     buckets: dict[str, list[np.ndarray]] = {}
+    skipped_lidar = 0
+    skipped_sky = 0
     skipped_outlier = 0
     skipped_small = 0
 
+    arm_base_keys = (
+        '关节电机固定', '宇树关节电机', '交叉滚子轴承固定', '大臂关节垫片',
+        '交叉滚子垫片SLDPRT', '交叉滚子轴承(真)-1', '交叉滚子外圈垫片-1',
+        '交叉滚子轴承(真).STEP-1', '交叉滚子外圈垫片.STEP-1',
+    )
+    claw_moving_keys = (
+        ' 夹爪-', ' 夹爪.STEP-', 'M3X80铝柱', '夹爪连接板', '齿条3',
+        '桥架螺母-3', '桥架螺母-4', '桥架螺母-5', '桥架螺母-6',
+        '桥架螺母.STEP-3', '桥架螺母.STEP-4', '桥架螺母.STEP-5', '桥架螺母.STEP-6',
+    )
+
     for p in stls:
+        name = p.name
+        low_name = name.lower()
+
+        # 1. 剔除机械自带的未更新雷达与旧支架打印件（雷达由 SDF/launch 参数化统一管理）
+        if 'mid-360' in low_name or 'mid360' in low_name:
+            skipped_lidar += 1
+            continue
+        # 2. 剔除机械臂末端夹持演示用的参考天石块 SKY-1.STL
+        if 'sky-1' in low_name or name.endswith('SKY.STL'):
+            skipped_sky += 1
+            continue
+
         v_mm = read_binary_stl_verts(p)
         if len(v_mm) == 0:
             continue
-        vb = sw_to_body(v_mm)
+        vb = sw_to_body(v_mm, cx_sw, cy_sw, z0_sw)
         mn, mx = vb.min(axis=0), vb.max(axis=0)
         sz = mx - mn
         ctr = 0.5 * (mn + mx)
 
-        # 过滤 SW 装配体车外悬浮多余散件（原 SW X≈60, Y≈730 -> body X < -0.32, Y < -0.29）
+        # 3. 过滤旧版车外悬浮多余散件
         if ctr[0] < -0.32 and ctr[1] < -0.29:
             skipped_outlier += 1
             continue
-        # 过滤小于 10 mm 的细碎螺丝/垫片，避免无意义的三角面堆积
+        # 4. 过滤小于 10 mm 的细碎螺丝/垫片
         if sz.max() < 0.010:
             skipped_small += 1
             continue
 
-        name = p.name
-        if 'R2机械臂.STEP-1' in name:
-            if any(k in name for k in ('关节电机固定', '宇树关节电机', '交叉滚子轴承固定', '大臂关节垫片')):
+        if 'R2机械臂' in name:
+            if any(k in name for k in arm_base_keys):
                 group = 'arm_base'
             else:
                 group = 'arm_open'
+        elif '机械臂辅助固定' in name:
+            group = 'arm_base'
+        elif '小辅助轮腿' in name:
+            group = 'aux_leg'
         elif '地块夹爪' in name or '夹爪' in name:
             group = 'claw'
             # 同步拆出 r2_real_3d 可动夹爪分件（不影响旧版整体 claw.stl）
-            if '地块夹爪.STEP-1' in name:
-                # 注意前导空格避免误匹配父装配体前缀 "地块夹爪.STEP-1"
-                moving_keys = (' 夹爪.STEP-', 'M3X80铝柱', '夹爪连接板', '齿条3', '桥架螺母.STEP-3',
-                               '桥架螺母.STEP-4', '桥架螺母.STEP-5', '桥架螺母.STEP-6')
-                if any(k in name for k in moving_keys):
+            if '地块夹爪' in name:
+                if '定位件-' in name or '定位件.' in name:
+                    # 嵌于底盘铝管的静态定位块不随夹爪升降，归入 claw_frame 保持物理合理与向后兼容
+                    sub = 'claw_frame'
+                elif any(k in name for k in claw_moving_keys):
                     sub = 'claw_finger_neg_x' if ctr[0] < 0.0 else 'claw_finger_pos_x'
                 else:
                     sub = 'claw_base'
@@ -166,19 +240,39 @@ def main() -> None:
             group = 'casters'
         elif '带滑车升降' in name or '下层固定滑车' in name:
             group = 'pillars'
+            if '下层固定滑车' in name:
+                buckets.setdefault('pillars_fixed', []).append(vb)
+            else:
+                sx = 'f' if ctr[0] >= 0.0 else 'r'
+                sy = 'l' if ctr[1] >= 0.0 else 'r'
+                buckets.setdefault(f'leg_{sx}{sy}', []).append(vb)
         else:
             group = 'chassis'
         buckets.setdefault(group, []).append(vb)
 
+    # 中置小辅助轮腿默认收平至离地 +6.0 mm，避免平地巡航视觉穿地
+    if 'aux_leg' in buckets and not args.keep_aux_leg_raw_z:
+        aux_min_z = min(float(v[:, 2].min()) for v in buckets['aux_leg'])
+        dz = AUX_LEG_TARGET_CLEARANCE_M - aux_min_z
+        if abs(dz) > 1e-4:
+            print(f'中置小辅助轮腿原轮底 Z={aux_min_z*1000:+.1f} mm → 自动上收 {dz*1000:+.1f} mm 至 +{AUX_LEG_TARGET_CLEARANCE_M*1000:.1f} mm 齐平后万向轮')
+            buckets['aux_leg'] = [v + np.array([0.0, 0.0, dz]) for v in buckets['aux_leg']]
+
     # 生成折叠态大臂组
     buckets['arm_folded'] = [fold_arm_verts(v, fold_deg=115.0) for v in buckets['arm_open']]
 
-    # Gazebo 视觉渲染抽稀参数（约 6–10 mm 精度，肉眼清晰锐利，总文件约 1.5–2.5 MB）
+    # Gazebo 视觉渲染抽稀参数（兼顾轮廓锐利度与 OGRE2 帧率）
     plan = {
         'chassis':           (0.010, 1.5e-5),
         'pillars':           (0.011, 1.5e-5),
+        'pillars_fixed':     (0.009, 1.0e-5),
+        'leg_fl':            (0.010, 1.5e-5),
+        'leg_fr':            (0.010, 1.5e-5),
+        'leg_rl':            (0.010, 1.5e-5),
+        'leg_rr':            (0.010, 1.5e-5),
+        'aux_leg':           (0.007, 1.0e-5),
         'claw':              (0.008, 1.0e-5),
-        'claw_frame':        (0.008, 1.0e-5),
+        'claw_frame':        (0.006, 0.5e-5),
         'claw_base':         (0.007, 1.0e-5),
         'claw_finger_neg_x': (0.006, 1.0e-5),
         'claw_finger_pos_x': (0.006, 1.0e-5),
@@ -188,10 +282,16 @@ def main() -> None:
         'casters':           (0.007, 1.0e-5),
     }
 
-    print(f'输入零件: {len(stls)} 个（跳过车外散件 {skipped_outlier} 个、碎螺丝 {skipped_small} 个）')
+    print(
+        f'输入零件: {len(stls)} 个（剔除旧雷达/支架 {skipped_lidar} 个、参考天石 {skipped_sky} 个、'
+        f'车外散件 {skipped_outlier} 个、碎螺丝 {skipped_small} 个）'
+    )
     total_tris = 0
     total_bytes = 0
     for g, (vx, min_area) in plan.items():
+        if g not in buckets or not buckets[g]:
+            print(f'  [跳过空分组] {g}')
+            continue
         mesh = build_simplified(buckets[g], vx, min_area)
         out_path = args.dst / f'{g}.stl'
         ntri = write_binary_stl(out_path, mesh)
@@ -200,7 +300,7 @@ def main() -> None:
         total_tris += ntri
         total_bytes += fsize
         print(
-            f'  {g:<11} | tris={ntri:6d} | {fsize/1024:6.1f} KB | '
+            f'  {g:<18} | tris={ntri:6d} | {fsize/1024:6.1f} KB | '
             f'X:[{v[:,0].min():+.3f},{v[:,0].max():+.3f}] '
             f'Y:[{v[:,1].min():+.3f},{v[:,1].max():+.3f}] '
             f'Z:[{v[:,2].min():+.3f},{v[:,2].max():+.3f}] m'
