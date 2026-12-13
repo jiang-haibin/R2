@@ -6,7 +6,7 @@
          -X = 外伸两只万向轮侧（后沿 -0.379 m，轮底离地 +0.006 m）
          +Y = 左侧 R2 机械臂（新版 50 件含完整天石旋转夹爪，宇树肩关节约 (+0.002, +0.2218, +0.3145) m）
          -Y = 右侧地块夹爪（右沿 -0.408 m，可选 350 mm 抱持地石；侧爬 yaw=0° 时朝西坡顶）
-       注：导出网格已剔除机械自带的 9 个旧前装雷达/支架件与 1 个 SKY-1 参考天石，新增中置小辅助轮腿 aux_leg.stl（收平至 +6 mm 不穿地）。
+       注：导出网格已剔除机械自带的 9 个旧前装雷达/支架件、1 个 SKY-1 参考天石，以及中置第 5 腿的齿轮/电机/滑车/长立柱（109 件），仅保留底盘腹下固连的被动 85 全向辅助爬升小轮 aux_leg.stl（高 7–91 mm，不挡激光、无电机）。
        默认 MID-360 安装（2026-12-12 确认）：正装居中 (0.0, 0.0, 0.44 m)、向 +X 俯倾 10°；
        并可通过 lidar_mount:=front 一键切回前横梁 (+0.275, 0.0, 0.40 m, 15°) 兜底方案。
        驱动方案：简化 4 舵轮（4 个 Z 轴舵向关节 + 4 个 Y 轴纯橡胶滚轮，各向同性摩擦 mu=mu2=1.5），
@@ -18,10 +18,10 @@
       <pose>0 0 0 0 0 0</pose>
       <gravity>true</gravity>
       <inertial>
-        <!-- 新版 stl2 居中重心（配备中置偏前 X=+0.088 m 第 5 根升降小辅助轮腿 aux_leg，无需偏后配重）：
-             叠加对称四腿(4.6 kg)、中置腿(0.55 kg)、固定夹爪(0.9 kg)与雷达(0.265 kg)后，
+        <!-- 新版 stl2 居中重心（配备底盘腹下偏前 X=+0.088 m 固连被动 85 全向辅助爬升小轮，取消原中置齿轮升降腿与 3508 电机）：
+             叠加对称四腿(4.6 kg)、固定夹爪(0.9 kg)与雷达(0.265 kg)后，
              空载/单石/双石综合 x_cg ≈ +0.002 m，稳落于四舵轮 [-0.1865, +0.1865] m 与跨台三排支点 [-0.343, +0.088] m 正中，
-             既支持平地四柱同步抬升整车底盘 392 mm 搭高/跨层放 L2 地基，也支持五腿平稳跨台 L1↔L2。 -->
+             既支持平地四柱同步抬升整车底盘 392 mm 搭高/跨层放 L2 地基，也支持四腿+被动辅助小轮平稳跨台 L1↔L2 且完全不挡居中雷达。 -->
         <pose>0.0 0.0 0.18 0 0 0</pose>
         <mass>18.0</mass>
         <inertia><ixx>0.90</ixx><iyy>0.95</iyy><izz>1.30</izz></inertia>
@@ -88,6 +88,21 @@
           </friction>
           <contact>
             <ode><kp>10000</kp><kd>250</kd><soft_cfm>0.001</soft_cfm><soft_erp>0.2</soft_erp></ode>
+          </contact>
+        </surface>
+      </collision>
+
+      <!-- 底盘腹下偏前 (+X=0.088 m) 固连被动 85 全向辅助爬升小轮低摩擦碰撞球（球底离地 +3.0 mm，
+           平地全向巡航完全不抢四舵轮抓地力；跨台上 L2 收前轮或下 L1 探前轮时车身微倾 0.6° 即稳压 L2 顶面托住居中重心，无需齿轮升降与电机） -->
+      <collision name="aux_support_wheel_collision">
+        <pose>0.088 0.0 0.0255 0 0 0</pose>
+        <geometry><sphere><radius>0.0225</radius></sphere></geometry>
+        <surface>
+          <friction>
+            <ode><mu>0.015</mu><mu2>0.015</mu2></ode>
+          </friction>
+          <contact>
+            <ode><kp>15000</kp><kd>350</kd><soft_cfm>0.001</soft_cfm><soft_erp>0.2</soft_erp></ode>
           </contact>
         </surface>
       </collision>
@@ -166,6 +181,27 @@
         </material>
       </visual>
 
+      <!-- 6b. 底盘腹下偏前 (+X≈0.088 m) 被动 85 全向辅助爬升小轮与短吊座（藏于大玻纤板 Z≤0.160 m 下方，不挡激光） -->
+      <visual name="r2_aux_leg">
+        <pose>0 0 0 0 0 0</pose>
+        <geometry>
+          <mesh><uri>__R2_MESH_DIR__/aux_leg.stl</uri></mesh>
+        </geometry>
+        <material>
+          <ambient>0.30 0.36 0.42 1</ambient>
+          <diffuse>0.42 0.50 0.58 1</diffuse>
+          <specular>0.25 0.25 0.25 1</specular>
+        </material>
+      </visual>
+      <visual name="r2_aux_wheel_mount">
+        <pose>0.0876 0.0 0.124 0 0 0</pose>
+        <geometry><box><size>0.036 0.036 0.072</size></box></geometry>
+        <material>
+          <ambient>0.55 0.58 0.62 1</ambient>
+          <diffuse>0.68 0.71 0.75 1</diffuse>
+        </material>
+      </visual>
+
       <!-- 7. 雷达刚性支架（居中安装时保留跨接左右主框纵梁的顶面横担，前装于前横梁时由 launch 自动移除；立柱随 lidar_height 自动伸缩） -->
       <visual name="r2_lidar_center_crossbar">
         <pose>__LIDAR_X__ 0.0 0.2624 0 0 0</pose>
@@ -214,7 +250,7 @@
     </link>
 
     <!-- 四组独立竖直齿条升降立柱 -> 舵轮转向座 -> 纯橡胶驱动轮（零位轮底精确贴合 Z=0）。
-         每条腿通过 Z 轴 prismatic 关节相对 chassis_link 独立伸长 [-0.392, +0.003] m（匹配 stl2 实测 291->683 mm 硬行程），
+         每条腿通过 Z 轴 prismatic 关节相对 chassis_link 独立伸长 [-0.392, +0.020] m（匹配 stl2 实测 291->683 mm 硬行程与 20 mm 越沿上收余量），
          驱动轮绕舵座局部 +Y 轴正转时向舵座 +X 方向纯滚动前进。 -->
     <link name="fl_leg_link">
       <pose relative_to="chassis_link">0 0 0 0 0 0</pose>
@@ -406,7 +442,7 @@
       <child>fl_leg_link</child>
       <axis>
         <xyz>0 0 1</xyz>
-        <limit><lower>-0.392</lower><upper>0.003</upper><effort>600.0</effort><velocity>0.35</velocity></limit>
+        <limit><lower>-0.392</lower><upper>0.020</upper><effort>600.0</effort><velocity>0.35</velocity></limit>
         <dynamics><damping>240.0</damping><friction>0.5</friction></dynamics>
       </axis>
     </joint>
@@ -434,7 +470,7 @@
       <child>fr_leg_link</child>
       <axis>
         <xyz>0 0 1</xyz>
-        <limit><lower>-0.392</lower><upper>0.003</upper><effort>600.0</effort><velocity>0.35</velocity></limit>
+        <limit><lower>-0.392</lower><upper>0.020</upper><effort>600.0</effort><velocity>0.35</velocity></limit>
         <dynamics><damping>240.0</damping><friction>0.5</friction></dynamics>
       </axis>
     </joint>
@@ -462,7 +498,7 @@
       <child>rl_leg_link</child>
       <axis>
         <xyz>0 0 1</xyz>
-        <limit><lower>-0.392</lower><upper>0.003</upper><effort>600.0</effort><velocity>0.35</velocity></limit>
+        <limit><lower>-0.392</lower><upper>0.020</upper><effort>600.0</effort><velocity>0.35</velocity></limit>
         <dynamics><damping>240.0</damping><friction>0.5</friction></dynamics>
       </axis>
     </joint>
@@ -490,7 +526,7 @@
       <child>rr_leg_link</child>
       <axis>
         <xyz>0 0 1</xyz>
-        <limit><lower>-0.392</lower><upper>0.003</upper><effort>600.0</effort><velocity>0.35</velocity></limit>
+        <limit><lower>-0.392</lower><upper>0.020</upper><effort>600.0</effort><velocity>0.35</velocity></limit>
         <dynamics><damping>240.0</damping><friction>0.5</friction></dynamics>
       </axis>
     </joint>
@@ -510,50 +546,6 @@
         <xyz>0 1 0</xyz>
         <limit><lower>-1.79769e+308</lower><upper>1.79769e+308</upper><effort>50.0</effort></limit>
         <dynamics><damping>0.05</damping></dynamics>
-      </axis>
-    </joint>
-
-    <!-- 第 5 根中置偏前 (+X=0.088 m) 独立升降小辅助轮腿（带 85 全向轮低摩擦球体碰撞，零位轮底离地 +6.0 mm；
-         跨台上 L2 收前轮或下 L1 探前轮时微伸 -8 mm 稳撑 L2 顶面，与后轮/车尾轮共同托住居中重心，彻底取消偏后配重） -->
-    <link name="aux_leg_link">
-      <pose relative_to="chassis_link">0 0 0 0 0 0</pose>
-      <gravity>true</gravity>
-      <inertial>
-        <pose>0.088 0.0 0.25 0 0 0</pose>
-        <mass>0.55</mass>
-        <inertia><ixx>0.008</ixx><iyy>0.008</iyy><izz>0.001</izz></inertia>
-      </inertial>
-      <collision name="aux_wheel_collision">
-        <pose>0.088 0.0 0.0285 0 0 0</pose>
-        <geometry><sphere><radius>0.0225</radius></sphere></geometry>
-        <surface>
-          <friction>
-            <ode><mu>0.015</mu><mu2>0.015</mu2></ode>
-          </friction>
-          <contact>
-            <ode><kp>15000</kp><kd>350</kd><soft_cfm>0.001</soft_cfm><soft_erp>0.2</soft_erp></ode>
-          </contact>
-        </surface>
-      </collision>
-      <visual name="r2_aux_leg">
-        <pose>0 0 0 0 0 0</pose>
-        <geometry>
-          <mesh><uri>__R2_MESH_DIR__/aux_leg.stl</uri></mesh>
-        </geometry>
-        <material>
-          <ambient>0.30 0.36 0.42 1</ambient>
-          <diffuse>0.42 0.50 0.58 1</diffuse>
-          <specular>0.25 0.25 0.25 1</specular>
-        </material>
-      </visual>
-    </link>
-    <joint name="aux_leg_joint" type="prismatic">
-      <parent>chassis_link</parent>
-      <child>aux_leg_link</child>
-      <axis>
-        <xyz>0 0 1</xyz>
-        <limit><lower>-0.270</lower><upper>0.020</upper><effort>450.0</effort><velocity>0.35</velocity></limit>
-        <dynamics><damping>160.0</damping><friction>0.3</friction></dynamics>
       </axis>
     </joint>
 
@@ -747,20 +739,6 @@
       <i_min>-260.0</i_min>
       <cmd_max>450.0</cmd_max>
       <cmd_min>-450.0</cmd_min>
-    </plugin>
-    <plugin filename="libignition-gazebo-joint-position-controller-system.so"
-            name="ignition::gazebo::systems::JointPositionController">
-      <joint_name>aux_leg_joint</joint_name>
-      <topic>/sim/legs/aux/cmd</topic>
-      <use_velocity_commands>false</use_velocity_commands>
-      <initial_position>0.0</initial_position>
-      <p_gain>2500.0</p_gain>
-      <i_gain>1500.0</i_gain>
-      <d_gain>0.0</d_gain>
-      <i_max>220.0</i_max>
-      <i_min>-220.0</i_min>
-      <cmd_max>380.0</cmd_max>
-      <cmd_min>-380.0</cmd_min>
     </plugin>
 
     <!-- 4 舵向角闭环控制（速度命令模式，快响应零超调） -->

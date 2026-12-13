@@ -37,8 +37,6 @@ from sim_ideal_odom import Pose3D, normalize_quat, rpy_from_quaternion
 
 
 LEG_NAMES = ('fl', 'fr', 'rl', 'rr')
-AUX_LEG_NAME = 'aux'
-ALL_LEG_NAMES = ('fl', 'fr', 'rl', 'rr', 'aux')
 FRONT_LEGS = ('fl', 'fr')
 REAR_LEGS = ('rl', 'rr')
 
@@ -47,24 +45,21 @@ L2_SURFACE_Z_M = 0.900
 STEP_HEIGHT_M = L2_SURFACE_Z_M - L1_SURFACE_Z_M  # 0.300 m
 L2_HALF_SIZE_M = 1.500
 
-# 匹配新版 stl2 r2_real_3d.sdf 实测物理参数（居中重心 + 中置第 5 腿 aux_leg）
+# 匹配新版 stl2 r2_real_3d.sdf 实测物理参数（居中重心 + 底盘腹下被动 85 全向辅助爬升小轮，无第 5 电机）
 WHEEL_X_M = 0.1865
 WHEEL_RADIUS_M = 0.050
 CASTER_X_M = 0.343
 CASTER_RADIUS_M = 0.025
 CASTER_OUTER_X_M = CASTER_X_M + CASTER_RADIUS_M  # 0.368 m
-AUX_LEG_X_M = 0.088
+AUX_WHEEL_X_M = 0.088
 AUX_WHEEL_RADIUS_M = 0.0225
 
 LEG_MIN_M = -0.392               # stl2 实测四柱硬行程（上滑车顶 291 mm -> 顶部限位底 683 mm）
 LEG_MAX_M = 0.020
-AUX_MIN_M = -0.270
-AUX_MAX_M = 0.020
-AUX_STOW_M = 0.000               # 平地收齐：85 全向轮底离地 +6 mm
-AUX_SUPPORT_M = -0.008           # 跨台撑 L2 顶面：下伸 8 mm 压实承重，托住居中重心前倾力矩
+LEG_RETRACT_CLEAR_M = +0.015      # 进 L2 过台沿时前腿多上收 15 mm 留净空防胶轮顶住直角台沿（兼顾被动小轮 +3 mm 离地 0.6° 微倾），全车进台后再落回 0.0 m
 LEG_EXTEND_CLEAR_M = -0.318       # 越沿净空 18 mm（配合 r=25 mm 球形小轮平滑滚上 L2）
 LEG_EXTEND_SEAT_M = -0.300        # L1 撑地对齐 L2 顶面高度（辅助小轮稳落 L2）
-LEG_EXTEND_PUSH_M = -0.314        # 推后轮越沿时前腿微抬 14 mm，使缩回的 rl/rr 离 L2 台面留净空防刮边
+LEG_EXTEND_PUSH_M = -0.314        # 推后轮越沿时前腿微抬 14 mm，使缩回的 rl/rr 与底盘被动辅助小轮离 L2 台面留净空防刮边
 LEG_DESCEND_TOUCH_M = -0.302      # 下台时腿伸至 L1 顶面与 L2 顶面齐平（辅助小轮低摩擦 mu=0.015 贴面轻滑脱沿，零跌落）
 LEG_DESCEND_LIFT_M = -0.304       # 退离前仅保齐平轻压，避免高举离沿时后仰刮边
 
@@ -72,10 +67,10 @@ LEG_DESCEND_LIFT_M = -0.304       # 退离前仅保齐平轻压，避免高举�
 S_L1_WALL_M = -0.380       # 车尾辅助小轮外沿距 L2 竖直立壁 12 mm（贴壁滑升位）
 S_L1_DESCEND_DROP_M = -0.386  # 下台脱沿后在距立壁 18 mm 处直接垂直回缩，避免小轮擦挂台沿边角
 S_CASTER_ON_M = -0.268     # 辅助小轮深入 L2 7.5 cm，rl/rr 胶轮外沿距 L2 墙留 3.15 cm 防蹭墙爬升
-S_REAR_ON_M = +0.125       # rl/rr 深入 L2 31.15 cm，中置 aux_leg(X=+0.088) 进 L2 3.7 cm 压实，fl/fr 胶轮外缘距墙留 1.15 cm
+S_REAR_ON_M = +0.125       # rl/rr 深入 L2 31.15 cm，被动辅助小轮 (X=+0.088) 进 L2 3.7 cm 自然承重，fl/fr 胶轮外缘距墙留 1.15 cm
 S_L2_SAFE_M = +0.580       # 四轮全入 L2 后安全停稳位（红方西沿对应 x=-0.92 m）
 S_L2_PREPARE_M = +0.450    # 下台前在 L2 内的对正预备位
-S_FRONT_OFF_M = +0.125     # 下台时 fl/fr 轮外缘越出台沿 1.15 cm 悬空直落 L1，中置 aux_leg 仍留 L2 内 3.7 cm 稳托前部
+S_FRONT_OFF_M = +0.125     # 下台时 fl/fr 轮外缘越出台沿 1.15 cm 悬空直落 L1，被动辅助小轮仍留 L2 内 3.7 cm 稳托前部
 S_REAR_OFF_M = -0.262      # 下台时 rl/rr 越出台沿 2.55 cm 悬空（前轮 L1 + 车尾小轮 L2 稳托居中重心）
 S_L1_EXIT_M = -0.650       # 下台落稳后驶入 L1 安全廊道位（红方西沿对应 x=-2.15 m）
 
@@ -297,7 +292,6 @@ def main() -> None:
             self._est_pose: Pose3D | None = None
             self._truth_pose: Pose3D | None = None
             self._leg_cmd: dict[str, float] = {n: 0.0 for n in LEG_NAMES}
-            self._aux_cmd: float = AUX_STOW_M
             self._manip_lift_m: float = 0.0
             self._busy = False
             self._phase = 'idle'
@@ -307,7 +301,6 @@ def main() -> None:
                 n: self.create_publisher(Float64, f'/sim/legs/{n}/cmd', 10)
                 for n in LEG_NAMES
             }
-            self._aux_pub = self.create_publisher(Float64, '/sim/legs/aux/cmd', 10)
             self._drive_pub = self.create_publisher(String, '/sim/climber/drive_cmd', 10)
 
             latched_qos = QoSProfile(
@@ -370,9 +363,6 @@ def main() -> None:
                 m = Float64()
                 m.data = float(val)
                 self._leg_pubs[name].publish(m)
-            ma = Float64()
-            ma.data = float(self._aux_cmd)
-            self._aux_pub.publish(ma)
 
         def _publish_drive(
             self,
@@ -401,7 +391,6 @@ def main() -> None:
                 'busy': self._busy,
                 'phase': self._phase,
                 'legs': {k: round(v, 4) for k, v in self._leg_cmd.items()},
-                'aux_leg': round(self._aux_cmd, 4),
                 'est_z': round(self._est_pose.z, 4) if self._est_pose is not None else None,
             }
             out = String()
@@ -509,18 +498,12 @@ def main() -> None:
             max_tilt_deg: float = 18.0,
             telemetry: dict[str, Any] | None = None,
             wait_odom_settle: bool = True,
-            aux_target: float | None = None,
         ) -> None:
-            """严格按仿真时钟余弦 S 曲线平滑伸缩四主柱及可选第 5 根中置辅助腿，实时监测倾角并联动 body_box。"""
+            """严格按仿真时钟余弦 S 曲线平滑伸缩四主柱，实时监测倾角并联动 body_box。"""
             spd = self._leg_speed if speed_m_s is None else float(speed_m_s)
             start = {n: float(self._leg_cmd[n]) for n in LEG_NAMES}
             target = {n: clamp(float(desired[n]), LEG_MIN_M, LEG_MAX_M) for n in LEG_NAMES}
-            aux_start = float(self._aux_cmd)
-            aux_dst = aux_start if aux_target is None else clamp(float(aux_target), AUX_MIN_M, AUX_MAX_M)
-            max_delta = max(
-                max(abs(target[n] - start[n]) for n in LEG_NAMES),
-                abs(aux_dst - aux_start),
-            )
+            max_delta = max(abs(target[n] - start[n]) for n in LEG_NAMES)
             # 余弦 S 曲线峰值速度为平均速度的 pi/2 倍，确保峰值不超出关节限速 0.22 m/s
             duration = max_delta / max(min(spd, 0.135), 0.02)
             t0_sim = self._sim_now()
@@ -533,7 +516,6 @@ def main() -> None:
                     n: start[n] + (target[n] - start[n]) * s_curve
                     for n in LEG_NAMES
                 }
-                self._aux_cmd = aux_start + (aux_dst - aux_start) * s_curve
                 self._publish_legs()
                 self._publish_drive(True, wall_press_vx, 0.0, 0.0, enabled_wheels)
                 rclpy.spin_once(self, timeout_sec=0.02)
@@ -715,7 +697,6 @@ def main() -> None:
                 wall_press_vx=0.0,
                 telemetry=telemetry,
                 wait_odom_settle=False,
-                aux_target=AUX_STOW_M,
             )
             self._log_stage_diag('L1->L2 2/6', edge, telemetry)
 
@@ -733,7 +714,6 @@ def main() -> None:
                 enabled_wheels=LEG_NAMES,
                 telemetry=telemetry,
                 wait_odom_settle=True,
-                aux_target=AUX_STOW_M,
             )
             self._log_stage_diag('L1->L2 3/6', edge, telemetry)
 
@@ -747,14 +727,13 @@ def main() -> None:
                 enabled_wheels=FRONT_LEGS,
                 telemetry=telemetry,
                 wait_odom_settle=True,
-                aux_target=AUX_STOW_M,
             )
             self._log_stage_diag('L1->L2 4/6', edge, telemetry)
 
-            # 5. 四轮单向同向推进使 rl/rr 与中置 aux_leg 深入 L2，压实 rl/rr 并微伸 aux_leg 撑台
+            # 5. 四轮单向同向推进使 rl/rr 与底盘被动辅助小轮深入 L2，落平前腿使后轮与被动小轮共同压实 L2
             self._phase = 'push_rear_onto_l2'
             self.get_logger().info(
-                f'[L1->L2 5/6] 协同推进使 rl/rr 与中置第 5 腿进入 L2 (s={S_REAR_ON_M:+.3f}) 并微伸 aux 撑台'
+                f'[L1->L2 5/6] 协同推进使 rl/rr 与底盘被动辅助小轮进入 L2 (s={S_REAR_ON_M:+.3f}) 并落平压实'
             )
             self._drive_to_s(
                 edge, S_REAR_ON_M, target_t, LEG_NAMES,
@@ -766,23 +745,25 @@ def main() -> None:
                 settle_sec=0.40,
                 enabled_wheels=REAR_LEGS,
                 telemetry=telemetry,
-                aux_target=AUX_SUPPORT_M,
             )
             self._log_stage_diag('L1->L2 5/6', edge, telemetry)
 
-            # 6. 回收最后两腿 (fl/fr) 至零位（aux_leg + rl/rr + 车尾小轮三排支点稳托居中重心），驶入 L2 后收回 aux_leg
+            # 6. 回收最后两腿 (fl/fr) 至 +12 mm 越沿净空位（被动辅助小轮 + rl/rr + 车尾小轮三排支点自然稳托居中重心），
+            #    后轮推进全车进入 L2 后再将 fl/fr 柔和落平至 0.0 m
             self._phase = 'retract_front_and_enter_l2'
-            self.get_logger().info(f'[L1->L2 6/6] 回收前两腿 (fl/fr -> 0.0 m)，由中置第 5 腿+后轮托稳驶入 L2 (s={l2_safe_s:+.3f})')
+            self.get_logger().info(
+                f'[L1->L2 6/6] 回收前两腿 (fl/fr -> {LEG_RETRACT_CLEAR_M:+.3f} m 留越沿净空)，'
+                f'由被动辅助小轮+后轮托稳驶入 L2 (s={l2_safe_s:+.3f}) 后落平'
+            )
             self._ramp_legs(
-                {n: 0.0 for n in LEG_NAMES},
+                {'fl': LEG_RETRACT_CLEAR_M, 'fr': LEG_RETRACT_CLEAR_M, 'rl': 0.0, 'rr': 0.0},
                 speed_m_s=leg_speed,
                 settle_sec=0.45,
                 enabled_wheels=REAR_LEGS,
                 telemetry=telemetry,
-                aux_target=AUX_SUPPORT_M,
             )
             self._drive_to_s(
-                edge, l2_safe_s, target_t, LEG_NAMES,
+                edge, l2_safe_s, target_t, REAR_LEGS,
                 speed=drive_speed, tol_s=0.025, allow_lateral_corr=True, telemetry=telemetry,
             )
             self._ramp_legs(
@@ -792,7 +773,6 @@ def main() -> None:
                 enabled_wheels=LEG_NAMES,
                 telemetry=telemetry,
                 wait_odom_settle=False,
-                aux_target=AUX_STOW_M,
             )
             self._sleep_sim(0.35, keep_drive_active=False)
             self._publish_drive(False)
@@ -836,43 +816,24 @@ def main() -> None:
 
             self._sync_body_box(compute_climb_body_box({n: LEG_EXTEND_CLEAR_M for n in LEG_NAMES}))
 
-            # 1. L2 台沿内侧先微伸中置第 5 腿 aux_leg 撑台，再送前轮 fl/fr 探出台沿悬空（aux_leg 仍留 L2 内 3.7 cm 托稳居中重心）
+            # 1. 送前轮 fl/fr 探出台沿悬空（底盘腹下被动辅助小轮仍留 L2 内 3.7 cm 自然托稳居中重心）
             self._phase = 'extend_front_over_edge'
-            self.get_logger().info(f'[L2->L1 1/5] 中置第 5 腿撑台，送前轮 fl/fr 探出台沿 (s={S_FRONT_OFF_M:+.3f})')
-            self._ramp_legs(
-                {n: 0.0 for n in LEG_NAMES},
-                speed_m_s=leg_speed,
-                settle_sec=0.20,
-                enabled_wheels=LEG_NAMES,
-                telemetry=telemetry,
-                wait_odom_settle=False,
-                aux_target=AUX_SUPPORT_M,
-            )
+            self.get_logger().info(f'[L2->L1 1/5] 被动辅助小轮托台，送前轮 fl/fr 探出台沿 (s={S_FRONT_OFF_M:+.3f})')
             self._drive_to_s(
                 edge, S_FRONT_OFF_M, target_t, LEG_NAMES,
                 speed=min(drive_speed, 0.10), tol_s=0.012, telemetry=telemetry, monotone_sign=-1,
             )
             self._log_stage_diag('L2->L1 1/5', edge, telemetry)
 
-            # 2. 伸出前两腿 fl/fr 稳稳撑住 L1 顶面，随即收回中置 aux_leg 防过沿挂边
+            # 2. 伸出前两腿 fl/fr 稳稳撑住 L1 顶面（微抬 2 mm 卸载被动辅助小轮压力防刮边）
             self._phase = 'lower_front_legs_to_l1'
-            self.get_logger().info(f'[L2->L1 2/5] 伸出前两腿 fl/fr -> {LEG_DESCEND_TOUCH_M:+.3f} m 落地 L1 并收回中置第 5 腿')
+            self.get_logger().info(f'[L2->L1 2/5] 伸出前两腿 fl/fr -> {LEG_DESCEND_TOUCH_M:+.3f} m 落地 L1 承重')
             self._ramp_legs(
                 {'fl': LEG_DESCEND_TOUCH_M, 'fr': LEG_DESCEND_TOUCH_M, 'rl': 0.0, 'rr': 0.0},
                 speed_m_s=leg_speed,
                 settle_sec=0.45,
                 enabled_wheels=REAR_LEGS,
                 telemetry=telemetry,
-                aux_target=AUX_SUPPORT_M,
-            )
-            self._ramp_legs(
-                {'fl': LEG_DESCEND_TOUCH_M, 'fr': LEG_DESCEND_TOUCH_M, 'rl': 0.0, 'rr': 0.0},
-                speed_m_s=leg_speed,
-                settle_sec=0.20,
-                enabled_wheels=LEG_NAMES,
-                telemetry=telemetry,
-                wait_odom_settle=False,
-                aux_target=AUX_STOW_M,
             )
             self._log_stage_diag('L2->L1 2/5', edge, telemetry)
 
@@ -962,7 +923,6 @@ def main() -> None:
                 enabled_wheels=LEG_NAMES,
                 telemetry=telemetry,
                 wait_odom_settle=bool(req.get('wait_odom_settle', True)),
-                aux_target=AUX_STOW_M,
             )
             self._publish_drive(False)
             self._sync_body_box(

@@ -378,7 +378,7 @@ ros2 param set /cloud_filter carrying_block true
 | 相对路径 | 职责 |
 | --- | --- |
 | [`worlds/nvwa_v3.sdf`](worlds/nvwa_v3.sdf) | 女娲补天竞技赛 V3 固定几何与地面标识（原点在场地中心，X 东、Y 北、Z 上） |
-| [`models/`](models/README.md) | 简化模型 `mid360.sdf`、标准 350 mm 物理刚体地石 `earth_block.sdf` 与真车 SW 分色模型 `r2_real/{r2_real.sdf, r2_real_3d.sdf, meshes/*.stl}`（2026-12-13 已按最新 `stl2` 更新 17 组网格，含 4 柱独立升降立柱、中置辅助轮腿 `aux_leg`、50 件新版天石夹爪机械臂与 3 关节可动地石夹爪） |
+| [`models/`](models/README.md) | 简化模型 `mid360.sdf`、标准 350 mm 物理刚体地石 `earth_block.sdf` 与真车 SW 分色模型 `r2_real/{r2_real.sdf, r2_real_3d.sdf, meshes/*.stl}`（2026-12-13 已按最新 `stl2` 更新 17 组网格，含 4 柱独立升降立柱、底盘腹下被动辅助爬升小轮 `aux_leg`（无第 5 电机不挡雷达）、50 件新版天石夹爪机械臂与 3 关节可动地石夹爪） |
 | [`config/field_bridge.yaml`](config/field_bridge.yaml) | Gazebo ↔ ROS 2 基础话题桥接（含地石时由 `field.launch.py` 自动追加夹爪 3 关节与各块地石 `odom/state/attach/detach` 桥接） |
 | [`config/mid360_fastlio.yaml`](config/mid360_fastlio.yaml) | 功能 4 / 5 中 FAST-LIO2 的话题、点云滤波与零外参配置 |
 | [`config/sim_lio_nav.rviz`](config/sim_lio_nav.rviz) / [`config/pcd_viewer.rviz`](config/pcd_viewer.rviz) | 3D 点云导航综合视图（`/prior_pcd_map` + `/Laser_map` + `/cloud_registered` + `/map`） / `view_pcd.py` 回看视图 |

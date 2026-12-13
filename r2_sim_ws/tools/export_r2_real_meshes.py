@@ -14,9 +14,10 @@
 自动清洗项：
 - 剔除机械自带的未更新雷达与旧支架（`mid-360` / `mid360`），由 SDF/launch 统一参数化控制；
 - 剔除装配体参考天石样品（`SKY-1`）；
+- 剔除中置第 5 腿的升降立柱、齿条、顶部限位、上下 5 号固定滑车及 3508 驱动电机传动件（2026-12-13 用户确认拆除中置升降腿与电机，仅保留底盘腹下的 85 全向支撑轮作被动辅助爬升支撑轮）；
 - 剔除旧版车外悬浮散件与 `< 10 mm` 的细碎螺丝/垫片；
-- 将新版中置第 5 根 `小辅助轮腿` 单独导出为 `aux_leg.stl`，默认将轮底从 SW 下探态收平至 `+6.0 mm`
-  （与后万向轮离地高度齐平，避免平地巡航视觉穿地）。
+- 将底部 85 全向辅助爬升支撑轮单独导出为 `aux_leg.stl`，默认将轮底从 SW 下探态收平至 `+6.0 mm`
+  （与后万向轮离地高度齐平，高度仅 `Z ∈ [+6, +91] mm`，完全位于底盘大玻纤板下方且不遮挡雷达）。
 """
 
 from __future__ import annotations
@@ -169,8 +170,15 @@ def main() -> None:
     buckets: dict[str, list[np.ndarray]] = {}
     skipped_lidar = 0
     skipped_sky = 0
+    skipped_aux_drive = 0
     skipped_outlier = 0
     skipped_small = 0
+
+    aux_drive_root_keys = (
+        '3508电机-1', '10x20x13涨紧套', '滑车升降圆柱齿轮',
+        '滑车旁3508固定板', '滑车驱动3508固定打印件', '远侧3508固定板',
+    )
+    aux_column_keys = ('滑车铝管', '滑车齿条', '顶部限位')
 
     arm_base_keys = (
         '关节电机固定', '宇树关节电机', '交叉滚子轴承固定', '大臂关节垫片',
@@ -194,6 +202,16 @@ def main() -> None:
         # 2. 剔除机械臂末端夹持演示用的参考天石块 SKY-1.STL
         if 'sky-1' in low_name or name.endswith('SKY.STL'):
             skipped_sky += 1
+            continue
+        # 2b. 按 2026-12-13 用户确认：剔除中置第 5 腿的立柱/齿条/限位、上下 5 号固定滑车及 3508 驱动电机传动件
+        #     （仅保留底部 85 全向支撑轮与固定座作为被动辅助爬升支撑轮；四根主升降腿均含“带滑车升降”不受影响）
+        if (
+            '上层固定滑车-5' in name
+            or '下层固定滑车第二版-5' in name
+            or ('带滑车升降' not in name and any(k in name for k in aux_drive_root_keys))
+            or ('小辅助轮腿' in name and any(k in name for k in aux_column_keys))
+        ):
+            skipped_aux_drive += 1
             continue
 
         v_mm = read_binary_stl_verts(p)
@@ -250,12 +268,12 @@ def main() -> None:
             group = 'chassis'
         buckets.setdefault(group, []).append(vb)
 
-    # 中置小辅助轮腿默认收平至离地 +6.0 mm，避免平地巡航视觉穿地
+    # 底盘腹下 85 全向辅助爬升支撑轮默认收平至离地 +6.0 mm，避免平地巡航视觉穿地
     if 'aux_leg' in buckets and not args.keep_aux_leg_raw_z:
         aux_min_z = min(float(v[:, 2].min()) for v in buckets['aux_leg'])
         dz = AUX_LEG_TARGET_CLEARANCE_M - aux_min_z
         if abs(dz) > 1e-4:
-            print(f'中置小辅助轮腿原轮底 Z={aux_min_z*1000:+.1f} mm → 自动上收 {dz*1000:+.1f} mm 至 +{AUX_LEG_TARGET_CLEARANCE_M*1000:.1f} mm 齐平后万向轮')
+            print(f'底部辅助爬升支撑轮原轮底 Z={aux_min_z*1000:+.1f} mm → 自动上收 {dz*1000:+.1f} mm 至 +{AUX_LEG_TARGET_CLEARANCE_M*1000:.1f} mm 齐平后万向轮')
             buckets['aux_leg'] = [v + np.array([0.0, 0.0, dz]) for v in buckets['aux_leg']]
 
     # 生成折叠态大臂组
@@ -284,7 +302,7 @@ def main() -> None:
 
     print(
         f'输入零件: {len(stls)} 个（剔除旧雷达/支架 {skipped_lidar} 个、参考天石 {skipped_sky} 个、'
-        f'车外散件 {skipped_outlier} 个、碎螺丝 {skipped_small} 个）'
+        f'中置辅助腿立柱与电机滑车 {skipped_aux_drive} 个、车外散件 {skipped_outlier} 个、碎螺丝 {skipped_small} 个）'
     )
     total_tris = 0
     total_bytes = 0

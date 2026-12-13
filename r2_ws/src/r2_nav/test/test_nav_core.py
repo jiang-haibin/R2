@@ -418,15 +418,16 @@ class TestSimRobotModelVisual(unittest.TestCase):
         self.assertNotIn('caster_right_collision', col_names)
         self.assertIn('chassis_collision', col_names)
 
-        # 验证新版 stl2：右侧固连夹爪 2 个对开夹指 + 四角升降主立柱 4 个 + 中置第 5 腿 aux_leg 共 7 个 prismatic 关节
+        # 验证新版 stl2：右侧固连夹爪 2 个对开夹指 + 四角升降主立柱 4 个共 6 个 prismatic 关节（中置被动辅助小轮无升降关节）
         pris_joints = {j.get('name') for j in root.findall('.//joint[@type="prismatic"]')}
         self.assertEqual(
             pris_joints,
             {
-                'aux_leg_joint', 'claw_finger_pos_x_joint', 'claw_finger_neg_x_joint',
+                'claw_finger_pos_x_joint', 'claw_finger_neg_x_joint',
                 'fl_leg_joint', 'fr_leg_joint', 'rl_leg_joint', 'rr_leg_joint',
             },
         )
+        self.assertIn('aux_support_wheel_collision', col_names)
         self.assertEqual(root.find('.//joint[@name="claw_lift_joint"]').get('type'), 'fixed')
         import sim_manipulator
         dj_xml = sim_manipulator.render_detachable_joints_xml(['earth_block_1', 'earth_block_2'])
@@ -1227,31 +1228,37 @@ class TestSimRobotModelVisual(unittest.TestCase):
             self.assertLessEqual(float(j.findtext('./axis/limit/lower')), -0.39)
             self.assertEqual(joints[f'{leg}_steer_joint'].findtext('parent'), f'{leg}_leg_link')
             self.assertIn(f'/sim/legs/{leg}/cmd', sdf_text)
-        j_aux = joints.get('aux_leg_joint')
-        self.assertIsNotNone(j_aux, '缺少第 5 根中置辅助腿 aux_leg_joint')
-        self.assertEqual(j_aux.get('type'), 'prismatic')
-        self.assertLessEqual(float(j_aux.findtext('./axis/limit/lower')), -0.25)
-        self.assertIn('/sim/legs/aux/cmd', sdf_text)
+        self.assertIsNone(joints.get('aux_leg_joint'), '已取消第 5 腿齿轮升降，不应再存在 aux_leg_joint')
+        self.assertNotIn('/sim/legs/aux/cmd', sdf_text)
 
-        # 新版 stl2 居中重心校验：空载/单石/双石均稳落于四舵轮 [-0.1865,+0.1865] 与五腿跨台 [-0.343,+0.088] 正中
+        # 新版 stl2 居中重心与被动辅助小轮校验：空载/单石/双石均稳落于四舵轮 [-0.1865,+0.1865] 与跨台支点 [-0.343,+0.088] 正中
         chassis_link = next(lk for lk in root.findall('.//link') if lk.get('name') == 'chassis_link')
-        aux_link = next(lk for lk in root.findall('.//link') if lk.get('name') == 'aux_leg_link')
+        aux_col = next(
+            (c for c in chassis_link.findall('./collision') if c.get('name') == 'aux_support_wheel_collision'),
+            None,
+        )
+        self.assertIsNotNone(aux_col, 'chassis_link 缺少固连被动辅助小轮碰撞球 aux_support_wheel_collision')
+        aux_pose = [float(v) for v in aux_col.findtext('./pose').split()]
+        aux_r = float(aux_col.findtext('./geometry/sphere/radius'))
+        self.assertAlmostEqual(aux_pose[0], sim_climber.AUX_WHEEL_X_M, places=3)
+        # 被动辅助小轮留 2~5 mm 离地间隙，平地不抢四舵轮抓地力，跨台微倾 <1° 即稳压承重
+        self.assertGreaterEqual(aux_pose[2] - aux_r, 0.002)
+        self.assertLessEqual(aux_pose[2] - aux_r, 0.005)
         c_mass = float(chassis_link.findtext('./inertial/mass'))
         c_x = float(chassis_link.findtext('./inertial/pose').split()[0])
-        a_mass = float(aux_link.findtext('./inertial/mass'))
-        a_x = float(aux_link.findtext('./inertial/pose').split()[0])
         other_mass = 4.6 + 0.9 + 0.265  # 四腿总成 + 夹爪 + MID-360
         for block_mass in (0.0, 1.2, 2.4):
-            x_cg = (c_mass * c_x + a_mass * a_x) / (c_mass + a_mass + other_mass + block_mass)
+            x_cg = (c_mass * c_x) / (c_mass + other_mass + block_mass)
             self.assertLess(abs(x_cg), 0.05, f'block={block_mass}kg 质心未保持居中')
             self.assertGreater(x_cg, -sim_climber.WHEEL_X_M + 0.05, f'block={block_mass}kg 平地抬底盘有后仰风险')
-            self.assertLess(x_cg, sim_climber.AUX_LEG_X_M - 0.05, f'block={block_mass}kg 跨台收前轮有前栽风险')
+            self.assertLess(x_cg, sim_climber.AUX_WHEEL_X_M - 0.05, f'block={block_mass}kg 跨台收前轮有前栽风险')
 
-        # 3. field_bridge.yaml 含五腿桥接话题
+        # 3. field_bridge.yaml 含四主腿桥接话题且无第 5 电机话题
         bridge = yaml.safe_load((SIM_WS_DIR / 'config/field_bridge.yaml').read_text(encoding='utf-8'))
         topics = {item['ros_topic_name'] for item in bridge}
-        for leg in ('fl', 'fr', 'rl', 'rr', 'aux'):
+        for leg in ('fl', 'fr', 'rl', 'rr'):
             self.assertIn(f'/sim/legs/{leg}/cmd', topics)
+        self.assertNotIn('/sim/legs/aux/cmd', topics)
 
         # 4. sim_climber 四边通用坐标往返、目标朝向、速度方向、平滑斜坡与动态包络盒校验
         for edge, expected_deg in (('west', 180.0), ('east', 0.0), ('south', -90.0), ('north', 90.0)):
