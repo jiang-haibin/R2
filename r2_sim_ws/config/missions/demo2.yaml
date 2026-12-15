@@ -1,0 +1,379 @@
+# ==============================================================================
+# 任务名称：demo2.yaml — 起点进场 -> L1 抓两个直放 L2 西南绿框 -> 物理上 L2 执行 L2 台上任务 -> 下回 L1
+#
+# 功能说明（适配 2026-12-14 路线 A 默认模型：中前雷达 +16 cm / 50 cm / 10° + F2 夹爪朝上平躺臂 + 小轮 +2 mm）：
+#   阶段 1（起点到 L1）：红方地面启动区 (-4.35, -5.15) 离框 -> 绕西廊至西坡底 -> 锁 yaw=0° 侧爬 9.73° 西坡
+#                        -> 过 1.00 m 窄口进入 L1 -> 切封口 L1.yaml 降速；
+#   阶段 2（L1 抓两个直放 L2 上）：R1 紧叠递送 [earth_block_1, earth_block_2] 至西交接区东缘 -> 正交精对位零位不抬底盘一把抓两块
+#                        -> 退至西廊中线转正 yaw=+90° -> 四柱同步抬底盘越沿 (340/325 mm)
+#                        -> 贴 L2 西壁 (x=-1.769, y=-1.25) 双块直落 L2 西南绿框 (-1.25, -1.25) 建成 2 层红地基（顶高 1.600 m）
+#                        -> 退回西廊中线四柱平稳降回 L1 台面；
+#   阶段 3（四柱物理上 L2 + L2 台上任务 + 镜像下回 L1）：
+#                        -> 沿 L1 西廊北移至 L2 西沿中段 (-2.04, 0.00, yaw=180°) -> 四柱真实物理跨上 300 mm 台阶登 L2
+#                        -> 切 L2.yaml 限速 -> L2 刚登台基线静置 + 绕中央柱巡视（西北/北/东北/东/东南/南中段，全程显式避让西南 2 层塔）
+#                        -> 返回 L2 西沿内侧 (-1.05, 0.00, yaw=180°) 镜像四柱物理下回 L1 并切回 L1.yaml 收尾。
+#
+# 运行：
+#   bash ~/r2_sim_ws/scripts/run_mission.sh --mission ~/r2_sim_ws/config/missions/demo2.yaml --keep-open
+# ==============================================================================
+
+name: "红方全流程demo2：起点 -> L1抓双石直放L2 -> 物理上L2完成台面任务 -> 下回L1"
+description: "路线 A 默认模型 (+16cm/50cm/10° + F2 平躺臂) + Prior-Map FAST-LIO2：全程真雷达零真值闭环，串联进场爬坡、L1 一抓双放 L2 西南绿框、四柱物理登 L2 避塔巡视与下台"
+version: 1
+
+sim:
+  robot_model: r2_real_3d
+  localization: prior_fastlio
+  prior_pcd: maps/field.pcd
+  initial_map: maps/ground.yaml
+  use_stvl: false
+  spawn:
+    x: -4.35
+    y: -5.15
+    surface_z: 0.0
+    yaw_deg: 90.0
+  lidar:
+    x: 0.16
+    y: 0.0
+    height: 0.50
+    pitch_deg: 10.0
+  chassis:
+    arm_folded: true
+    with_block: false
+    caster_collision: true
+  blocks:
+    - name: earth_block_1
+      spawn_on_start: false
+      color: red
+    - name: earth_block_2
+      spawn_on_start: false
+      color: red
+
+control:
+  settle_sec: 1.0
+  default_timeout_sec: 60.0
+  climb_speed: 0.32
+  shift_speed: 0.22
+
+steps:
+  # ==================== 阶段 1：红方地面起点 -> 绕西坡 -> 9.73° 侧爬 -> 过 1m 窄口入 L1 ====================
+  - type: leave_box
+    name: "1_启动区直线离框"
+    target_y: -4.75
+    timeout_sec: 12.0
+
+  - type: nav_to
+    name: "2_地面绕行至西坡底并转正yaw=0°"
+    x: -3.50
+    y: 3.30
+    yaw_deg: 0.0
+
+  - type: climb_ramp
+    name: "3_锁yaw=0°四舵轮侧爬9.73°西坡至传递区"
+    target_x: -3.50
+    target_y: -1.30
+    yaw_deg: 0.0
+    speed: 0.32
+    mid_hold_sec: 0.0
+
+  - type: shift_to
+    name: "4_锁yaw=0°过1.00m窄口进入L1"
+    target_x: -2.25
+    target_y: -1.30
+    yaw_deg: 0.0
+    speed: 0.25
+
+  - type: switch_map
+    name: "5_切封口L1静态图并清空代价地图"
+    map: maps/L1.yaml
+
+  - type: set_speed
+    name: "6_L1台上限速0.50m/s"
+    max_vel_xy: 0.50
+    max_vel_theta: 1.10
+
+  # ==================== 阶段 2：L1 交接区抓两个（双叠红地石）-> 贴 L2 西壁四柱抬底盘直放 L2 西南绿框 ====================
+  - type: deliver_block
+    name: "7_R1双地基上下紧叠运至西交接区东缘"
+    blocks: [earth_block_1, earth_block_2]
+    x: -3.20
+    y: -1.30
+    z: 0.78
+    yaw_deg: 0.0
+
+  - type: shift_to
+    name: "8_交接区外转正朝南(-90°正交对齐)"
+    target_x: -2.35
+    target_y: -1.30
+    yaw_deg: -90.0
+    speed: 0.22
+
+  - type: shift_to
+    name: "9_贴边正交伸爪对准双叠地石"
+    target_x: -2.72
+    target_y: -1.30
+    yaw_deg: -90.0
+    speed: 0.14
+    tol_xy_m: 0.015
+    tol_yaw_deg: 1.0
+
+  - type: wait
+    name: "10_停稳0.8s等待定位收敛"
+    sec: 0.8
+
+  - type: shift_to
+    name: "11_抓前二次微精修对正双石中心"
+    target_x: -2.72
+    target_y: -1.30
+    yaw_deg: -90.0
+    speed: 0.10
+    tol_xy_m: 0.010
+    tol_yaw_deg: 0.8
+
+  - type: grab_block
+    name: "12_不抬底盘零位跨夹一把抓起两块地石"
+    blocks: [earth_block_1, earth_block_2]
+    stack_count: 2
+    tol_xy_m: 0.16
+    tol_yaw_deg: 20.0
+    cruise_lift_m: 0.0
+
+  - type: shift_to
+    name: "13_锁yaw=-90°直退至西廊中线脱离西挡边"
+    target_x: -2.25
+    target_y: -1.25
+    yaw_deg: -90.0
+    speed: 0.18
+
+  - type: shift_to
+    name: "14_西廊中线转正yaw=+90°(右爪朝东面向L2西壁)"
+    target_x: -2.25
+    target_y: -1.25
+    yaw_deg: 90.0
+    speed: 0.18
+    tol_xy_m: 0.020
+    tol_yaw_deg: 1.5
+
+  - type: lift_claw
+    name: "15_四柱同步抬升底盘越过L2台沿(约340mm)"
+    support_top_z: 0.90
+    clearance_m: 0.04
+
+  - type: shift_to
+    name: "16_低速贴近L2西壁(右腿立柱留2.0cm隙,x=-1.769)"
+    target_x: -1.769
+    target_y: -1.25
+    yaw_deg: 90.0
+    speed: 0.10
+    tol_xy_m: 0.012
+    tol_yaw_deg: 0.8
+
+  - type: wait
+    name: "17_落前停稳0.8s追平定位滞后"
+    sec: 0.8
+
+  - type: shift_to
+    name: "18_西壁贴边二次微精修(tol=8mm)"
+    target_x: -1.769
+    target_y: -1.25
+    yaw_deg: 90.0
+    speed: 0.08
+    tol_xy_m: 0.008
+    tol_yaw_deg: 0.6
+
+  - type: place_block
+    name: "19_底盘微降双块直落L2西南绿框(-1.25,-1.25)"
+    layer: 1
+    support_top_z: 0.90
+    target_x: -1.25
+    target_y: -1.25
+    clearance_m: 0.025
+    auto_stack: true
+
+  - type: shift_to
+    name: "20_保持高抬张爪低速直退回西廊中线脱离西南石塔"
+    target_x: -2.25
+    target_y: -1.25
+    yaw_deg: 90.0
+    speed: 0.12
+
+  - type: lift_claw
+    name: "21_四柱同步平稳降回L1台面(0.0m)"
+    lift_m: 0.0
+
+  # ==================== 阶段 3：对正 L2 西沿 -> 四柱真实物理跨上 L2 ====================
+  - type: shift_to
+    name: "22_沿西廊北移至L2西沿中段并转正反面yaw=180°"
+    target_x: -2.04
+    target_y: 0.00
+    yaw_deg: 180.0
+    speed: 0.22
+    tol_xy_m: 0.020
+    tol_yaw_deg: 1.5
+
+  - type: climb_l2
+    name: "23_四柱真实物理顶升跨上L2(300mm台阶)"
+    edge: west
+    along: 0.0
+    l2_safe_s: 0.58
+    leg_speed: 0.16
+    drive_speed: 0.13
+    timeout_sec: 75.0
+
+  - type: switch_map
+    name: "24_切L2静态图并清空代价地图"
+    map: maps/L2.yaml
+
+  - type: set_speed
+    name: "25_L2台面限速0.40m/s"
+    max_vel_xy: 0.40
+    max_vel_theta: 1.00
+
+  # ==================== 阶段 4：L2 台上任务（避开西南 2 层石塔绕柱巡检与静置观测 + 下回 L1） ====================
+  - type: wait
+    name: "26_刚上L2西沿静置1.5s基线观测"
+    sec: 1.5
+
+  - type: shift_to
+    name: "27_L2西北角巡检(朝向中央柱)"
+    target_x: -0.85
+    target_y: 0.85
+    yaw_deg: -45.0
+    speed: 0.24
+    tol_xy_m: 0.025
+    tol_yaw_deg: 2.0
+
+  - type: shift_to
+    name: "28_L2北中段巡检(面柱)"
+    target_x: 0.00
+    target_y: 0.88
+    yaw_deg: -90.0
+    speed: 0.24
+    tol_xy_m: 0.025
+    tol_yaw_deg: 2.0
+
+  - type: shift_to
+    name: "29_L2东北角巡检(面柱)"
+    target_x: 0.85
+    target_y: 0.85
+    yaw_deg: -135.0
+    speed: 0.24
+    tol_xy_m: 0.025
+    tol_yaw_deg: 2.0
+
+  - type: shift_to
+    name: "30_L2东中段巡检(面柱)"
+    target_x: 0.88
+    target_y: 0.00
+    yaw_deg: 180.0
+    speed: 0.24
+    tol_xy_m: 0.025
+    tol_yaw_deg: 2.0
+
+  - type: shift_to
+    name: "31_L2东南角巡检(面柱)"
+    target_x: 0.85
+    target_y: -0.85
+    yaw_deg: 135.0
+    speed: 0.24
+    tol_xy_m: 0.025
+    tol_yaw_deg: 2.0
+
+  - type: shift_to
+    name: "32_L2南中段观测刚建西南2层塔(安全距>0.75m)"
+    target_x: 0.05
+    target_y: -0.88
+    yaw_deg: 150.0
+    speed: 0.22
+    tol_xy_m: 0.025
+    tol_yaw_deg: 2.0
+
+  - type: shift_to
+    name: "33_经东南角东廊安全返航(绝不切角撞西南塔)"
+    target_x: 0.85
+    target_y: -0.85
+    yaw_deg: 135.0
+    speed: 0.24
+    tol_xy_m: 0.030
+    tol_yaw_deg: 2.0
+
+  - type: shift_to
+    name: "34_经东中段北返"
+    target_x: 0.88
+    target_y: 0.00
+    yaw_deg: 180.0
+    speed: 0.24
+    tol_xy_m: 0.030
+    tol_yaw_deg: 2.0
+
+  - type: shift_to
+    name: "35_经东北角转入L2北廊"
+    target_x: 0.85
+    target_y: 0.85
+    yaw_deg: -135.0
+    speed: 0.24
+    tol_xy_m: 0.030
+    tol_yaw_deg: 2.0
+
+  - type: shift_to
+    name: "36_沿L2北中段西返(面柱防偏出北沿)"
+    target_x: 0.00
+    target_y: 0.88
+    yaw_deg: -90.0
+    speed: 0.24
+    tol_xy_m: 0.025
+    tol_yaw_deg: 2.0
+
+  - type: shift_to
+    name: "37_经西北角面柱回西区(锁中央柱防背柱退化)"
+    target_x: -0.85
+    target_y: 0.85
+    yaw_deg: -45.0
+    speed: 0.22
+    tol_xy_m: 0.025
+    tol_yaw_deg: 2.0
+
+  - type: shift_to
+    name: "38_沿L2西侧面柱南移至西中段(正视中央柱收敛定位)"
+    target_x: -0.98
+    target_y: 0.00
+    yaw_deg: 0.0
+    speed: 0.22
+    tol_xy_m: 0.020
+    tol_yaw_deg: 1.5
+
+  - type: shift_to
+    name: "39_西中段原地逆时针转正朝北(+90°绕开西南新塔盲区)"
+    target_x: -0.98
+    target_y: 0.00
+    yaw_deg: 90.0
+    speed: 0.16
+    tol_xy_m: 0.020
+    tol_yaw_deg: 1.5
+
+  - type: shift_to
+    name: "40_转正反面yaw=180°贴近L2西沿下台对正位"
+    target_x: -1.05
+    target_y: 0.00
+    yaw_deg: 180.0
+    speed: 0.16
+    tol_xy_m: 0.020
+    tol_yaw_deg: 1.5
+
+  - type: descend_l1
+    name: "41_辅助小轮留L2镜像四柱物理下回L1"
+    edge: west
+    along: 0.0
+    l1_exit_s: -0.65
+    leg_speed: 0.16
+    drive_speed: 0.13
+    timeout_sec: 75.0
+
+  - type: switch_map
+    name: "42_切回L1静态图并清空代价地图"
+    map: maps/L1.yaml
+
+  - type: set_speed
+    name: "43_恢复L1台上速度0.50m/s收尾"
+    max_vel_xy: 0.50
+    max_vel_theta: 1.10

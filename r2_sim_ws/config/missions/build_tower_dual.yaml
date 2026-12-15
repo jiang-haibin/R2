@@ -31,9 +31,9 @@ sim:
     surface_z: 0.0
     yaw_deg: 90.0
   lidar:
-    x: 0.0
+    x: 0.16
     y: 0.0
-    height: 0.44
+    height: 0.50
     pitch_deg: 10.0
   chassis:
     arm_folded: true

@@ -7,8 +7,8 @@
          +Y = 左侧 R2 机械臂（新版 50 件含完整天石旋转夹爪，宇树肩关节约 (+0.002, +0.2218, +0.3145) m）
          -Y = 右侧地块夹爪（右沿 -0.408 m，可选 350 mm 抱持地石）
        注：导出网格已剔除机械自带的 9 个旧前装雷达/支架件、1 个 SKY-1 参考天石，以及中置第 5 腿的齿轮/电机/滑车/长立柱（109 件），仅保留底盘腹下被动 85 全向辅助爬升小轮 aux_leg.stl（高 7–91 mm，不挡激光）。
-       默认 MID-360 安装（2026-12-12 确认）：正装居中 (0.0, 0.0, 0.44 m)、向 +X 俯倾 10°；
-       并可通过 lidar_mount:=front 一键切回前横梁 (+0.275, 0.0, 0.40 m, 15°) 兜底方案。
+       默认 MID-360 安装（2026-12-14 路线 A 确认）：不动臂 F1 平躺 + 中前正装 (+0.16, 0.0, 0.50 m)、向 +X 俯倾 10°；
+       并可通过 lidar_mount:=center / front 一键切回历史居中 (44 cm/10°) 或前横梁 (40 cm/15°) 对照方案。
        注：livox_mid360_gz_sim 插件会自动跳过本模型 collision，故本模型采用纯视觉真实 STL 网格
        + 平面理想底盘，保持与 MCU、Nav2、FAST-LIO2 及真值评测工具 100% 兼容。 -->
   <model name="r2_real" canonical_link="chassis_link">
@@ -107,8 +107,8 @@
         </material>
       </visual>
       <visual name="r2_aux_wheel_mount">
-        <pose>0.0876 0.0 0.124 0 0 0</pose>
-        <geometry><box><size>0.036 0.036 0.072</size></box></geometry>
+        <pose>0.0876 0.0 0.1235 0 0 0</pose>
+        <geometry><box><size>0.036 0.036 0.073</size></box></geometry>
         <material>
           <ambient>0.55 0.58 0.62 1</ambient>
           <diffuse>0.68 0.71 0.75 1</diffuse>

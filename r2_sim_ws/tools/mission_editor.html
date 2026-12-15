@@ -330,6 +330,151 @@
       background: var(--blue-soft);
       box-shadow: inset 3px 0 0 var(--blue);
     }
+    .step-item.is-action {
+      flex-direction: column;
+      align-items: stretch;
+      border-color: #9be3d2;
+      background: #f5fdfa;
+      padding: 7px 9px 7px 7px;
+      gap: 6px;
+    }
+    .step-item.is-action.active {
+      border-color: var(--teal);
+      background: var(--teal-soft);
+      box-shadow: inset 3px 0 0 var(--teal);
+    }
+    .step-row-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      min-width: 0;
+    }
+    .action-import-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin: 0 0 10px;
+      padding: 8px 10px;
+      border: 1px solid #9be3d2;
+      border-radius: 10px;
+      background: linear-gradient(180deg, #f2fcf9 0%, #e7f8f3 100%);
+    }
+    .action-import-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+    .action-import-meta strong { font-size: 13px; color: #0a584c; }
+    .action-import-meta span { font-size: 11.5px; color: #2b6b61; }
+    .action-import-ops { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    .action-details {
+      border-top: 1px dashed #a7dfd1;
+      padding-top: 5px;
+      margin-left: 28px;
+    }
+    .action-details > summary,
+    .action-preview-details > summary {
+      list-style: none;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 12px;
+      font-weight: 600;
+      color: #0b6f5e;
+      padding: 2px 4px;
+      border-radius: 5px;
+      user-select: none;
+    }
+    .action-details > summary::-webkit-details-marker,
+    .action-preview-details > summary::-webkit-details-marker { display: none; }
+    .action-details > summary::before,
+    .action-preview-details > summary::before {
+      content: "▸";
+      display: inline-block;
+      font-size: 11px;
+      transition: rotate .18s ease;
+    }
+    .action-details[open] > summary::before,
+    .action-preview-details[open] > summary::before { rotate: 90deg; }
+    .action-details > summary:hover,
+    .action-preview-details > summary:hover { background: rgba(15, 139, 118, .10); }
+    .action-details::details-content,
+    .action-preview-details::details-content {
+      interpolate-size: allow-keywords;
+      overflow: clip;
+      contain: layout;
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .action-details::details-content,
+      .action-preview-details::details-content {
+        transition: block-size .2s ease, content-visibility .2s allow-discrete;
+      }
+    }
+    .action-sublist {
+      list-style: none;
+      margin: 6px 0 2px;
+      padding: 0;
+      display: grid;
+      gap: 4px;
+    }
+    .action-subrow {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      width: 100%;
+      text-align: left;
+      padding: 4px 7px;
+      min-height: 28px;
+      border-radius: 6px;
+      border: 1px solid #d5ece6;
+      background: rgba(255, 255, 255, .88);
+      font-size: 12px;
+      color: var(--ink);
+    }
+    .action-subrow:hover { border-color: var(--teal); background: #fff; }
+    .action-subrow.sub-active {
+      border-color: var(--blue);
+      background: var(--blue-soft);
+      box-shadow: inset 2px 0 0 var(--blue);
+    }
+    .sub-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .sub-main { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 1px; }
+    .sub-name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .sub-meta { font: 11px var(--mono); color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .action-lib-list {
+      display: grid;
+      gap: 9px;
+      max-height: 54vh;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+    .action-lib-card {
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 10px 12px;
+      background: #fff;
+      display: grid;
+      gap: 6px;
+    }
+    .action-lib-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .action-lib-title { font-size: 13.5px; font-weight: 700; color: var(--ink); }
+    .action-lib-file { font: 11.5px var(--mono); color: var(--teal); margin-top: 2px; }
+    .action-lib-desc { font-size: 12px; color: var(--sub); line-height: 1.45; }
     .step-pin {
       width: 24px;
       height: 24px;
@@ -606,6 +751,7 @@
       <div class="top-actions">
         <label for="preset-select" class="visually-hidden">选择预设任务模板</label>
         <select id="preset-select" aria-label="选择预设任务模板">
+          <option value="demo2_blocks">预设：demo2_blocks.yaml（7块YAML动作集成：起点→L1抓双放L2→上L2巡检→下L1）</option>
           <option value="build_tower_dual">预设：build_tower_dual.yaml（双地基叠运→夹中间一抓双搭2层塔，20步）</option>
           <option value="climb_l2_quick">预设：climb_l2_quick.yaml（L1 ↔ L2 四柱物理双向跨台快速验收，8步）</option>
           <option value="build_tower">预设：build_tower.yaml（单块双轮取石 + L1双层叠红石塔，28步）</option>
@@ -615,6 +761,7 @@
           <option value="stress">预设：stress.yaml（L1 两圈连续巡航重定位压测）</option>
           <option value="ramp_hold_only">预设：仅西坡侧爬 + 坡中驻停 2 秒测溜坡</option>
         </select>
+        <button type="button" id="btn-import-action-top" class="btn-teal">导入整个动作</button>
         <button type="button" id="btn-open-file">打开本地 YAML</button>
         <input type="file" id="file-input" accept=".yaml,.yml,text/yaml,text/plain" class="visually-hidden">
         <button type="button" id="btn-paste-yaml">粘贴导入</button>
@@ -692,11 +839,20 @@
 
       <!-- 面板 1：任务步骤 -->
       <section id="panel-steps" class="tab-panel" role="tabpanel" aria-labelledby="tab-steps">
-        <div class="add-row" aria-label="快速插入任务步骤">
+        <div class="action-import-bar" aria-label="动作积木集成导入区">
+          <div class="action-import-meta">
+            <strong>动作积木集成（YAML 整体导入）</strong>
+            <span id="action-bar-summary">整块导入 config/missions/action/*.yaml，保持折叠不拆散，支持随时点开看具体</span>
+          </div>
+          <div class="action-import-ops">
+            <button type="button" id="btn-import-action" class="btn-teal btn-sm">导入整个动作…</button>
+            <input type="file" id="action-file-input" accept=".yaml,.yml,text/yaml,text/plain" class="visually-hidden">
+          </div>
+        </div>
+
+        <div class="add-row" aria-label="快速插入单步原子指令">
           <button type="button" data-add="nav_to">+ 导航点</button>
           <button type="button" data-add="climb_ramp">+ 爬坡</button>
-          <button type="button" data-add="climb_l2">+ 上L2</button>
-          <button type="button" data-add="descend_l1">+ 下L1</button>
           <button type="button" data-add="shift_to">+ 直线平移</button>
           <button type="button" data-add="deliver_block" class="btn-block">+ 递送地石</button>
           <button type="button" data-add="grab_block" class="btn-block">+ 抓取地石</button>
@@ -808,7 +964,8 @@
             <div class="field"><label for="ld-p">前倾角 pitch_deg (°)</label><input type="number" id="ld-p" step="1" min="-45" max="45"></div>
           </div>
           <div class="chips" aria-label="快捷雷达外参">
-            <button type="button" data-lidar="44_10_center">居中 44 cm / 10°（当前仿真默认）</button>
+            <button type="button" data-lidar="50_10_mid_front">中前 +16 cm / 50 cm / 10°（路线A默认）</button>
+            <button type="button" data-lidar="44_10_center">居中 44 cm / 10°（历史对照）</button>
             <button type="button" data-lidar="40_15">前装 40 cm / 15°（旧默认/零改支架兜底）</button>
             <button type="button" data-lidar="45_15">前装 45 cm / 15°（高支架对照）</button>
             <button type="button" data-lidar="60_20">前装 60 cm / 20°（历史对照）</button>
@@ -914,6 +1071,27 @@
     </aside>
   </main>
 
+  <!-- 原生 <dialog> 导入整个动作（积木库）弹窗 -->
+  <dialog id="action-dialog" closedby="any" aria-labelledby="action-dlg-title">
+    <div class="dlg-head">
+      <h1 id="action-dlg-title">导入整个动作（YAML 集成积木库）</h1>
+      <button type="button" id="btn-close-action-dlg" class="btn-sm" aria-label="关闭动作库弹窗">关闭</button>
+    </div>
+    <div class="dlg-body">
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+        <label for="action-dir-input" class="visually-hidden">动作积木目录</label>
+        <input type="text" id="action-dir-input" style="flex:1;min-width:220px" autocorrect="off" autocapitalize="none" spellcheck="false" value="config/missions/action" placeholder="config/missions/action">
+        <button type="button" id="btn-refresh-actions" class="btn-sm">刷新动作库</button>
+        <button type="button" id="btn-pick-local-action" class="btn-sm">从本地选 YAML…</button>
+      </div>
+      <div id="action-dlg-status" style="font-size:12.5px;color:var(--sub)">选中任意动作将作为独立集成卡片（<code>type: include</code>）插入当前任务，默认收起、随时可点开看具体步骤。</div>
+      <div id="action-lib-list" class="action-lib-list" aria-label="可导入的动作积木列表"></div>
+    </div>
+    <div class="dlg-foot">
+      <button type="button" id="btn-done-action-dlg" class="btn-primary" autofocus>完成</button>
+    </div>
+  </dialog>
+
   <!-- 原生 <dialog> 粘贴导入弹窗 -->
   <dialog id="paste-dialog" closedby="any" aria-labelledby="paste-dlg-title">
     <div class="dlg-head">
@@ -939,6 +1117,33 @@
 
     // ==================== 1. 预设任务模板 ====================
     const PRESETS = {
+      demo2_blocks: {
+        fileName: 'demo2_blocks.yaml',
+        name: '红方全流程demo2（积木拼装版）',
+        description: '通过 7 个 YAML 动作积木拼装完整流程（起点→L1抓双放L2→物理上L2巡检→下回L1），每张动作卡片可随时点开看具体步骤',
+        loopLaps: 1,
+        sim: {
+          robot_model: 'r2_real_3d',
+          localization: 'prior_fastlio',
+          prior_pcd: 'maps/field.pcd',
+          initial_map: 'maps/ground.yaml',
+          use_stvl: false,
+          spawn: { x: -4.35, y: -5.15, surface_z: 0.0, yaw_deg: 90.0 },
+          lidar: { x: 0.16, y: 0.0, height: 0.50, pitch_deg: 10.0 },
+          chassis: { arm_folded: true, with_block: false, caster_collision: true },
+          blocks: [],
+        },
+        control: { settle_sec: 1.0, default_timeout_sec: 60.0, climb_speed: 0.32, shift_speed: 0.22 },
+        steps: [
+          { type: 'include', file: 'action/01_start_to_l1.yaml', name: '积木01：起点进场爬西坡入L1', prefix: '' },
+          { type: 'include', file: 'action/02_deliver_dual_west.yaml', name: '积木02：西交接区递送双叠红地石', prefix: '' },
+          { type: 'include', file: 'action/03_l1_grab_dual_west.yaml', name: '积木03：L1西交接区零位不抬底盘抓双石', prefix: '' },
+          { type: 'include', file: 'action/04_l1_place_dual_l2_sw.yaml', name: '积木04：L1四柱抬底盘跨层双放L2西南绿框', prefix: '' },
+          { type: 'include', file: 'action/05_l1_climb_l2_west.yaml', name: '积木05：L1西沿四柱物理跨上L2', prefix: '' },
+          { type: 'include', file: 'action/06_l2_patrol_avoid_sw.yaml', name: '积木06：L2台面避西南塔面柱巡检', prefix: '' },
+          { type: 'include', file: 'action/07_l2_descend_l1_west.yaml', name: '积木07：L2西沿安全转向并物理下回L1', prefix: '' },
+        ],
+      },
       build_tower_dual: {
         fileName: 'build_tower_dual.yaml',
         name: '红方双地基叠运一抓双搭(单趟2层红石塔)',
@@ -951,7 +1156,7 @@
           initial_map: 'maps/ground.yaml',
           use_stvl: false,
           spawn: { x: -4.35, y: -5.15, surface_z: 0.0, yaw_deg: 90.0 },
-          lidar: { x: 0.0, y: 0.0, height: 0.44, pitch_deg: 10.0 },
+          lidar: { x: 0.16, y: 0.0, height: 0.50, pitch_deg: 10.0 },
           chassis: { arm_folded: true, with_block: false, caster_collision: true },
           blocks: [
             { name: 'earth_block_1', spawn_on_start: false, color: 'red', x: -3.20, y: -1.30, z: 0.78, yaw_deg: 0.0 },
@@ -971,7 +1176,7 @@
           { type: 'shift_to', name: '9_贴边正交伸爪对准双叠地石', target_x: -2.72, target_y: -1.30, yaw_deg: -90.0, speed: 0.14, tol_xy_m: 0.015, tol_yaw_deg: 1.0 },
           { type: 'wait', name: '10_停稳1.0s等待定位收敛', sec: 1.0 },
           { type: 'shift_to', name: '11_抓前微精修对正双石中心', target_x: -2.72, target_y: -1.30, yaw_deg: -90.0, speed: 0.10, tol_xy_m: 0.010, tol_yaw_deg: 0.8 },
-          { type: 'grab_block', name: '12_夹中间交界一把抓起两块地石并抬离地6cm', block: 'earth_block_1', blocks: ['earth_block_1', 'earth_block_2'], stack_count: 2, tol_xy_m: 0.16, tol_yaw_deg: 20.0, cruise_lift_m: 0.09 },
+          { type: 'grab_block', name: '12_不抬底盘零位跨夹一把抓起两块地石', block: 'earth_block_1', blocks: ['earth_block_1', 'earth_block_2'], stack_count: 2, tol_xy_m: 0.16, tol_yaw_deg: 20.0, cruise_lift_m: 0.0 },
           { type: 'shift_to', name: '13_抱双石退回L1安全西廊', target_x: -2.25, target_y: -1.30, yaw_deg: -90.0, speed: 0.18 },
           { type: 'nav_to', name: '14_抱双石经西南角望L2中央柱', x: -2.25, y: -2.25, yaw_deg: 45.0 },
           { type: 'nav_to', name: '15_南公共区外围接近位(+72°正视L2南壁)', x: -0.80, y: -2.25, yaw_deg: 72.0 },
@@ -994,7 +1199,7 @@
           initial_map: 'maps/ground.yaml',
           use_stvl: false,
           spawn: { x: -4.35, y: -5.15, surface_z: 0.0, yaw_deg: 90.0 },
-          lidar: { x: 0.0, y: 0.0, height: 0.44, pitch_deg: 10.0 },
+          lidar: { x: 0.16, y: 0.0, height: 0.50, pitch_deg: 10.0 },
           chassis: { arm_folded: true, with_block: false, caster_collision: true },
           blocks: [
             { name: 'earth_block_1', spawn_on_start: false, color: 'red', x: -3.20, y: -1.30, z: 0.78, yaw_deg: 0.0 },
@@ -1045,7 +1250,7 @@
           initial_map: 'maps/ground.yaml',
           use_stvl: false,
           spawn: { x: -4.35, y: -5.15, surface_z: 0.0, yaw_deg: 90.0 },
-          lidar: { x: 0.0, y: 0.0, height: 0.44, pitch_deg: 10.0 },
+          lidar: { x: 0.16, y: 0.0, height: 0.50, pitch_deg: 10.0 },
           chassis: { arm_folded: true, with_block: false, caster_collision: true },
           blocks: [],
         },
@@ -1076,7 +1281,7 @@
           initial_map: 'maps/ground.yaml',
           use_stvl: false,
           spawn: { x: -4.35, y: -5.15, surface_z: 0.0, yaw_deg: 90.0 },
-          lidar: { x: 0.0, y: 0.0, height: 0.44, pitch_deg: 10.0 },
+          lidar: { x: 0.16, y: 0.0, height: 0.50, pitch_deg: 10.0 },
           chassis: { arm_folded: true, with_block: false, caster_collision: true },
           blocks: [],
         },
@@ -1111,7 +1316,7 @@
           initial_map: 'maps/L1.yaml',
           use_stvl: false,
           spawn: { x: -2.25, y: -1.30, surface_z: 0.60, yaw_deg: 0.0 },
-          lidar: { x: 0.0, y: 0.0, height: 0.44, pitch_deg: 10.0 },
+          lidar: { x: 0.16, y: 0.0, height: 0.50, pitch_deg: 10.0 },
           chassis: { arm_folded: true, with_block: false, caster_collision: true },
           blocks: [],
         },
@@ -1137,7 +1342,7 @@
           initial_map: 'maps/ground.yaml',
           use_stvl: false,
           spawn: { x: -4.35, y: -5.15, surface_z: 0.0, yaw_deg: 90.0 },
-          lidar: { x: 0.0, y: 0.0, height: 0.44, pitch_deg: 10.0 },
+          lidar: { x: 0.16, y: 0.0, height: 0.50, pitch_deg: 10.0 },
           chassis: { arm_folded: true, with_block: false, caster_collision: true },
           blocks: [],
         },
@@ -1172,7 +1377,7 @@
           initial_map: 'maps/ground.yaml',
           use_stvl: false,
           spawn: { x: -3.50, y: 3.30, surface_z: 0.0, yaw_deg: 0.0 },
-          lidar: { x: 0.0, y: 0.0, height: 0.44, pitch_deg: 10.0 },
+          lidar: { x: 0.16, y: 0.0, height: 0.50, pitch_deg: 10.0 },
           chassis: { arm_folded: true, with_block: false, caster_collision: true },
           blocks: [],
         },
@@ -1195,7 +1400,7 @@
           initial_map: 'maps/L1.yaml',
           use_stvl: false,
           spawn: { x: -2.15, y: 0.0, surface_z: 0.60, yaw_deg: 180.0 },
-          lidar: { x: 0.0, y: 0.0, height: 0.44, pitch_deg: 10.0 },
+          lidar: { x: 0.16, y: 0.0, height: 0.50, pitch_deg: 10.0 },
           chassis: { arm_folded: true, with_block: false, caster_collision: true },
           blocks: [],
         },
@@ -1227,6 +1432,7 @@
       switch_map: '#475569',
       set_speed: '#0284c7',
       wait: '#64748b',
+      include: '#0f8b76',
     };
 
     const STEP_LABELS = {
@@ -1243,6 +1449,7 @@
       switch_map: '切换地图',
       set_speed: '动态调速',
       wait: '原地驻停',
+      include: '集成动作',
     };
 
     const BLOCK_COLOR_HEX = {
@@ -1302,14 +1509,18 @@
     let placeSyncPrevPose = true; // 选中 place_block 点击最佳点时，是否联动同步紧邻前序 shift_to/nav_to 位姿
 
     // ==================== 2. 应用状态 ====================
-    let mission = structuredClone(PRESETS.build_tower_dual);
-    let selectedIndex = 17; // 默认高亮第18步“南公共区二次微精修”，同步呈现车体右爪与双层红石塔落位；-1 表示起点 Spawn
+    let mission = structuredClone(PRESETS.demo2_blocks);
+    let selectedIndex = 0; // 默认选中第1张集成动作卡片；-1 表示起点 Spawn
     let canvasMode = 'drag'; // 'drag' | 'add'
     let zoomMode = 'red';    // 'red' | 'all'
     let activeLayer = 'l1';  // 'entry' | 'l1' | 'l2'
     let snap5cm = true;
     let showAllPoints = false; // false=仅点步骤左侧圆灯才在画布亮点；true=全部点位常显
     let litSteps = new WeakSet(); // 以步骤对象引用记录画布亮灯状态，上移/下移/删除不错位
+    let expandedActions = new WeakSet(); // 记录哪几张集成动作卡片已点开展开看具体步骤
+    let selectedSubStep = null;   // { stepObj, subIdx }：点开集成动作并点击某条具体子步时联动画布高亮
+    let actionLibraryCache = [];  // /api/actions 扫描结果缓存
+    const actionDetailCache = new Map(); // file -> { file, path, name, description, step_count, steps, blocks }
     let spawnLit = false; // 起点 Spawn (S) 是否点亮
     let dragTarget = null;   // { kind: 'pos' | 'yaw', index: number }
     let fileHandle = null;
@@ -1434,7 +1645,7 @@
       spawnLit = false;
       indicesToLight.forEach((idx) => {
         if (idx === -1) spawnLit = true;
-        else if (mission.steps[idx] && getStepPose(idx)) litSteps.add(mission.steps[idx]);
+        else if (mission.steps[idx] && (getStepPose(idx) || mission.steps[idx].type === 'include')) litSteps.add(mission.steps[idx]);
       });
     }
 
@@ -1490,24 +1701,70 @@
       return { x: round3(a), y: round3(e.edgeCoord + s * e.iny), yaw_deg: e.yawDeg, hasYaw: true, isBlock: false };
     }
 
+    function getIncludeMeta(s) {
+      if (!s || s.type !== 'include') return null;
+      const key = String(s.file || '').trim();
+      if (key && actionDetailCache.has(key)) return actionDetailCache.get(key);
+      if (Array.isArray(s._cachedSteps)) {
+        return {
+          file: key,
+          path: s._cachedPath || '',
+          name: s._cachedName || s.name || key,
+          description: s._cachedDesc || '',
+          step_count: s._cachedSteps.length,
+          steps: s._cachedSteps,
+          blocks: s._cachedBlocks || [],
+        };
+      }
+      return null;
+    }
+
+    function getIncludeSubSteps(s) {
+      const meta = getIncludeMeta(s);
+      return (meta && Array.isArray(meta.steps)) ? meta.steps : [];
+    }
+
+    function getStepPoseFromObj(s, spawnPose = mission.sim.spawn) {
+      if (!s) return null;
+      if (s.type === 'nav_to') return { x: Number(s.x), y: Number(s.y), yaw_deg: Number(s.yaw_deg ?? 0), hasYaw: true, isBlock: false };
+      if (s.type === 'climb_ramp' || s.type === 'shift_to') return { x: Number(s.target_x), y: Number(s.target_y), yaw_deg: Number(s.yaw_deg ?? 0), hasYaw: true, isBlock: false };
+      if (s.type === 'climb_l2') return climbEdgePose(s.edge || 'west', Number(s.l2_safe_s ?? 0.58), Number(s.along ?? 0));
+      if (s.type === 'descend_l1') return climbEdgePose(s.edge || 'west', Number(s.l1_exit_s ?? -0.65), Number(s.along ?? 0));
+      if (s.type === 'leave_box') return { x: Number(spawnPose.x), y: Number(s.target_y), yaw_deg: Number(spawnPose.yaw_deg ?? 0), hasYaw: false, isBlock: false };
+      if (s.type === 'deliver_block') {
+        const bl = getStepBlockList(s);
+        return { x: Number(s.x ?? -3.20), y: Number(s.y ?? -1.30), yaw_deg: Number(s.yaw_deg ?? 0), hasYaw: true, isBlock: true, blockKind: 'deliver', blockName: bl[0] || s.block || '' };
+      }
+      if (s.type === 'place_block' && Number.isFinite(Number(s.target_x)) && Number.isFinite(Number(s.target_y)) && s.target_x !== null && s.target_y !== null && s.target_x !== '' && s.target_y !== '') {
+        return { x: Number(s.target_x), y: Number(s.target_y), yaw_deg: 0, hasYaw: false, isBlock: true, blockKind: 'place', layer: Number(s.layer ?? 1) };
+      }
+      return null;
+    }
+
     function getStepPose(idx) {
       if (idx === -1) {
         return { x: mission.sim.spawn.x, y: mission.sim.spawn.y, yaw_deg: mission.sim.spawn.yaw_deg, hasYaw: true, isBlock: false };
       }
       const s = mission.steps[idx];
       if (!s) return null;
-      if (s.type === 'nav_to') return { x: s.x, y: s.y, yaw_deg: s.yaw_deg, hasYaw: true, isBlock: false };
-      if (s.type === 'climb_ramp' || s.type === 'shift_to') return { x: s.target_x, y: s.target_y, yaw_deg: s.yaw_deg, hasYaw: true, isBlock: false };
-      if (s.type === 'climb_l2') return climbEdgePose(s.edge || 'west', Number(s.l2_safe_s ?? 0.58), Number(s.along ?? 0));
-      if (s.type === 'descend_l1') return climbEdgePose(s.edge || 'west', Number(s.l1_exit_s ?? -0.65), Number(s.along ?? 0));
-      if (s.type === 'leave_box') return { x: mission.sim.spawn.x, y: s.target_y, yaw_deg: mission.sim.spawn.yaw_deg, hasYaw: false, isBlock: false };
-      if (s.type === 'deliver_block') {
-        return { x: Number(s.x ?? -3.20), y: Number(s.y ?? -1.30), yaw_deg: Number(s.yaw_deg ?? 0), hasYaw: true, isBlock: true, blockKind: 'deliver', blockName: s.block || '' };
+      if (s.type === 'include') {
+        const subs = getIncludeSubSteps(s);
+        if (selectedSubStep && selectedSubStep.stepObj === s && subs[selectedSubStep.subIdx]) {
+          const sp = getStepPoseFromObj(subs[selectedSubStep.subIdx]);
+          if (sp) return sp;
+        }
+        // 优先返回该动作内部最后一个车体位姿（便于画布路径与下一动作自然衔接），其次返回地石位姿
+        for (let k = subs.length - 1; k >= 0; k--) {
+          const sp = getStepPoseFromObj(subs[k]);
+          if (sp && !sp.isBlock) return sp;
+        }
+        for (let k = subs.length - 1; k >= 0; k--) {
+          const sp = getStepPoseFromObj(subs[k]);
+          if (sp) return sp;
+        }
+        return null;
       }
-      if (s.type === 'place_block' && Number.isFinite(s.target_x) && Number.isFinite(s.target_y)) {
-        return { x: s.target_x, y: s.target_y, yaw_deg: 0, hasYaw: false, isBlock: true, blockKind: 'place', layer: Number(s.layer ?? 1) };
-      }
-      return null;
+      return getStepPoseFromObj(s);
     }
 
     // 回溯查找离 idx 最近的前序车体位姿索引（跳过 wait/lift_claw 等无车体位姿步骤）
@@ -1838,12 +2095,21 @@
       }
       svg.appendChild(axisG);
 
-      // 6. 路径连线（仅连小车移动航点，过滤地石目标节点）
-      // 「点左侧亮灯」模式下：全程退为极淡参考细虚线，仅高亮已点亮步骤的来路连线，避免满屏交错
-      const pathPts = [{ idx: -1, x: mission.sim.spawn.x, y: mission.sim.spawn.y, type: 'spawn' }];
+      // 6. 路径连线（仅连小车移动航点，过滤地石目标节点；支持展开集成动作 include 内部全部航点）
+      // 「点左侧亮灯」模式下：全程退为极淡参考细虚线，仅高亮已点亮步骤/动作的来路连线，避免满屏交错
+      const pathPts = [{ idx: -1, subIdx: -1, x: mission.sim.spawn.x, y: mission.sim.spawn.y, yaw_deg: mission.sim.spawn.yaw_deg, hasYaw: true, type: 'spawn', stepObj: null }];
       mission.steps.forEach((s, i) => {
+        if (s.type === 'include') {
+          getIncludeSubSteps(s).forEach((sub, si) => {
+            const p = getStepPoseFromObj(sub);
+            if (p && !p.isBlock) {
+              pathPts.push({ idx: i, subIdx: si, x: p.x, y: p.y, yaw_deg: p.yaw_deg, hasYaw: p.hasYaw, type: sub.type, stepObj: s, isSub: true });
+            }
+          });
+          return;
+        }
         const p = getStepPose(i);
-        if (p && !p.isBlock) pathPts.push({ idx: i, x: p.x, y: p.y, type: s.type });
+        if (p && !p.isBlock) pathPts.push({ idx: i, subIdx: -1, x: p.x, y: p.y, yaw_deg: p.yaw_deg, hasYaw: p.hasYaw, type: s.type, stepObj: s, isSub: false });
       });
       for (let i = 1; i < pathPts.length; i++) {
         const a = pathPts[i - 1], b = pathPts[i];
@@ -2058,6 +2324,38 @@
         }
         blocksLayer.appendChild(g);
       });
+      // (c) 集成动作 include 内部的地石递送位与叠塔落放位（点亮该动作时在画布同步展示）
+      mission.steps.forEach((s, idx) => {
+        if (s.type !== 'include' || !isPointVisible(idx)) return;
+        getIncludeSubSteps(s).forEach((sub, si) => {
+          if (sub.type !== 'deliver_block' && sub.type !== 'place_block') return;
+          const pose = getStepPoseFromObj(sub);
+          if (!pose) return;
+          const cx = wx2s(pose.x), cy = wy2s(pose.y);
+          const isSubSel = Boolean(selectedSubStep && selectedSubStep.stepObj === s && selectedSubStep.subIdx === si);
+          const g = el('g', { style: 'cursor: pointer;' });
+          const pts = blockCorners(pose.x, pose.y, pose.yaw_deg || 0).map(([px, py]) => `${wx2s(px)},${wy2s(py)}`).join(' ');
+          g.appendChild(el('polygon', {
+            points: pts,
+            fill: sub.type === 'deliver_block' ? 'rgba(239,68,68,.42)' : 'rgba(34,197,94,.26)',
+            stroke: isSubSel ? '#ffffff' : (sub.type === 'deliver_block' ? '#f87171' : '#4ade80'),
+            'stroke-width': isSubSel ? 0.05 : 0.032,
+            'stroke-dasharray': sub.type === 'place_block' ? '0.07 0.04' : '',
+          }));
+          g.appendChild(el('text', {
+            x: cx, y: cy + 0.05, fill: '#fff', 'font-size': 0.125, 'font-weight': 700,
+            'text-anchor': 'middle', 'pointer-events': 'none'
+          }, sub.type === 'deliver_block' ? `动${idx + 1}` : `落${idx + 1}`));
+          g.addEventListener('pointerdown', (e) => {
+            e.stopPropagation();
+            selectedIndex = idx;
+            selectedSubStep = { stepObj: s, subIdx: si };
+            expandedActions.add(s);
+            renderAll();
+          });
+          blocksLayer.appendChild(g);
+        });
+      });
       svg.appendChild(blocksLayer);
 
       // 7.8 选中放置或对位步骤时，在 L1 画布上标注可一键点击的南/北公共区 ★ 最佳放置点
@@ -2110,11 +2408,13 @@
       // 8. 绘制已点亮的带坐标节点（圆点 + 车头小箭头 + 序号；未点亮的不画，防止多点重叠）
       pathPts.forEach((pt) => {
         if (!isPointVisible(pt.idx)) return;
-        const isSel = pt.idx === selectedIndex;
-        const pose = getStepPose(pt.idx);
+        const isSel = pt.isSub
+          ? Boolean(selectedIndex === pt.idx && selectedSubStep && selectedSubStep.stepObj === pt.stepObj && selectedSubStep.subIdx === pt.subIdx)
+          : (pt.idx === selectedIndex);
+        const pose = pt.isSub ? { x: pt.x, y: pt.y, yaw_deg: pt.yaw_deg, hasYaw: pt.hasYaw } : getStepPose(pt.idx);
         const cx = wx2s(pt.x), cy = wy2s(pt.y);
         const col = pt.idx === -1 ? '#16a34a' : (STEP_COLORS[pt.type] || '#2563eb');
-        const g = el('g', { style: 'cursor: grab;' });
+        const g = el('g', { style: pt.isSub ? 'cursor: pointer;' : 'cursor: grab;' });
 
         if (pose && pose.hasYaw) {
           const rad = pose.yaw_deg * Math.PI / 180;
@@ -2125,7 +2425,7 @@
             x1: cx, y1: cy, x2: hx, y2: hy,
             stroke: isSel ? '#ff7a1a' : '#fed7aa', 'stroke-width': isSel ? 0.065 : 0.035, 'stroke-linecap': 'round'
           }));
-          if (isSel) {
+          if (isSel && !pt.isSub) {
             const handle = el('circle', {
               cx: hx, cy: hy, r: 0.13, fill: '#ff7a1a', stroke: '#fff', 'stroke-width': 0.035,
               style: 'cursor: crosshair;'
@@ -2140,21 +2440,27 @@
         }
 
         const dot = el('circle', {
-          cx, cy, r: isSel ? 0.19 : 0.145,
-          fill: col, stroke: isSel ? '#ffffff' : '#0f172a', 'stroke-width': isSel ? 0.05 : 0.025
+          cx, cy, r: isSel ? 0.19 : (pt.isSub ? 0.13 : 0.145),
+          fill: col, stroke: isSel ? '#ffffff' : (pt.isSub ? '#0f8b76' : '#0f172a'), 'stroke-width': isSel ? 0.05 : 0.025
         });
         dot.addEventListener('pointerdown', (e) => {
           e.stopPropagation();
           selectedIndex = pt.idx;
-          dragTarget = { kind: 'pos', index: pt.idx };
-          svg.setPointerCapture(e.pointerId);
+          if (pt.isSub) {
+            selectedSubStep = { stepObj: pt.stepObj, subIdx: pt.subIdx };
+            expandedActions.add(pt.stepObj);
+          } else {
+            selectedSubStep = null;
+            dragTarget = { kind: 'pos', index: pt.idx };
+            svg.setPointerCapture(e.pointerId);
+          }
           renderAll();
         });
         g.appendChild(dot);
 
-        const label = pt.idx === -1 ? 'S' : String(pt.idx + 1);
+        const label = pt.idx === -1 ? 'S' : (pt.isSub ? `${pt.idx + 1}.${pt.subIdx + 1}` : String(pt.idx + 1));
         g.appendChild(el('text', {
-          x: cx, y: cy + 0.06, fill: '#fff', 'font-size': isSel ? 0.18 : 0.15,
+          x: cx, y: cy + 0.055, fill: '#fff', 'font-size': isSel ? 0.155 : (pt.isSub ? 0.105 : 0.15),
           'font-weight': 700, 'text-anchor': 'middle', 'pointer-events': 'none'
         }, label));
 
@@ -2188,9 +2494,11 @@
         return `${tag} tol=${s.tol_xy_m}m/${s.tol_yaw_deg}° lift=${s.cruise_lift_m}m`;
       }
       if (s.type === 'lift_claw') {
-        return (s.lift_m !== null && s.lift_m !== undefined && s.lift_m !== '')
-          ? `直控滑台 lift=${Number(s.lift_m).toFixed(3)} m`
-          : `预升至第 ${s.layer ?? 2} 层上方 (+${Number(s.clearance_m ?? 0.08).toFixed(2)} m)`;
+        if (s.lift_m !== null && s.lift_m !== undefined && s.lift_m !== '') {
+          return `直控四柱 lift=${Number(s.lift_m).toFixed(3)} m`;
+        }
+        const surfTag = formatSurfaceTag(s.support_top_z);
+        return `${surfTag}预升至第 ${s.layer ?? 1} 层上方 (+${Number(s.clearance_m ?? 0.04).toFixed(2)} m)`;
       }
       if (s.type === 'place_block') {
         const xy = (Number.isFinite(s.target_x) && Number.isFinite(s.target_y))
@@ -2198,28 +2506,58 @@
           : '';
         const idxSelf = mission.steps.indexOf(s);
         const cn = idxSelf >= 0 ? getCarriedStackCountBefore(idxSelf) : 1;
+        const surfTag = formatSurfaceTag(s.support_top_z);
         const lyTxt = cn >= 2 ? `第 ${s.layer ?? 1}~${(s.layer ?? 1) + cn - 1} 层(双块同落)` : `第 ${s.layer ?? 1} 层`;
-        return `${lyTxt}${xy} clr=${s.clearance_m ?? 0.025}m${s.auto_stack === false ? '' : ' 自动叠顶'}`;
+        return `${surfTag}${lyTxt}${xy} clr=${s.clearance_m ?? 0.025}m${s.auto_stack === false ? '' : ' 自动叠顶'}`;
       }
       if (s.type === 'switch_map') return s.map;
       if (s.type === 'set_speed') return `v_xy=${s.max_vel_xy} m/s, w=${s.max_vel_theta} rad/s`;
       if (s.type === 'wait') return `切 STOP 原地驻停 ${s.sec} s`;
+      if (s.type === 'include') {
+        const subs = getIncludeSubSteps(s);
+        const cntTxt = subs.length > 0 ? `共 ${subs.length} 步` : '点击展开或连接工作台加载明细';
+        const pfx = s.prefix ? ` · 前缀[${s.prefix}]` : '';
+        return `${s.file || '未指定动作 YAML'} · ${cntTxt}${pfx}`;
+      }
       return '';
+    }
+
+    function updateActionBarSummary() {
+      const elSum = document.getElementById('action-bar-summary');
+      if (!elSum) return;
+      let actionCnt = 0;
+      let expandedTotal = 0;
+      mission.steps.forEach((s) => {
+        if (s.type === 'include') {
+          actionCnt++;
+          const n = getIncludeSubSteps(s).length;
+          expandedTotal += n > 0 ? n : 1;
+        } else {
+          expandedTotal++;
+        }
+      });
+      if (actionCnt > 0) {
+        elSum.textContent = `当前含 ${actionCnt} 个集成动作（总计 ${mission.steps.length} 项 · 展开约 ${expandedTotal} 步），每项可点开看具体`;
+      } else {
+        elSum.textContent = '整块导入 config/missions/action/*.yaml，保持折叠不拆散，支持随时点开看具体';
+      }
     }
 
     function renderStepList() {
       updateLitBar();
+      updateActionBarSummary();
       const list = document.getElementById('step-list');
       list.replaceChildren();
       mission.steps.forEach((s, idx) => {
+        const isAction = s.type === 'include';
         const li = document.createElement('li');
-        li.className = 'step-item' + (idx === selectedIndex ? ' active' : '');
+        li.className = 'step-item' + (isAction ? ' is-action' : '') + (idx === selectedIndex ? ' active' : '');
 
         const hasPos = Boolean(getStepPose(idx));
         const col = STEP_COLORS[s.type] || '#475569';
         const lit = hasPos && isPointVisible(idx);
 
-        // 最左侧：独立画布亮灯圆按钮（点击才在画布上点亮/熄灭该步骤点位）
+        // 最左侧：独立画布亮灯圆按钮（点击才在画布上点亮/熄灭该步骤或整块动作的点位）
         const pinBtn = document.createElement('button');
         pinBtn.type = 'button';
         pinBtn.className = 'step-pin' + (hasPos ? (lit ? ' lit' : '') : ' no-pos');
@@ -2227,10 +2565,10 @@
           pinBtn.style.setProperty('--pin-color', col);
           pinBtn.style.setProperty('--pin-glow', col + '38');
           pinBtn.setAttribute('aria-pressed', String(lit));
-          pinBtn.setAttribute('aria-label', lit ? `熄灭步骤 ${idx + 1} 在画布上的点位` : `在画布上点亮步骤 ${idx + 1} 的点位`);
+          pinBtn.setAttribute('aria-label', lit ? `熄灭第 ${idx + 1} 项在画布上的点位` : `在画布上点亮第 ${idx + 1} 项的点位`);
           pinBtn.title = lit
-            ? '已在画布点亮（点击熄灭隐藏）'
-            : '点击在画布上点亮此步骤点位';
+            ? (isAction ? '已在画布点亮此动作全部航点（点击熄灭）' : '已在画布点亮（点击熄灭隐藏）')
+            : (isAction ? '点击在画布上点亮此动作内部全部航点' : '点击在画布上点亮此步骤点位');
           pinBtn.addEventListener('click', (e) => {
             e.stopPropagation();
             toggleStepLit(idx);
@@ -2239,7 +2577,7 @@
           });
         } else {
           pinBtn.disabled = true;
-          pinBtn.title = '此步骤无独立平面坐标点';
+          pinBtn.title = isAction ? '该动作尚无平面航点（或待加载明细）' : '此步骤无独立平面坐标点';
         }
         const core = document.createElement('span');
         core.className = 'pin-core';
@@ -2264,6 +2602,9 @@
         mainBtn.append(badge, textWrap);
         mainBtn.addEventListener('click', () => {
           selectedIndex = idx;
+          if (!isAction || (selectedSubStep && selectedSubStep.stepObj !== s)) {
+            selectedSubStep = null;
+          }
           renderAll();
         });
 
@@ -2290,20 +2631,150 @@
             selectedIndex = idx + 1;
             renderAll();
           }),
-          mkOp('复', '复制步骤', false, () => {
+          mkOp('复', '复制', false, () => {
             mission.steps.splice(idx + 1, 0, structuredClone(s));
             selectedIndex = idx + 1;
             renderAll();
           }),
-          mkOp('×', '删除步骤', mission.steps.length <= 1, () => {
+          mkOp('×', '删除', mission.steps.length <= 1, () => {
+            if (selectedSubStep && selectedSubStep.stepObj === s) selectedSubStep = null;
             mission.steps.splice(idx, 1);
             selectedIndex = Math.min(selectedIndex, mission.steps.length - 1);
             renderAll();
           }, 'btn-danger'),
         );
-        li.append(pinBtn, mainBtn, ops);
+
+        if (!isAction) {
+          li.append(pinBtn, mainBtn, ops);
+          list.appendChild(li);
+          return;
+        }
+
+        // 集成动作卡片：顶部主行 + 原生 <details> 随时点开看具体步骤
+        const topRow = document.createElement('div');
+        topRow.className = 'step-row-top';
+        topRow.append(pinBtn, mainBtn, ops);
+        li.appendChild(topRow);
+
+        const subs = getIncludeSubSteps(s);
+        const det = document.createElement('details');
+        det.className = 'action-details';
+        if (expandedActions.has(s)) det.open = true;
+        det.addEventListener('toggle', () => {
+          if (det.open) {
+            expandedActions.add(s);
+            if (subs.length === 0 && serverMode && s.file) {
+              resolveSingleIncludeAction(s.file, true);
+            }
+          } else {
+            expandedActions.delete(s);
+          }
+        });
+        const sum = document.createElement('summary');
+        sum.textContent = subs.length > 0
+          ? `查看内部具体步骤（共 ${subs.length} 步 · 点子步可在画布定位）`
+          : '展开查看具体步骤（尚未加载明细，点此从工作台拉取）';
+        det.appendChild(sum);
+
+        if (subs.length > 0) {
+          const subUl = document.createElement('ul');
+          subUl.className = 'action-sublist';
+          subs.forEach((sub, si) => {
+            const subLi = document.createElement('li');
+            const subBtn = document.createElement('button');
+            subBtn.type = 'button';
+            const isSubSel = Boolean(idx === selectedIndex && selectedSubStep && selectedSubStep.stepObj === s && selectedSubStep.subIdx === si);
+            subBtn.className = 'action-subrow' + (isSubSel ? ' sub-active' : '');
+            const dot = document.createElement('span');
+            dot.className = 'sub-dot';
+            dot.style.background = STEP_COLORS[sub.type] || '#475569';
+            const sm = document.createElement('div');
+            sm.className = 'sub-main';
+            const sn = document.createElement('span');
+            sn.className = 'sub-name';
+            sn.textContent = `${si + 1}. ${STEP_LABELS[sub.type] || sub.type} · ${sub.name || sub.type}`;
+            const sd = document.createElement('span');
+            sd.className = 'sub-meta';
+            sd.textContent = stepSummary(sub);
+            sm.append(sn, sd);
+            subBtn.append(dot, sm);
+            subBtn.addEventListener('click', (e) => {
+              e.stopPropagation();
+              selectedIndex = idx;
+              selectedSubStep = { stepObj: s, subIdx: si };
+              expandedActions.add(s);
+              setPointLit(idx, true);
+              renderAll();
+            });
+            subLi.appendChild(subBtn);
+            subUl.appendChild(subLi);
+          });
+          det.appendChild(subUl);
+        } else {
+          const emptyTip = document.createElement('div');
+          emptyTip.style.cssText = 'font-size:12px;color:var(--sub);padding:4px 6px';
+          emptyTip.textContent = serverMode
+            ? `正在或等待从服务端解析 ${s.file || '动作文件'}…`
+            : '离线文件模式下请通过上方「导入整个动作」选择本地 YAML 加载内部具体步骤。';
+          det.appendChild(emptyTip);
+        }
+        li.appendChild(det);
         list.appendChild(li);
       });
+    }
+
+    function formatSurfaceTag(sz) {
+      if (sz === null || sz === undefined || sz === '' || !Number.isFinite(Number(sz))) return '';
+      const v = Number(sz);
+      if (Math.abs(v - 0.6) < 0.01) return '[L1 0.60m] ';
+      if (Math.abs(v - 0.9) < 0.01) return '[L2 0.90m] ';
+      return `[台面 ${v.toFixed(2)}m] `;
+    }
+
+    function makeSurfaceSelect(curVal, onChange) {
+      const sel = document.createElement('select');
+      const hasNum = curVal !== null && curVal !== undefined && curVal !== '' && Number.isFinite(Number(curVal));
+      const numVal = hasNum ? Number(curVal) : null;
+      const opts = [
+        ['', '当前台面（按车体所在台面自动计算）'],
+        ['0.60', 'L1 台面 (0.60 m)'],
+        ['0.90', 'L2 台面 (0.90 m)'],
+      ];
+      let matched = !hasNum;
+      opts.forEach(([val, txt]) => {
+        const opt = document.createElement('option');
+        opt.value = val;
+        opt.textContent = txt;
+        if (!hasNum && val === '') { opt.selected = true; }
+        else if (hasNum && val !== '' && Math.abs(numVal - Number(val)) < 0.01) { opt.selected = true; matched = true; }
+        sel.appendChild(opt);
+      });
+      if (hasNum && !matched) {
+        const cust = document.createElement('option');
+        cust.value = String(round3(numVal));
+        cust.textContent = `自定义台面 (${numVal.toFixed(2)} m)`;
+        cust.selected = true;
+        sel.appendChild(cust);
+      }
+      sel.addEventListener('change', () => {
+        const v = sel.value === '' ? null : parseFloat(sel.value);
+        onChange(Number.isFinite(v) ? v : null);
+      });
+      return sel;
+    }
+
+    function makeLayerSelect(curLayer, onChange) {
+      const sel = document.createElement('select');
+      const cur = Math.max(1, Math.min(4, Math.round(Number(curLayer ?? 1))));
+      [1, 2, 3, 4].forEach((lv) => {
+        const opt = document.createElement('option');
+        opt.value = String(lv);
+        opt.textContent = lv === 1 ? '第 1 层（直接放在该台面空地）' : `第 ${lv} 层（叠在第 ${lv - 1} 层石块顶上）`;
+        if (lv === cur) opt.selected = true;
+        sel.appendChild(opt);
+      });
+      sel.addEventListener('change', () => onChange(Math.max(1, Math.min(4, parseInt(sel.value, 10) || 1))));
+      return sel;
     }
 
     function makeField(labelText, id, inputEl) {
@@ -2643,8 +3114,8 @@
 
         const modeSel = document.createElement('select');
         [
-          ['1', '单块抓取（stack_count=1，巡航 lift=-0.085 m）'],
-          ['2', '双块夹中间一把抓起（stack_count=2，交界 Z=0.35 m，巡航 lift=+0.090 m）'],
+          ['1', '单块抓取（stack_count=1，零位不抬底盘 lift=0.0 m）'],
+          ['2', '双块夹中间一把抓起（stack_count=2，零位直接跨夹不抬底盘 lift=0.0 m）'],
         ].forEach(([val, txt]) => {
           const opt = document.createElement('option');
           opt.value = val;
@@ -2660,12 +3131,12 @@
             s.block = b1;
             s.blocks = [b1, b2];
             ensureBlocksRegistered([b1, b2]);
-            if (Number(s.cruise_lift_m ?? -0.085) < 0.03) s.cruise_lift_m = 0.09;
+            if (Number(s.cruise_lift_m ?? 0.0) < 0.0) s.cruise_lift_m = 0.0;
           } else {
             s.stack_count = 1;
             s.block = curList[0] || '';
             delete s.blocks;
-            if (Math.abs(Number(s.cruise_lift_m ?? 0.09) - 0.09) < 0.015) s.cruise_lift_m = -0.085;
+            if (Number(s.cruise_lift_m ?? 0.0) < 0.0) s.cruise_lift_m = 0.0;
           }
           renderAll();
         });
@@ -2754,7 +3225,7 @@
         g.append(
           makeField('平面抓取容差 tol_xy_m (m)', 'ed-gb-xy', makeNumInput(s.tol_xy_m ?? 0.16, 0.01, 0.02, 0.45, (v) => { s.tol_xy_m = v; })),
           makeField('偏航容差 tol_yaw_deg (°)', 'ed-gb-yaw', makeNumInput(s.tol_yaw_deg ?? 20.0, 1, 2, 45, (v) => { s.tol_yaw_deg = v; })),
-          makeField('抓稳巡航抬升 cruise_lift_m (m)', 'ed-gb-lift', makeNumInput(s.cruise_lift_m ?? (isDual ? 0.09 : -0.085), 0.005, -0.15, 0.72, (v) => { s.cruise_lift_m = v; })),
+          makeField('抓稳巡航抬升 cruise_lift_m (m，0=不抬底盘)', 'ed-gb-lift', makeNumInput(s.cruise_lift_m ?? 0.0, 0.005, 0.0, 0.39, (v) => { s.cruise_lift_m = v; })),
           makeField('超时上限 timeout_sec (s)', 'ed-gb-to', makeNumInput(s.timeout_sec ?? (isDual ? 15.0 : 12.0), 1, 5, 120, (v) => { s.timeout_sec = v; })),
         );
         fs.appendChild(g);
@@ -2762,9 +3233,9 @@
         const chips = document.createElement('div');
         chips.className = 'chips';
         [
-          ['双块叠抓推荐 (0.16m / 20° / +0.090m)', 0.16, 20.0, 0.090, 2],
-          ['单块抓取推荐 (0.18m / 22° / -0.085m)', 0.18, 22.0, -0.085, 1],
-          ['严格精对位双抓 (0.08m / 10° / +0.090m)', 0.08, 10.0, 0.090, 2],
+          ['双块零位直抓 (0.16m / 20° / 0.0m)', 0.16, 20.0, 0.0, 2],
+          ['单块零位直抓 (0.18m / 22° / 0.0m)', 0.18, 22.0, 0.0, 1],
+          ['双块抓后微抬离地 (0.16m / 20° / +0.03m)', 0.16, 20.0, 0.03, 2],
         ].forEach(([txt, txy, tyaw, clift, sc]) => {
           const b = document.createElement('button');
           b.type = 'button';
@@ -2789,15 +3260,15 @@
         const hint = document.createElement('div');
         hint.className = 'inspector-hint';
         hint.textContent = isDual
-          ? '双块夹中间模式：夹爪自动升至两块交界中线（Z≈0.35 m，lift≈+0.028 m）跨夹上下两块同步锁附，抬离地 6 cm（顶高 0.76 m），并自动将 FAST-LIO2 / STVL 包络盒上界扩至 z_max≈0.88 m（水平 ±0.25 m 跟随抓偏）防止上块顶面点云漏出。'
-          : '执行时经 McuAction 自动切 STOP -> 夹爪合拢 -> 校验容差（超差模拟抓空）-> 物理附着并抬离地 6 cm，同时自动更新 /laser_mapping 与 /cloud_filter 的包络盒。';
+          ? '双块零位直抓模式：固连夹板零位 Z∈[0.221, 0.423] m 已跨咬下块 12.9 cm + 上块 7.3 cm，默认 0.0 m 不抬底盘直接夹紧锁附，并自动将 FAST-LIO2 / STVL 抱石包络盒扩至 z_max≈0.82 m 防止上块点云漏出；仅需离地滑行时再手动设 cruise_lift_m > 0。'
+          : '执行时经 McuAction 自动切 STOP -> 零位夹爪合拢 -> 校验容差（超差模拟抓空）-> 物理附着（默认 0.0 m 不抬底盘），同时自动更新 /laser_mapping 与 /cloud_filter 的包络盒。';
         fs.appendChild(hint);
       } else if (s.type === 'lift_claw') {
         const directMode = s.lift_m !== null && s.lift_m !== undefined && s.lift_m !== '';
         const modeSel = document.createElement('select');
         [
-          ['layer', '按目标层自动预升（推荐：越过第 N-1 层塔顶防撞塔）'],
-          ['direct', '直接指定夹爪滑台高度 lift_m（-0.16 ~ +0.76 m）'],
+          ['layer', '按「目标台面 + 叠放层数」自动预升（推荐，清晰不写错）'],
+          ['direct', '直接指定四柱抬升高度 lift_m（0.000 ~ 0.390 m）'],
         ].forEach(([val, txt]) => {
           const opt = document.createElement('option');
           opt.value = val;
@@ -2807,11 +3278,11 @@
         });
         modeSel.addEventListener('change', () => {
           if (modeSel.value === 'direct') {
-            s.lift_m = Number.isFinite(s.lift_m) ? s.lift_m : 0.283;
+            s.lift_m = Number.isFinite(s.lift_m) ? s.lift_m : 0.0;
           } else {
             s.lift_m = null;
-            s.layer = Number(s.layer ?? 2);
-            s.clearance_m = Number(s.clearance_m ?? 0.08);
+            s.layer = Number(s.layer ?? 1);
+            s.clearance_m = Number(s.clearance_m ?? 0.04);
           }
           renderAll();
         });
@@ -2819,17 +3290,16 @@
 
         if (directMode) {
           g.append(
-            makeField('目标滑台高度 lift_m (m)', 'ed-lc-lift', makeNumInput(Number(s.lift_m), 0.01, -0.16, 0.76, (v) => { s.lift_m = v; })),
+            makeField('四柱抬升高度 lift_m (m，0=降回台面)', 'ed-lc-lift', makeNumInput(Number(s.lift_m), 0.005, 0.0, 0.39, (v) => { s.lift_m = v; })),
             makeField('超时上限 timeout_sec (s)', 'ed-lc-to', makeNumInput(s.timeout_sec ?? 15.0, 1, 3, 60, (v) => { s.timeout_sec = v; })),
           );
           fs.appendChild(g);
           const chips = document.createElement('div');
           chips.className = 'chips';
           [
-            ['底位 (-0.145m)', -0.145],
-            ['巡航离地6cm (-0.085m)', -0.085],
-            ['第2层预升 (+0.283m)', 0.283],
-            ['第3层预升 (+0.633m)', 0.633],
+            ['四柱归零回台面 (0.000 m)', 0.0],
+            ['越 L2 台沿经验位 (+0.340 m)', 0.340],
+            ['四柱顶格预升 (+0.390 m)', 0.390],
           ].forEach(([txt, lv]) => {
             const b = document.createElement('button');
             b.type = 'button';
@@ -2840,29 +3310,39 @@
           fs.appendChild(chips);
         } else {
           g.append(
-            makeField('目标准备叠放层数 layer (1~4)', 'ed-lc-layer', makeNumInput(s.layer ?? 2, 1, 1, 4, (v) => { s.layer = Math.max(1, Math.min(4, Math.round(v))); })),
-            makeField('越塔额外余量 clearance_m (m)', 'ed-lc-clr', makeNumInput(s.clearance_m ?? 0.08, 0.01, 0.01, 0.25, (v) => { s.clearance_m = v; })),
+            makeField('目标台面（L1/L2 基准高度）', 'ed-lc-surf', makeSurfaceSelect(s.support_top_z, (v) => {
+              s.support_top_z = v;
+              renderStepList(); renderYamlAndCmd();
+            })),
+            makeField('叠放第几层石块 (1~4)', 'ed-lc-layer', makeLayerSelect(s.layer ?? 1, (v) => {
+              s.layer = v;
+              renderStepList(); renderYamlAndCmd();
+            })),
+            makeField('越沿/越塔额外余量 clearance_m (m)', 'ed-lc-clr', makeNumInput(s.clearance_m ?? 0.04, 0.005, 0.01, 0.25, (v) => { s.clearance_m = v; })),
             makeField('超时上限 timeout_sec (s)', 'ed-lc-to', makeNumInput(s.timeout_sec ?? 15.0, 1, 3, 60, (v) => { s.timeout_sec = v; })),
           );
           fs.appendChild(g);
           const chips = document.createElement('div');
           chips.className = 'chips';
           [
-            ['叠第 2 层预升 (layer=2, +8cm)', 2, 0.08],
-            ['叠第 3 层预升 (layer=3, +8cm)', 3, 0.08],
-            ['落放前归回第 1 层低位', 1, 0.04],
-          ].forEach(([txt, ly, clr]) => {
+            ['L1 跨层越 L2 台沿 (L2 · 第1层 +4cm)', 0.90, 1, 0.04],
+            ['同台面叠第 2 层预升 (当前台面 · 第2层 +4cm)', null, 2, 0.04],
+            ['L1 空地微抬 (L1 · 第1层 +4cm)', 0.60, 1, 0.04],
+          ].forEach(([txt, sz, ly, clr]) => {
             const b = document.createElement('button');
             b.type = 'button';
             b.textContent = txt;
-            b.addEventListener('click', () => { s.layer = ly; s.clearance_m = clr; renderAll(); });
+            b.addEventListener('click', () => {
+              s.support_top_z = sz; s.layer = ly; s.clearance_m = clr;
+              renderAll();
+            });
             chips.appendChild(b);
           });
           fs.appendChild(chips);
         }
         const hint = document.createElement('div');
         hint.className = 'inspector-hint';
-        hint.textContent = '建议在距离石塔 >= 0.45 m 的外围预升位执行本步（例如 (-0.80, -2.25)），抬高越过下方石塔后再 shift_to 平移至正上方落放。';
+        hint.textContent = '示例：在 L1 上往 L2 空地放石时，选「目标台面：L2 (0.90 m)」+「第 1 层」+ 余量 0.04 m，四柱自动抬高越过 L2 台沿；退回后切「直接指定 lift_m = 0.0」平稳降腿。';
         fs.appendChild(hint);
       } else if (s.type === 'place_block') {
         const txInp = document.createElement('input');
@@ -2894,11 +3374,18 @@
         });
 
         g.append(
-          makeField('目标层号 layer (1~4)', 'ed-pb-layer', makeNumInput(s.layer ?? 1, 1, 1, 4, (v) => { s.layer = Math.max(1, Math.min(4, Math.round(v))); })),
+          makeField('目标台面（L1/L2 基准高度）', 'ed-pb-surf', makeSurfaceSelect(s.support_top_z, (v) => {
+            s.support_top_z = v;
+            renderStepList(); renderYamlAndCmd();
+          })),
+          makeField('叠放第几层石块 (1~4)', 'ed-pb-layer', makeLayerSelect(s.layer ?? 1, (v) => {
+            s.layer = v;
+            renderField(); renderStepList(); renderYamlAndCmd();
+          })),
           makeField('松爪释放间隙 clearance_m (m)', 'ed-pb-clr', makeNumInput(s.clearance_m ?? 0.025, 0.005, 0.005, 0.15, (v) => { s.clearance_m = v; })),
-          makeField('落塔/审计目标 X (m)', 'ed-pb-tx', txInp),
-          makeField('落塔/审计目标 Y (m)', 'ed-pb-ty', tyInp),
           makeField('超时上限 timeout_sec (s)', 'ed-pb-to', makeNumInput(s.timeout_sec ?? 25.0, 1, 5, 120, (v) => { s.timeout_sec = v; })),
+          makeField('绿框审计目标 X (m，可选)', 'ed-pb-tx', txInp),
+          makeField('绿框审计目标 Y (m，可选)', 'ed-pb-ty', tyInp),
         );
         fs.appendChild(g);
 
@@ -2955,15 +3442,17 @@
         const chips = document.createElement('div');
         chips.className = 'chips';
         [
-          ['南公共绿框中心 (0,-2.70)', 0.00, -2.70],
-          ['北公共绿框中心 (0,+2.70)', 0.00, 2.70],
-          ['红西北绿框 (-2.70,+2.70)', -2.70, 2.70],
-          ['红西南绿框 (-2.70,-2.70)', -2.70, -2.70],
-        ].forEach(([txt, tx, ty]) => {
+          ['L2 西南绿框 (-1.25,-1.25)', -1.25, -1.25, 0.90],
+          ['L2 西北绿框 (-1.25,+1.25)', -1.25, 1.25, 0.90],
+          ['L1 南公共绿框 (0,-2.70)', 0.00, -2.70, 0.60],
+          ['L1 北公共绿框 (0,+2.70)', 0.00, 2.70, 0.60],
+          ['L1 红西北绿框 (-2.70,+2.70)', -2.70, 2.70, 0.60],
+          ['L1 红西南绿框 (-2.70,-2.70)', -2.70, -2.70, 0.60],
+        ].forEach(([txt, tx, ty, sz]) => {
           const b = document.createElement('button');
           b.type = 'button';
           b.textContent = txt;
-          b.addEventListener('click', () => { s.target_x = tx; s.target_y = ty; renderAll(); });
+          b.addEventListener('click', () => { s.target_x = tx; s.target_y = ty; s.support_top_z = sz; renderAll(); });
           chips.appendChild(b);
         });
         fs.appendChild(chips);
@@ -3007,6 +3496,105 @@
       } else if (s.type === 'wait') {
         g.append(makeField('原地驻停秒数 (s)', 'ed-sec', makeNumInput(s.sec, 0.5, 0.1, 30, (v) => { s.sec = v; })));
         fs.appendChild(g);
+      } else if (s.type === 'include') {
+        const meta = getIncludeMeta(s);
+        const subs = getIncludeSubSteps(s);
+        const fileInp = document.createElement('input');
+        fileInp.type = 'text';
+        fileInp.value = s.file || '';
+        fileInp.placeholder = 'action/01_start_to_l1.yaml';
+        fileInp.addEventListener('change', () => {
+          s.file = fileInp.value.trim();
+          delete s._cachedSteps;
+          renderStepList();
+          renderYamlAndCmd();
+          if (serverMode && s.file) resolveSingleIncludeAction(s.file, true);
+        });
+        const pfxInp = document.createElement('input');
+        pfxInp.type = 'text';
+        pfxInp.value = s.prefix || '';
+        pfxInp.placeholder = '可选，如 第1轮';
+        pfxInp.addEventListener('input', () => {
+          s.prefix = pfxInp.value.trim();
+          renderStepList();
+          renderYamlAndCmd();
+        });
+        g.append(
+          makeField('引用的动作 YAML 路径 (file)', 'ed-inc-file', fileInp),
+          makeField('展开步骤前缀 prefix（可选）', 'ed-inc-prefix', pfxInp),
+        );
+        fs.appendChild(g);
+
+        if (actionLibraryCache.length > 0) {
+          const libSel = document.createElement('select');
+          const curOpt = document.createElement('option');
+          curOpt.value = '';
+          curOpt.textContent = '— 快速切换为动作库中的其它积木 —';
+          libSel.appendChild(curOpt);
+          actionLibraryCache.forEach((act) => {
+            const opt = document.createElement('option');
+            opt.value = act.file;
+            opt.textContent = `${act.file}（${act.name} · ${act.step_count}步）`;
+            if (act.file === s.file) opt.selected = true;
+            libSel.appendChild(opt);
+          });
+          libSel.addEventListener('change', () => {
+            if (!libSel.value) return;
+            const chosen = actionLibraryCache.find((a) => a.file === libSel.value);
+            s.file = libSel.value;
+            if (chosen) {
+              s.name = chosen.name;
+              actionDetailCache.set(chosen.file, chosen);
+            }
+            selectedSubStep = null;
+            renderAll();
+          });
+          const selWrap = makeField('从动作库快速替换', 'ed-inc-pick', libSel);
+          selWrap.style.marginTop = '8px';
+          fs.appendChild(selWrap);
+        }
+
+        const actOps = document.createElement('div');
+        actOps.className = 'chips';
+        const btnRefresh = document.createElement('button');
+        btnRefresh.type = 'button';
+        btnRefresh.textContent = '刷新内部具体步骤';
+        btnRefresh.addEventListener('click', () => {
+          if (serverMode && s.file) resolveSingleIncludeAction(s.file, true);
+          else showToast('离线模式下请通过「导入整个动作」重选本地 YAML');
+        });
+        actOps.appendChild(btnRefresh);
+
+        if (meta && meta.path && serverMode) {
+          const btnOpenEdit = document.createElement('button');
+          btnOpenEdit.type = 'button';
+          btnOpenEdit.textContent = '单独打开此动作 YAML 编辑';
+          btnOpenEdit.addEventListener('click', () => loadFromServerPath(meta.path));
+          actOps.appendChild(btnOpenEdit);
+        }
+
+        if (subs.length > 0) {
+          const btnUnpack = document.createElement('button');
+          btnUnpack.type = 'button';
+          btnUnpack.title = '仅当需要拆开修改单步坐标时使用；默认保持折叠集成更清爽';
+          btnUnpack.textContent = `手动拆散为 ${subs.length} 个独立步骤`;
+          btnUnpack.addEventListener('click', () => {
+            const unpacked = subs.map((item) => structuredClone(item));
+            mission.steps.splice(selectedIndex, 1, ...unpacked);
+            selectedSubStep = null;
+            renderAll();
+            showToast(`已将 ${s.file} 拆散为 ${unpacked.length} 个独立步骤`);
+          });
+          actOps.appendChild(btnUnpack);
+        }
+        fs.appendChild(actOps);
+
+        const hint = document.createElement('div');
+        hint.className = 'inspector-hint';
+        hint.textContent = (meta && meta.description)
+          ? `动作说明：${meta.description}（共 ${subs.length} 步；导出时仍保持精简 include 引用，由 mission_runner 自动展开执行）`
+          : '导出主任务 YAML 时会保留精简的 type: include 引用，不把子步骤摊平污染主文件；点上方卡片的「查看内部具体步骤」即可随时展开查看细节。';
+        fs.appendChild(hint);
       }
       box.appendChild(fs);
     }
@@ -3046,21 +3634,27 @@
         lines.push(
           `${p}  tol_xy_m: ${round3(s.tol_xy_m ?? 0.16)}`,
           `${p}  tol_yaw_deg: ${round2(s.tol_yaw_deg ?? 20.0)}`,
-          `${p}  cruise_lift_m: ${round3(s.cruise_lift_m ?? (sc >= 2 ? 0.09 : -0.085))}`
+          `${p}  cruise_lift_m: ${round3(s.cruise_lift_m ?? 0.0)}`
         );
         if (s.timeout_sec) lines.push(`${p}  timeout_sec: ${round2(s.timeout_sec)}`);
       } else if (s.type === 'lift_claw') {
         if (s.lift_m !== null && s.lift_m !== undefined && s.lift_m !== '') {
           lines.push(`${p}  lift_m: ${round3(Number(s.lift_m))}`);
         } else {
+          if (s.support_top_z !== null && s.support_top_z !== undefined && s.support_top_z !== '' && Number.isFinite(Number(s.support_top_z))) {
+            lines.push(`${p}  support_top_z: ${round2(Number(s.support_top_z))}`);
+          }
           lines.push(
-            `${p}  layer: ${Math.max(1, Math.round(Number(s.layer ?? 2)))}`,
-            `${p}  clearance_m: ${round3(s.clearance_m ?? 0.08)}`
+            `${p}  layer: ${Math.max(1, Math.round(Number(s.layer ?? 1)))}`,
+            `${p}  clearance_m: ${round3(s.clearance_m ?? 0.04)}`
           );
         }
         if (s.timeout_sec) lines.push(`${p}  timeout_sec: ${round2(s.timeout_sec)}`);
       } else if (s.type === 'place_block') {
         lines.push(`${p}  layer: ${Math.max(1, Math.round(Number(s.layer ?? 1)))}`);
+        if (s.support_top_z !== null && s.support_top_z !== undefined && s.support_top_z !== '' && Number.isFinite(Number(s.support_top_z))) {
+          lines.push(`${p}  support_top_z: ${round2(Number(s.support_top_z))}`);
+        }
         if (Number.isFinite(s.target_x)) lines.push(`${p}  target_x: ${round3(s.target_x)}`);
         if (Number.isFinite(s.target_y)) lines.push(`${p}  target_y: ${round3(s.target_y)}`);
         lines.push(
@@ -3106,6 +3700,11 @@
         lines.push(`${p}  max_vel_xy: ${round2(s.max_vel_xy)}`, `${p}  max_vel_theta: ${round2(s.max_vel_theta)}`);
       } else if (s.type === 'wait') {
         lines.push(`${p}  sec: ${round2(s.sec)}`);
+      } else if (s.type === 'include') {
+        const incLines = [`${p}- type: include`, `${p}  file: ${s.file || 'action/01_start_to_l1.yaml'}`];
+        if (s.name) incLines.push(`${p}  name: ${qStr(s.name)}`);
+        if (s.prefix) incLines.push(`${p}  prefix: ${qStr(s.prefix)}`);
+        return incLines.join('\n');
       }
       return lines.join('\n');
     }
@@ -3353,19 +3952,24 @@
           s.stack_count = sc;
           s.tol_xy_m = Number(s.tol_xy_m ?? 0.16);
           s.tol_yaw_deg = Number(s.tol_yaw_deg ?? 20.0);
-          s.cruise_lift_m = Number(s.cruise_lift_m ?? (sc >= 2 ? 0.09 : -0.085));
+          s.cruise_lift_m = Number(s.cruise_lift_m ?? 0.0);
         }
         if (s.type === 'lift_claw') {
           if (s.lift_m !== undefined && s.lift_m !== null && s.lift_m !== '') {
             s.lift_m = Number(s.lift_m);
+            s.support_top_z = null;
           } else {
             s.lift_m = null;
-            s.layer = Number(s.layer ?? 2);
-            s.clearance_m = Number(s.clearance_m ?? 0.08);
+            s.support_top_z = (s.support_top_z === undefined || s.support_top_z === null || s.support_top_z === '') ? null : Number(s.support_top_z);
+            if (!Number.isFinite(s.support_top_z)) s.support_top_z = null;
+            s.layer = Number(s.layer ?? (s.support_top_z !== null ? 1 : 2));
+            s.clearance_m = Number(s.clearance_m ?? (s.support_top_z !== null ? 0.04 : 0.08));
           }
         }
         if (s.type === 'place_block') {
           s.layer = Number(s.layer ?? 1);
+          s.support_top_z = (s.support_top_z === undefined || s.support_top_z === null || s.support_top_z === '') ? null : Number(s.support_top_z);
+          if (!Number.isFinite(s.support_top_z)) s.support_top_z = null;
           s.clearance_m = Number(s.clearance_m ?? 0.025);
           s.auto_stack = s.auto_stack === undefined ? true : Boolean(s.auto_stack);
           s.target_x = (s.target_x === undefined || s.target_x === null || s.target_x === '') ? null : Number(s.target_x);
@@ -3373,6 +3977,14 @@
         }
         if (s.type === 'set_speed') { s.max_vel_xy = Number(s.max_vel_xy ?? 0.5); s.max_vel_theta = Number(s.max_vel_theta ?? 1.1); }
         if (s.type === 'wait') { s.sec = Number(s.sec ?? 1.5); }
+        if (s.type === 'include') {
+          s.file = String(s.file || s.action || '').trim();
+          s.prefix = String(s.prefix || '').trim();
+          if (!s.name || s.name === `include_${i + 1}`) {
+            const base = s.file.split(/[\\/]/).pop() || `action_${i + 1}`;
+            s.name = base.replace(/\.ya?ml$/i, '');
+          }
+        }
       });
       return res;
     }
@@ -3428,10 +4040,18 @@
       const warns = [];
       const sp = mission.sim.spawn;
       const steps = mission.steps;
-      // 1. 出生在红方启动框且第一步不是 leave_box
-      if (sp.surface_z < 0.1 && sp.y < -4.85 && steps.length > 0 && steps[0].type !== 'leave_box') {
+      // 1. 出生在红方启动框且第一步不是 leave_box（若第 1 项为 include 集成动作，则穿透检查其首个子步）
+      const firstEffective = (steps.length > 0 && steps[0].type === 'include')
+        ? (getIncludeSubSteps(steps[0])[0] || steps[0])
+        : steps[0];
+      if (sp.surface_z < 0.1 && sp.y < -4.85 && firstEffective && firstEffective.type !== 'leave_box' && firstEffective.type !== 'include') {
         warns.push('启动框避障提醒：出生在 (-4.35, -5.15) 时车尾紧贴南墙黑边，第 1 步请先保留 leave_box 离框，直接 nav_to 会立刻报无有效轨迹。');
       }
+      steps.forEach((s, idx) => {
+        if (s.type === 'include' && !String(s.file || '').trim()) {
+          warns.push(`集成动作 #${idx + 1} 缺少引用路径 file，请指定对应的动作 YAML 文件。`);
+        }
+      });
       // 2. 用 nav_to 从地面跨坡道直接上台
       const hasClimb = steps.some((s) => s.type === 'climb_ramp');
       if (sp.surface_z < 0.1 && !hasClimb && steps.some((s) => s.type === 'nav_to' && Math.abs(s.x) <= 3.0 && Math.abs(s.y) <= 3.0)) {
@@ -3466,9 +4086,8 @@
           });
         }
         if (s.type === 'grab_block') {
-          const sc = Math.max(1, Number(s.stack_count || 1), getStepBlockList(s).length);
-          if (sc >= 2 && Number(s.cruise_lift_m ?? 0.09) < 0.03) {
-            warns.push(`步骤 #${idx + 1} 为双块叠抓，但巡航高度 cruise_lift_m=${s.cruise_lift_m} m 过低会导致底块拖地，建议设为 +0.09 m。`);
+          if (Number(s.cruise_lift_m ?? 0.0) < 0.0) {
+            warns.push(`步骤 #${idx + 1} 含有历史负巡航值 cruise_lift_m=${s.cruise_lift_m} m（建议改为 0.0 m 不抬底盘或显式正值）。`);
           }
         }
         if (s.type === 'place_block' && Number(s.layer ?? 1) >= 2) {
@@ -3929,12 +4548,18 @@
           btnImp.className = 'btn-sm';
           btnImp.textContent = '导入';
           btnImp.addEventListener('click', () => loadFromServerPath(f.path));
+          const btnAsAction = document.createElement('button');
+          btnAsAction.type = 'button';
+          btnAsAction.className = 'btn-sm';
+          btnAsAction.title = '作为独立集成动作（type: include）导入当前任务，不拆散摊平，可点开看具体';
+          btnAsAction.textContent = '导入动作';
+          btnAsAction.addEventListener('click', () => insertActionFromServerPath(f.path));
           const btnCmd = document.createElement('button');
           btnCmd.type = 'button';
           btnCmd.className = 'btn-sm';
           btnCmd.textContent = '命令';
           btnCmd.addEventListener('click', () => copyText(buildRunCommand(f.path), ` ${f.name} 运行命令`));
-          ops.append(btnImp, btnCmd);
+          ops.append(btnImp, btnAsAction, btnCmd);
           li.append(meta, ops);
           dirUl.appendChild(li);
         });
@@ -4102,6 +4727,8 @@
           document.getElementById('export-dir-input').value = exportDir;
           applyServerState(info, null, true);
           await refreshDirListing(exportDir);
+          await fetchActionLibrary('config/missions/action', true);
+          await hydrateIncludeActions();
           return;
         }
       } catch {
@@ -4116,13 +4743,16 @@
       mission = parsed;
       fileHandle = null;
       selectedIndex = 0;
+      selectedSubStep = null;
+      expandedActions = new WeakSet();
       const firstPosIdx = mission.steps.findIndex((_, i) => Boolean(getStepPose(i)));
       resetLitForMission(firstPosIdx >= 0 ? [firstPosIdx] : []);
       saveLocalRecent('import', mission.fileName, txt, pathHint);
       syncSimInputs();
       renderAll();
+      hydrateIncludeActions();
       renderDirAndRecentLists();
-      showToast(`已从${sourceLabel || '文件'}导入 ${mission.fileName}（${mission.steps.length} 步）`);
+      showToast(`已从${sourceLabel || '文件'}导入 ${mission.fileName}（${mission.steps.length} 项）`);
     }
 
     async function loadFromServerPath(filePath) {
@@ -4142,6 +4772,190 @@
       } catch (err) {
         showToast(`导入失败：${err.message}`);
       }
+    }
+
+    function insertIncludeAction(actionMeta) {
+      const incStep = {
+        type: 'include',
+        file: actionMeta.file,
+        name: actionMeta.name || actionMeta.filename || actionMeta.file,
+        prefix: '',
+      };
+      if (Array.isArray(actionMeta.steps)) {
+        actionDetailCache.set(actionMeta.file, actionMeta);
+        incStep._cachedSteps = actionMeta.steps;
+        incStep._cachedPath = actionMeta.path || '';
+        incStep._cachedName = actionMeta.name || '';
+        incStep._cachedDesc = actionMeta.description || '';
+        incStep._cachedBlocks = actionMeta.blocks || [];
+      }
+      const at = selectedIndex >= 0 ? selectedIndex + 1 : mission.steps.length;
+      mission.steps.splice(at, 0, incStep);
+      selectedIndex = at;
+      selectedSubStep = null;
+      litSteps.add(incStep);
+      renderAll();
+      showToast(`已导入整个动作「${incStep.name}」（${(actionMeta.steps || []).length} 步，可点开看具体）`);
+    }
+
+    async function resolveSingleIncludeAction(rawFile, forceRefresh = false) {
+      if (!serverMode || !rawFile) return null;
+      if (!forceRefresh && actionDetailCache.has(rawFile)) return actionDetailCache.get(rawFile);
+      try {
+        const qs = new URLSearchParams({ file: rawFile, base_dir: exportDir || '' });
+        const resp = await fetch(`/api/resolve-action?${qs.toString()}`);
+        const data = await resp.json();
+        if (!resp.ok || !data.ok || !data.action) return null;
+        actionDetailCache.set(rawFile, data.action);
+        if (data.action.file) actionDetailCache.set(data.action.file, data.action);
+        mission.steps.forEach((st) => {
+          if (st.type === 'include' && st.file === rawFile) {
+            const stem = rawFile.split(/[\\/]/).pop().replace(/\.ya?ml$/i, '');
+            if (!st.name || st.name === stem) st.name = data.action.name;
+          }
+        });
+        renderAll();
+        return data.action;
+      } catch {
+        return null;
+      }
+    }
+
+    async function hydrateIncludeActions() {
+      if (!serverMode) return;
+      const targets = new Set();
+      mission.steps.forEach((s) => {
+        if (s.type === 'include' && s.file) targets.add(s.file);
+      });
+      if (targets.size === 0) return;
+      await Promise.all([...targets].map((f) => resolveSingleIncludeAction(f, false)));
+    }
+
+    async function insertActionFromServerPath(filePath) {
+      if (!serverMode) {
+        showToast('离线模式下请使用「导入整个动作」选择本地 YAML 文件');
+        return;
+      }
+      try {
+        const qs = new URLSearchParams({ file: filePath, base_dir: exportDir || '' });
+        const resp = await fetch(`/api/resolve-action?${qs.toString()}`);
+        const data = await resp.json();
+        if (!resp.ok || !data.ok || !data.action) throw new Error(data.error || `HTTP ${resp.status}`);
+        insertIncludeAction(data.action);
+      } catch (err) {
+        showToast(`导入整个动作失败：${err.message}`);
+      }
+    }
+
+    async function fetchActionLibrary(dirPath = '', silent = false) {
+      const listEl = document.getElementById('action-lib-list');
+      const statusEl = document.getElementById('action-dlg-status');
+      if (!serverMode) {
+        if (statusEl) statusEl.textContent = '当前为离线模式：可点击「从本地选 YAML…」选择任意动作文件作为集成动作导入（支持点开看具体）。';
+        if (listEl) renderActionLibrary();
+        return;
+      }
+      const targetDir = (dirPath || document.getElementById('action-dir-input')?.value || 'config/missions/action').trim();
+      try {
+        const resp = await fetch(`/api/actions?dir=${encodeURIComponent(targetDir)}`);
+        const data = await resp.json();
+        if (!resp.ok || !data.ok) throw new Error(data.error || `HTTP ${resp.status}`);
+        actionLibraryCache = Array.isArray(data.actions) ? data.actions : [];
+        actionLibraryCache.forEach((act) => {
+          if (act.file) actionDetailCache.set(act.file, act);
+        });
+        if (statusEl) {
+          statusEl.textContent = data.exists
+            ? `动作库目录：${data.dir}（共 ${actionLibraryCache.length} 个动作积木 · 点开可预览具体步骤，点「导入此动作」整块加入当前任务）`
+            : `目录 ${data.dir} 尚不存在，可输入其它目录或点击「从本地选 YAML…」。`;
+        }
+        renderActionLibrary();
+      } catch (err) {
+        if (!silent && statusEl) statusEl.textContent = `加载动作库失败：${err.message}`;
+      }
+    }
+
+    function renderActionLibrary() {
+      const listEl = document.getElementById('action-lib-list');
+      if (!listEl) return;
+      listEl.replaceChildren();
+      if (actionLibraryCache.length === 0) {
+        const empty = document.createElement('div');
+        empty.style.cssText = 'padding:14px;text-align:center;color:var(--sub);font-size:13px;border:1px dashed var(--line);border-radius:10px';
+        empty.textContent = serverMode
+          ? '该目录下暂无可用动作 YAML，可点击「从本地选 YAML…」导入任意动作文件。'
+          : '离线模式：点击上方「从本地选 YAML…」即可导入任意动作 YAML 作为集成卡片并点开看具体。';
+        listEl.appendChild(empty);
+        return;
+      }
+      actionLibraryCache.forEach((act) => {
+        const card = document.createElement('div');
+        card.className = 'action-lib-card';
+        const head = document.createElement('div');
+        head.className = 'action-lib-head';
+        const info = document.createElement('div');
+        const title = document.createElement('div');
+        title.className = 'action-lib-title';
+        title.textContent = `${act.name}（${act.step_count} 步）`;
+        const fpath = document.createElement('div');
+        fpath.className = 'action-lib-file';
+        fpath.textContent = act.file;
+        info.append(title, fpath);
+
+        const btnUse = document.createElement('button');
+        btnUse.type = 'button';
+        btnUse.className = 'btn-teal btn-sm';
+        btnUse.textContent = '导入此动作';
+        btnUse.addEventListener('click', () => insertIncludeAction(act));
+        head.append(info, btnUse);
+        card.appendChild(head);
+
+        if (act.description) {
+          const desc = document.createElement('div');
+          desc.className = 'action-lib-desc';
+          desc.textContent = act.description;
+          card.appendChild(desc);
+        }
+
+        const det = document.createElement('details');
+        det.className = 'action-preview-details';
+        const sum = document.createElement('summary');
+        sum.textContent = `点开查看具体步骤（共 ${act.step_count} 步）`;
+        det.appendChild(sum);
+        const ul = document.createElement('ul');
+        ul.className = 'action-sublist';
+        (act.steps || []).forEach((sub, si) => {
+          const li = document.createElement('li');
+          const row = document.createElement('div');
+          row.className = 'action-subrow';
+          row.style.cursor = 'default';
+          const dot = document.createElement('span');
+          dot.className = 'sub-dot';
+          dot.style.background = STEP_COLORS[sub.type] || '#475569';
+          const sm = document.createElement('div');
+          sm.className = 'sub-main';
+          const sn = document.createElement('span');
+          sn.className = 'sub-name';
+          sn.textContent = `${si + 1}. ${STEP_LABELS[sub.type] || sub.type} · ${sub.name || sub.type}`;
+          const sd = document.createElement('span');
+          sd.className = 'sub-meta';
+          sd.textContent = stepSummary(sub);
+          sm.append(sn, sd);
+          row.append(dot, sm);
+          li.appendChild(row);
+          ul.appendChild(li);
+        });
+        det.appendChild(ul);
+        card.appendChild(det);
+        listEl.appendChild(card);
+      });
+    }
+
+    async function openActionDialog() {
+      const adlg = document.getElementById('action-dialog');
+      if (!adlg) return;
+      adlg.showModal();
+      await fetchActionLibrary(document.getElementById('action-dir-input')?.value || 'config/missions/action', false);
     }
 
     let toastTimer = null;
@@ -4447,9 +5261,9 @@
           descend_l1: { type: 'descend_l1', name: '镜像四柱物理下回L1', edge: 'west', along: 0.0, l1_exit_s: -0.65, leg_speed: 0.14, drive_speed: 0.13, timeout_sec: 95.0 },
           shift_to: { type: 'shift_to', name: '直线平移对位', target_x: -2.25, target_y: -1.30, yaw_deg: 0.0, speed: mission.control.shift_speed },
           deliver_block: { type: 'deliver_block', name: `递送地石_${defaultBlockName}`, block: defaultBlockName, x: -3.20, y: -1.30, z: 0.78, yaw_deg: 0.0 },
-          grab_block: { type: 'grab_block', name: `抓取地石_${defaultBlockName}`, block: defaultBlockName, tol_xy_m: 0.18, tol_yaw_deg: 22.0, cruise_lift_m: -0.085 },
-          lift_claw: { type: 'lift_claw', name: `外围预升越过第${Math.max(1, nextLayer - 1)}层塔顶`, lift_m: null, layer: Math.max(2, nextLayer), clearance_m: 0.08 },
-          place_block: { type: 'place_block', name: `落放第${Math.min(4, nextLayer)}层红地石`, layer: Math.min(4, nextLayer), target_x: 0.0, target_y: -2.70, clearance_m: 0.025, auto_stack: true },
+          grab_block: { type: 'grab_block', name: `抓取地石_${defaultBlockName}`, block: defaultBlockName, tol_xy_m: 0.18, tol_yaw_deg: 22.0, cruise_lift_m: 0.0 },
+          lift_claw: { type: 'lift_claw', name: `预升至目标台面第${Math.max(1, nextLayer)}层`, lift_m: null, support_top_z: null, layer: Math.max(2, nextLayer), clearance_m: 0.04 },
+          place_block: { type: 'place_block', name: `落放第${Math.min(4, nextLayer)}层红地石`, layer: Math.min(4, nextLayer), support_top_z: null, target_x: null, target_y: null, clearance_m: 0.025, auto_stack: true },
           switch_map: { type: 'switch_map', name: '切换封口 L1 地图', map: 'maps/L1.yaml' },
           set_speed: { type: 'set_speed', name: '台上限速 0.50 m/s', max_vel_xy: 0.50, max_vel_theta: 1.10 },
           wait: { type: 'wait', name: '原地驻停', sec: 2.0 },
@@ -4498,12 +5312,17 @@
       const key = e.target.value;
       mission = structuredClone(PRESETS[key]);
       fileHandle = null;
+      selectedSubStep = null;
+      expandedActions = new WeakSet();
       if (key === 'build_tower_dual') {
         selectedIndex = 17;
         resetLitForMission([17, 18]);
       } else if (key === 'build_tower') {
         selectedIndex = 13;
         resetLitForMission([13, 14]);
+      } else if (key === 'demo2_blocks') {
+        selectedIndex = 0;
+        resetLitForMission([0, 1, 2, 3, 4, 5, 6]);
       } else {
         selectedIndex = mission.steps.length > 0 ? 0 : -1;
         const firstPosIdx = mission.steps.findIndex((_, i) => Boolean(getStepPose(i)));
@@ -4511,6 +5330,7 @@
       }
       syncSimInputs();
       renderAll();
+      hydrateIncludeActions();
       showToast(`已切换预设：${mission.name}`);
     });
 
@@ -4575,6 +5395,7 @@
     document.querySelectorAll('[data-lidar]').forEach((b) => {
       b.addEventListener('click', () => {
         const map = {
+          '50_10_mid_front': { x: 0.16, y: 0.0, height: 0.50, pitch_deg: 10.0 },
           '44_10_center': { x: 0.0, y: 0.0, height: 0.44, pitch_deg: 10.0 },
           '40_15': { x: 0.275, y: 0.0, height: 0.40, pitch_deg: 15.0 },
           '45_15': { x: 0.275, y: 0.0, height: 0.45, pitch_deg: 15.0 },
@@ -4601,15 +5422,55 @@
     });
 
     const dlg = document.getElementById('paste-dialog');
+    const actionDlg = document.getElementById('action-dialog');
     if (!('closedBy' in HTMLDialogElement.prototype)) {
-      let downOut = false;
-      const isOut = (e) => {
-        const r = dlg.getBoundingClientRect();
-        return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
-      };
-      dlg.addEventListener('pointerdown', (e) => { downOut = isOut(e); });
-      dlg.addEventListener('pointerup', (e) => { if (downOut && isOut(e)) dlg.close(); });
+      [dlg, actionDlg].forEach((d) => {
+        if (!d) return;
+        let downOut = false;
+        const isOut = (e) => {
+          const r = d.getBoundingClientRect();
+          return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+        };
+        d.addEventListener('pointerdown', (e) => { downOut = isOut(e); });
+        d.addEventListener('pointerup', (e) => { if (downOut && isOut(e)) d.close(); });
+      });
     }
+    document.getElementById('btn-import-action').addEventListener('click', openActionDialog);
+    document.getElementById('btn-import-action-top').addEventListener('click', openActionDialog);
+    document.getElementById('btn-close-action-dlg').addEventListener('click', () => actionDlg.close());
+    document.getElementById('btn-done-action-dlg').addEventListener('click', () => actionDlg.close());
+    document.getElementById('btn-refresh-actions').addEventListener('click', () => fetchActionLibrary());
+    document.getElementById('action-dir-input').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.isComposing) {
+        e.preventDefault();
+        fetchActionLibrary();
+      }
+    });
+    document.getElementById('btn-pick-local-action').addEventListener('click', () => {
+      document.getElementById('action-file-input').click();
+    });
+    document.getElementById('action-file-input').addEventListener('change', async (e) => {
+      const f = e.target.files && e.target.files[0];
+      if (!f) return;
+      try {
+        const txt = await f.text();
+        const parsed = parseMissionYaml(txt);
+        const relFile = f.name.includes('/') ? f.name : `action/${f.name}`;
+        insertIncludeAction({
+          file: relFile,
+          filename: f.name,
+          path: '',
+          name: parsed.name || f.name.replace(/\.ya?ml$/i, ''),
+          description: parsed.description || '',
+          step_count: parsed.steps.length,
+          steps: parsed.steps,
+          blocks: parsed.sim?.blocks || [],
+        });
+      } catch (err) {
+        showToast(`读取本地动作 YAML 失败：${err.message}`);
+      }
+      e.target.value = '';
+    });
     document.getElementById('btn-paste-yaml').addEventListener('click', () => {
       document.getElementById('paste-textarea').value = generateYaml();
       document.getElementById('paste-err').textContent = '';
@@ -4659,8 +5520,8 @@
     document.getElementById('btn-copy-yaml').addEventListener('click', () => copyText(generateYaml(), '全部 YAML'));
     document.getElementById('btn-copy-cmd-2').addEventListener('click', () => copyText(buildRunCommand(), '纯启动命令'));
 
-    // 初始化渲染并自动探测本机工作台服务（默认加载双地基叠运预设，只点亮南公共区微精修与双层落塔位）
-    resetLitForMission([17, 18]);
+    // 初始化渲染并自动探测本机工作台服务（默认加载 demo2_blocks 积木集成模板，服务端就绪后自动拉取 7 块动作具体明细）
+    resetLitForMission([0, 1, 2, 3, 4, 5, 6]);
     syncVisModeButtons();
     syncSimInputs();
     renderAll();

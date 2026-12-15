@@ -1,0 +1,70 @@
+# ==============================================================================
+# 积木 05：L1 西廊北移对正 -> 四柱真实物理跨上 L2 (300 mm 台阶) -> 切 L2 地图限速并静置观测
+#   前置要求：空车位于 L1 西廊，四柱归零 (0.0 m)
+#   入口位姿：L1 西廊任意安全点（典型 (-2.25, -1.25, z=0.60, yaw=+90°)），地图 maps/L1.yaml
+#   出口位姿：L2 西沿内侧 (-0.92, 0.00, z=0.90, yaw=180°)，已切换 maps/L2.yaml 且限速 0.40 m/s
+#   独立运行：bash ~/r2_sim_ws/scripts/run_mission.sh --mission ~/r2_sim_ws/config/missions/action/05_l1_climb_l2_west.yaml --keep-open
+# ==============================================================================
+
+name: "积木05：L1西沿四柱物理跨上L2"
+description: "对正 L2 西沿中段 (-2.04, 0.00, yaw=180°) -> 四柱真实物理跨上 300 mm 台阶 -> 切 L2.yaml 限速并静置基线观测"
+version: 1
+
+sim:
+  robot_model: r2_real_3d
+  localization: prior_fastlio
+  prior_pcd: maps/field.pcd
+  initial_map: maps/L1.yaml
+  use_stvl: false
+  spawn:
+    x: -2.25
+    y: -1.25
+    surface_z: 0.60
+    yaw_deg: 90.0
+  lidar:
+    x: 0.16
+    y: 0.0
+    height: 0.50
+    pitch_deg: 10.0
+  chassis:
+    arm_folded: true
+    with_block: false
+    caster_collision: true
+
+control:
+  settle_sec: 1.0
+  default_timeout_sec: 60.0
+  climb_speed: 0.32
+  shift_speed: 0.22
+
+steps:
+  - type: shift_to
+    name: "22_沿西廊北移至L2西沿中段并转正反面yaw=180°"
+    target_x: -2.04
+    target_y: 0.00
+    yaw_deg: 180.0
+    speed: 0.22
+    tol_xy_m: 0.020
+    tol_yaw_deg: 1.5
+
+  - type: climb_l2
+    name: "23_四柱真实物理顶升跨上L2(300mm台阶)"
+    edge: west
+    along: 0.0
+    l2_safe_s: 0.58
+    leg_speed: 0.16
+    drive_speed: 0.13
+    timeout_sec: 75.0
+
+  - type: switch_map
+    name: "24_切L2静态图并清空代价地图"
+    map: maps/L2.yaml
+
+  - type: set_speed
+    name: "25_L2台面限速0.40m/s"
+    max_vel_xy: 0.40
+    max_vel_theta: 1.00
+
+  - type: wait
+    name: "26_刚上L2西沿静置1.5s基线观测"
+    sec: 1.5

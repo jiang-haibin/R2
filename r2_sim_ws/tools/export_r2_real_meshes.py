@@ -16,14 +16,18 @@
 - 剔除装配体参考天石样品（`SKY-1`）；
 - 剔除中置第 5 腿的升降立柱、齿条、顶部限位、上下 5 号固定滑车及 3508 驱动电机传动件（2026-12-13 用户确认拆除中置升降腿与电机，仅保留底盘腹下的 85 全向支撑轮作被动辅助爬升支撑轮）；
 - 剔除旧版车外悬浮散件与 `< 10 mm` 的细碎螺丝/垫片；
-- 将底部 85 全向辅助爬升支撑轮单独导出为 `aux_leg.stl`，默认将轮底从 SW 下探态收平至 `+6.0 mm`
-  （与后万向轮离地高度齐平，高度仅 `Z ∈ [+6, +91] mm`，完全位于底盘大玻纤板下方且不遮挡雷达）。
+- 将底部 85 全向辅助爬升支撑轮单独导出为 `aux_leg.stl`，默认将轮底从 SW 下探态收平至 `+5.0 mm`
+  （2026-12-14 按用户要求由 `+6.0 mm` 下调 `1 mm`，高度 `Z ∈ [+5, +90] mm`，完全位于底盘大玻纤板下方且不遮挡雷达）。
 """
 
 from __future__ import annotations
 
 import argparse
+import math
+import mimetypes
+mimetypes.MimeTypes.read_windows_registry = lambda self, strict=True: None
 from pathlib import Path
+import re
 import struct
 
 import numpy as np
@@ -33,10 +37,16 @@ import open3d as o3d
 DEFAULT_CX_SW = 412.10
 DEFAULT_CY_SW = 341.35
 DEFAULT_Z0_SW = 24.25
-# 宇树大臂肩关节旋转轴心（车体 base_link 坐标系，单位 m）
-ARM_PIVOT_BODY = np.array([0.00215, 0.22180, 0.31445], dtype=np.float64)
-# 平地巡航态中置小辅助轮腿目标离地间隙（与后万向轮 +6.0 mm 对齐，避免穿地）
-AUX_LEG_TARGET_CLEARANCE_M = 0.006
+# 宇树大臂肩关节旋转轴心回退值（车体 base_link 坐标系，单位 m；新版 stl2 自动由轴承 1/2 标定）
+ARM_PIVOT_BODY = np.array([-0.04400, 0.22180, 0.31440], dtype=np.float64)
+# 2026-12-14 路线 A 默认双关节车内平躺姿态 F2（大臂水平 180° / 腕转角 -45° 使夹爪正朝上 +91.7° 躺平，肘限位 [-65°,+155°] 内）
+ARM_FOLD_DEFAULT_SH_DEG = 180.0
+ARM_FOLD_DEFAULT_WR_DEG = -45.0
+ARM_UPPER_RE = re.compile(
+    r'大臂|加固件|交叉滚子|肘关节限位|小垫块|手腕垫片新|FOCGM43 V1\.1机械臂-1'
+)
+# 平地巡航态中置小辅助轮腿目标离地间隙（2026-12-14 下调 1 mm 至 +5.0 mm，避免穿地）
+AUX_LEG_TARGET_CLEARANCE_M = 0.005
 
 
 def read_binary_stl_verts(path: Path) -> np.ndarray:
@@ -86,17 +96,44 @@ def sw_to_body(verts_mm: np.ndarray, cx_sw: float, cy_sw: float, z0_sw: float) -
     return np.column_stack((x, y, z))
 
 
-def fold_arm_verts(verts_body: np.ndarray, fold_deg: float = 115.0) -> np.ndarray:
-    """将机械臂动件绕车体 +X 轴旋转 fold_deg 度，向车体中央 (-Y/+Z) 折叠入 700 mm 检录框。"""
-    rad = np.deg2rad(fold_deg)
+def _rot_x_about(verts_body: np.ndarray, pivot: np.ndarray, deg: float) -> np.ndarray:
+    """绕过 pivot 且平行于车体 +X 轴的直线旋转 deg 度。"""
+    rad = np.deg2rad(deg)
     c, s = np.cos(rad), np.sin(rad)
-    rel = verts_body - ARM_PIVOT_BODY
+    rel = verts_body - pivot
     ny = rel[:, 1] * c - rel[:, 2] * s
     nz = rel[:, 1] * s + rel[:, 2] * c
     out = rel.copy()
     out[:, 1] = ny
     out[:, 2] = nz
-    return out + ARM_PIVOT_BODY
+    return out + pivot
+
+
+def fold_arm_verts(verts_body: np.ndarray, fold_deg: float = 115.0) -> np.ndarray:
+    """单关节回退折叠（仅旧版无双轴承命名时使用）。"""
+    return _rot_x_about(verts_body, ARM_PIVOT_BODY, fold_deg)
+
+
+def fold_arm_two_joint(
+    upper_list: list[np.ndarray],
+    hand_list: list[np.ndarray],
+    sh_pivot: np.ndarray,
+    wr_pivot: np.ndarray,
+    theta_sh_deg: float = ARM_FOLD_DEFAULT_SH_DEG,
+    delta_wr_deg: float = ARM_FOLD_DEFAULT_WR_DEG,
+) -> list[np.ndarray]:
+    """按真实肩轴/腕轴双关节运动学折叠机械臂（默认 F2: 180°/-45° 大臂水平躺平、夹爪朝上，Z∈[286,529] mm）。"""
+    theta0_deg = math.degrees(math.atan2(wr_pivot[2] - sh_pivot[2], wr_pivot[1] - sh_pivot[1]))
+    d_sh_deg = theta_sh_deg - theta0_deg
+    ph_wr_deg = ((d_sh_deg + delta_wr_deg + 180.0) % 360.0) - 180.0
+    w_now = _rot_x_about(wr_pivot[None, :], sh_pivot, d_sh_deg)[0]
+    out: list[np.ndarray] = []
+    for v in upper_list:
+        out.append(_rot_x_about(v, sh_pivot, d_sh_deg))
+    shift = w_now - wr_pivot
+    for v in hand_list:
+        out.append(_rot_x_about(v, wr_pivot, ph_wr_deg) + shift)
+    return out
 
 
 def write_binary_stl(path: Path, mesh: o3d.geometry.TriangleMesh) -> int:
@@ -147,12 +184,20 @@ def build_simplified(verts_list: list[np.ndarray], voxel_m: float, min_area: flo
 
 def main() -> None:
     parser = argparse.ArgumentParser(description='导出 R2 真实分色轻量化 Gazebo STL 网格')
-    parser.add_argument('--src', type=Path, default=Path(r'C:\Users\J\Downloads\stl2\stl2'))
+    parser.add_argument('--src', type=Path, default=Path(r'd:\codex_workspace\rc\stl2'))
     parser.add_argument(
         '--dst',
         type=Path,
         default=Path(__file__).resolve().parents[1] / 'models/r2_real/meshes',
     )
+    parser.add_argument(
+        '--only-groups',
+        nargs='*',
+        default=[],
+        help='仅重新导出指定分组名称（如 arm_folded aux_leg），留空导出全部',
+    )
+    parser.add_argument('--arm-sh-deg', type=float, default=ARM_FOLD_DEFAULT_SH_DEG, help='折臂肩角（默认 180° 水平躺平）')
+    parser.add_argument('--arm-wr-deg', type=float, default=ARM_FOLD_DEFAULT_WR_DEG, help='折臂相对 CAD 腕转角（默认 -45° 夹爪朝上）')
     parser.add_argument(
         '--keep-aux-leg-raw-z',
         action='store_true',
@@ -168,6 +213,10 @@ def main() -> None:
     print(f'自动标定 SW 原点：CX={cx_sw:.2f} mm, CY={cy_sw:.2f} mm, 轮底 Z0={z0_sw:.2f} mm')
 
     buckets: dict[str, list[np.ndarray]] = {}
+    arm_sh_bearing: list[np.ndarray] = []
+    arm_wr_bearing: list[np.ndarray] = []
+    arm_upper_raw: list[np.ndarray] = []
+    arm_hand_raw: list[np.ndarray] = []
     skipped_lidar = 0
     skipped_sky = 0
     skipped_aux_drive = 0
@@ -232,10 +281,19 @@ def main() -> None:
             continue
 
         if 'R2机械臂' in name:
+            sub = name.split('R2机械臂-1 ', 1)[1] if 'R2机械臂-1 ' in name else name
+            if '交叉滚子轴承(真)-1' in sub:
+                arm_sh_bearing.append(vb)
+            if '交叉滚子轴承(真)-2' in sub:
+                arm_wr_bearing.append(vb)
             if any(k in name for k in arm_base_keys):
                 group = 'arm_base'
             else:
                 group = 'arm_open'
+                if ARM_UPPER_RE.search(sub):
+                    arm_upper_raw.append(vb)
+                else:
+                    arm_hand_raw.append(vb)
         elif '机械臂辅助固定' in name:
             group = 'arm_base'
         elif '小辅助轮腿' in name:
@@ -276,8 +334,21 @@ def main() -> None:
             print(f'底部辅助爬升支撑轮原轮底 Z={aux_min_z*1000:+.1f} mm → 自动上收 {dz*1000:+.1f} mm 至 +{AUX_LEG_TARGET_CLEARANCE_M*1000:.1f} mm 齐平后万向轮')
             buckets['aux_leg'] = [v + np.array([0.0, 0.0, dz]) for v in buckets['aux_leg']]
 
-    # 生成折叠态大臂组
-    buckets['arm_folded'] = [fold_arm_verts(v, fold_deg=115.0) for v in buckets['arm_open']]
+    # 生成双关节车内平躺态大臂组（2026-12-14 默认 F2: 肩 180° / 腕 -45°，夹爪朝上躺平）
+    if arm_sh_bearing and arm_wr_bearing and arm_upper_raw and arm_hand_raw:
+        sh_piv = 0.5 * (np.vstack(arm_sh_bearing).min(axis=0) + np.vstack(arm_sh_bearing).max(axis=0))
+        wr_piv = 0.5 * (np.vstack(arm_wr_bearing).min(axis=0) + np.vstack(arm_wr_bearing).max(axis=0))
+        print(
+            f'双关节折臂标定：肩轴=({sh_piv[0]*1000:+.1f},{sh_piv[1]*1000:+.1f},{sh_piv[2]*1000:+.1f})mm '
+            f'腕轴=({wr_piv[0]*1000:+.1f},{wr_piv[1]*1000:+.1f},{wr_piv[2]*1000:+.1f})mm '
+            f'-> ({args.arm_sh_deg:.0f}°/{args.arm_wr_deg:+.0f}°)'
+        )
+        buckets['arm_folded'] = fold_arm_two_joint(
+            arm_upper_raw, arm_hand_raw, sh_piv, wr_piv,
+            theta_sh_deg=args.arm_sh_deg, delta_wr_deg=args.arm_wr_deg,
+        )
+    else:
+        buckets['arm_folded'] = [fold_arm_verts(v, fold_deg=115.0) for v in buckets['arm_open']]
 
     # Gazebo 视觉渲染抽稀参数（兼顾轮廓锐利度与 OGRE2 帧率）
     plan = {
@@ -306,7 +377,10 @@ def main() -> None:
     )
     total_tris = 0
     total_bytes = 0
+    only_set = set(args.only_groups or [])
     for g, (vx, min_area) in plan.items():
+        if only_set and g not in only_set:
+            continue
         if g not in buckets or not buckets[g]:
             print(f'  [跳过空分组] {g}')
             continue

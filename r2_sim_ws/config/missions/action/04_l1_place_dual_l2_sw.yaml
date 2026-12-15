@@ -1,0 +1,95 @@
+# ==============================================================================
+# 积木 04：L1 西廊转正 -> 四柱抬底盘跨层直放双块至 L2 西南绿框 (-1.25, -1.25) -> 退离降腿
+#   前置要求：右爪已抱持双叠红地石（通常紧接 03_l1_grab_dual_west.yaml）
+#   入口位姿：L1 西廊中线 (-2.25, -1.25, z=0.60, yaw=-90°)，地图 maps/L1.yaml
+#   出口位姿：L1 西廊中线 (-2.25, -1.25, z=0.60, yaw=+90°)，空车且四柱归零 (0.0 m)
+#   产出效果：L2 西南绿框 (-1.25, -1.25) 建成 2 层红地基（顶高 1.600 m）
+# ==============================================================================
+
+name: "积木04：L1四柱抬底盘跨层双放L2西南绿框"
+description: "西廊中线转 +90° -> 四柱同步抬底盘越 L2 台沿 -> 贴西壁二次微修 -> 双块直落 L2 西南绿框 -> 退离降腿归零"
+version: 1
+
+sim:
+  robot_model: r2_real_3d
+  localization: prior_fastlio
+  prior_pcd: maps/field.pcd
+  initial_map: maps/L1.yaml
+  use_stvl: false
+  spawn:
+    x: -2.25
+    y: -1.25
+    surface_z: 0.60
+    yaw_deg: -90.0
+  lidar:
+    x: 0.16
+    y: 0.0
+    height: 0.50
+    pitch_deg: 10.0
+  chassis:
+    arm_folded: true
+    with_block: false
+    caster_collision: true
+
+control:
+  settle_sec: 1.0
+  default_timeout_sec: 60.0
+  climb_speed: 0.32
+  shift_speed: 0.22
+
+steps:
+  - type: shift_to
+    name: "14_西廊中线转正yaw=+90°(右爪朝东面向L2西壁)"
+    target_x: -2.25
+    target_y: -1.25
+    yaw_deg: 90.0
+    speed: 0.18
+    tol_xy_m: 0.020
+    tol_yaw_deg: 1.5
+
+  - type: lift_claw
+    name: "15_四柱同步抬升底盘越过L2台沿(约340mm)"
+    support_top_z: 0.90
+    clearance_m: 0.04
+
+  - type: shift_to
+    name: "16_低速贴近L2西壁(右腿立柱留2.0cm隙,x=-1.769)"
+    target_x: -1.769
+    target_y: -1.25
+    yaw_deg: 90.0
+    speed: 0.10
+    tol_xy_m: 0.012
+    tol_yaw_deg: 0.8
+
+  - type: wait
+    name: "17_落前停稳0.8s追平定位滞后"
+    sec: 0.8
+
+  - type: shift_to
+    name: "18_西壁贴边二次微精修(tol=8mm)"
+    target_x: -1.769
+    target_y: -1.25
+    yaw_deg: 90.0
+    speed: 0.08
+    tol_xy_m: 0.008
+    tol_yaw_deg: 0.6
+
+  - type: place_block
+    name: "19_底盘微降双块直落L2西南绿框(-1.25,-1.25)"
+    layer: 1
+    support_top_z: 0.90
+    target_x: -1.25
+    target_y: -1.25
+    clearance_m: 0.025
+    auto_stack: true
+
+  - type: shift_to
+    name: "20_保持高抬张爪低速直退回西廊中线脱离西南石塔"
+    target_x: -2.25
+    target_y: -1.25
+    yaw_deg: 90.0
+    speed: 0.12
+
+  - type: lift_claw
+    name: "21_四柱同步平稳降回L1台面(0.0m)"
+    lift_m: 0.0

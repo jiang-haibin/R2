@@ -1,0 +1,148 @@
+# ==============================================================================
+# 积木 06：L2 台面避西南塔全程面柱巡检（西北 -> 北 -> 东北 -> 东 -> 东南 -> 南中观塔 -> 东廊北廊安全返西中段）
+#   前置要求：空车位于 L2 西沿内侧，已切换 maps/L2.yaml
+#   入口位姿：L2 西沿内侧 (-0.92, 0.00, z=0.90, yaw=180°)，地图 maps/L2.yaml
+#   出口位姿：L2 西中段正视中央柱 (-0.98, 0.00, z=0.90, yaw=0°)
+#   设计要点：全程车头朝向中央柱锁稳 Prior-Map FAST-LIO2 特征，并显式绕开西南 (-1.25,-1.25) 新建 2 层红塔
+#   独立运行：bash ~/r2_sim_ws/scripts/run_mission.sh --mission ~/r2_sim_ws/config/missions/action/06_l2_patrol_avoid_sw.yaml --keep-open
+# ==============================================================================
+
+name: "积木06：L2台面避西南塔面柱巡检"
+description: "在 L2 台面顺时针全程面柱巡检西北/北/东北/东/东南/南中段，显式避让西南 2 层红塔后安全返航至西中段 (yaw=0°)"
+version: 1
+
+sim:
+  robot_model: r2_real_3d
+  localization: prior_fastlio
+  prior_pcd: maps/field.pcd
+  initial_map: maps/L2.yaml
+  use_stvl: false
+  spawn:
+    x: -0.92
+    y: 0.00
+    surface_z: 0.90
+    yaw_deg: 180.0
+  lidar:
+    x: 0.16
+    y: 0.0
+    height: 0.50
+    pitch_deg: 10.0
+  chassis:
+    arm_folded: true
+    with_block: false
+    caster_collision: true
+
+control:
+  settle_sec: 1.0
+  default_timeout_sec: 60.0
+  climb_speed: 0.32
+  shift_speed: 0.22
+
+steps:
+  - type: shift_to
+    name: "27_L2西北角巡检(朝向中央柱)"
+    target_x: -0.85
+    target_y: 0.85
+    yaw_deg: -45.0
+    speed: 0.24
+    tol_xy_m: 0.025
+    tol_yaw_deg: 2.0
+
+  - type: shift_to
+    name: "28_L2北中段巡检(面柱)"
+    target_x: 0.00
+    target_y: 0.88
+    yaw_deg: -90.0
+    speed: 0.24
+    tol_xy_m: 0.025
+    tol_yaw_deg: 2.0
+
+  - type: shift_to
+    name: "29_L2东北角巡检(面柱)"
+    target_x: 0.85
+    target_y: 0.85
+    yaw_deg: -135.0
+    speed: 0.24
+    tol_xy_m: 0.025
+    tol_yaw_deg: 2.0
+
+  - type: shift_to
+    name: "30_L2东中段巡检(面柱)"
+    target_x: 0.88
+    target_y: 0.00
+    yaw_deg: 180.0
+    speed: 0.24
+    tol_xy_m: 0.025
+    tol_yaw_deg: 2.0
+
+  - type: shift_to
+    name: "31_L2东南角巡检(面柱)"
+    target_x: 0.85
+    target_y: -0.85
+    yaw_deg: 135.0
+    speed: 0.24
+    tol_xy_m: 0.025
+    tol_yaw_deg: 2.0
+
+  - type: shift_to
+    name: "32_L2南中段观测刚建西南2层塔(安全距>0.75m)"
+    target_x: 0.05
+    target_y: -0.88
+    yaw_deg: 150.0
+    speed: 0.22
+    tol_xy_m: 0.025
+    tol_yaw_deg: 2.0
+
+  - type: shift_to
+    name: "33_经东南角东廊安全返航(绝不切角撞西南塔)"
+    target_x: 0.85
+    target_y: -0.85
+    yaw_deg: 135.0
+    speed: 0.24
+    tol_xy_m: 0.030
+    tol_yaw_deg: 2.0
+
+  - type: shift_to
+    name: "34_经东中段北返"
+    target_x: 0.88
+    target_y: 0.00
+    yaw_deg: 180.0
+    speed: 0.24
+    tol_xy_m: 0.030
+    tol_yaw_deg: 2.0
+
+  - type: shift_to
+    name: "35_经东北角转入L2北廊"
+    target_x: 0.85
+    target_y: 0.85
+    yaw_deg: -135.0
+    speed: 0.24
+    tol_xy_m: 0.030
+    tol_yaw_deg: 2.0
+
+  - type: shift_to
+    name: "36_沿L2北中段西返(面柱防偏出北沿)"
+    target_x: 0.00
+    target_y: 0.88
+    yaw_deg: -90.0
+    speed: 0.24
+    tol_xy_m: 0.025
+    tol_yaw_deg: 2.0
+
+  - type: shift_to
+    name: "37_经西北角面柱回西区(锁中央柱防背柱退化)"
+    target_x: -0.85
+    target_y: 0.85
+    yaw_deg: -45.0
+    speed: 0.22
+    tol_xy_m: 0.025
+    tol_yaw_deg: 2.0
+
+  - type: shift_to
+    name: "38_沿L2西侧面柱南移至西中段(正视中央柱收敛定位)"
+    target_x: -0.98
+    target_y: 0.00
+    yaw_deg: 0.0
+    speed: 0.22
+    tol_xy_m: 0.020
+    tol_yaw_deg: 1.5

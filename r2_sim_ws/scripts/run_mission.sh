@@ -16,8 +16,9 @@
 #   bash ~/r2_sim_ws/scripts/run_mission.sh --open-loop-lio                                # 临时覆写为开环纯 FAST-LIO2 对照
 #   bash ~/r2_sim_ws/scripts/run_mission.sh --ideal-odom                                   # 临时覆写为理想定位对照
 #   bash ~/r2_sim_ws/scripts/run_mission.sh --front-climb                                  # 临时覆写为干净边正爬 (yaw=-90°) 对照
+#   bash ~/r2_sim_ws/scripts/run_mission.sh --center-lidar                                 # 临时切回旧居中雷达 (44cm/10°) 对照
 #   bash ~/r2_sim_ws/scripts/run_mission.sh --front-lidar                                  # 临时切回旧前装雷达 (40cm/15°) 对照
-#   bash ~/r2_sim_ws/scripts/run_mission.sh --lidar-mount center|front|front_45            # 临时覆写雷达位姿预设
+#   bash ~/r2_sim_ws/scripts/run_mission.sh --lidar-mount mid_front|mid_front_53|center|front|front_45 # 临时覆写雷达位姿预设
 
 set -euo pipefail
 
@@ -74,6 +75,10 @@ while [[ $# -gt 0 ]]; do
       ;;
     --front-climb)
       OVERRIDE_RAMP_YAW="-90.0"
+      shift
+      ;;
+    --center-lidar)
+      OVERRIDE_LIDAR_MOUNT="center"
       shift
       ;;
     --front-lidar)

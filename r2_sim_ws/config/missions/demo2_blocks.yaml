@@ -1,0 +1,56 @@
+# ==============================================================================
+# 积木拼装示例：demo2_blocks.yaml（用 7 个 action 积木拼出与 demo2.yaml 完全等价的 43 步全流程）
+#
+# 用法：
+#   1. 直接删减、调序或替换下面的 include 行，即可快速搭出新流程；
+#   2. mission_runner.py 会按顺序展开每个积木的 steps 并自动合并涉及的 sim.blocks；
+#   3. 运行命令与普通任务 YAML 完全一致：
+#        bash ~/r2_sim_ws/scripts/run_mission.sh --mission ~/r2_sim_ws/config/missions/demo2_blocks.yaml --keep-open
+# ==============================================================================
+
+name: "红方全流程demo2（积木拼装版）"
+description: "通过 include 依次串联 config/missions/action/01~07 积木块，等价展开为 43 步完整流程"
+version: 1
+
+sim:
+  robot_model: r2_real_3d
+  localization: prior_fastlio
+  prior_pcd: maps/field.pcd
+  initial_map: maps/ground.yaml
+  use_stvl: false
+  spawn:
+    x: -4.35
+    y: -5.15
+    surface_z: 0.0
+    yaw_deg: 90.0
+  lidar:
+    x: 0.16
+    y: 0.0
+    height: 0.50
+    pitch_deg: 10.0
+  chassis:
+    arm_folded: true
+    with_block: false
+    caster_collision: true
+
+control:
+  settle_sec: 1.0
+  default_timeout_sec: 60.0
+  climb_speed: 0.32
+  shift_speed: 0.22
+
+steps:
+  - type: include
+    file: action/01_start_to_l1.yaml
+  - type: include
+    file: action/02_deliver_dual_west.yaml
+  - type: include
+    file: action/03_l1_grab_dual_west.yaml
+  - type: include
+    file: action/04_l1_place_dual_l2_sw.yaml
+  - type: include
+    file: action/05_l1_climb_l2_west.yaml
+  - type: include
+    file: action/06_l2_patrol_avoid_sw.yaml
+  - type: include
+    file: action/07_l2_descend_l1_west.yaml

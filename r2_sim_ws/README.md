@@ -39,12 +39,13 @@ bash ~/r2_sim_ws/scripts/run_mission.sh --mission ~/r2_sim_ws/config/missions/st
 | **功能 2｜Nav2 一键自动验收** | 不点鼠标，自动跑直行、转向、中途取消停车并出 JSON 报告 | 3 | Gazebo + `r2_mcu` + 理想定位 + `r2_nav` + 验收脚本 | [前往功能 2](#功能-2nav2-一键自动验收测试) |
 | **功能 3｜MCU 模式仲裁与手动遥控** | 不开 Nav2，测 `STOP/NAV/ALIGN/MANUAL` 切模式、键盘开车、超时停车 | 2 | Gazebo + `r2_mcu` + 手动发速/键盘 | [前往功能 3](#功能-3mcu-模式仲裁与手动遥控) |
 | **功能 4｜手动扫图与 FAST-LIO2 建图** | 不开 MCU/Nav2，键盘移动虚拟 MID-360，看 FAST-LIO2 误差并存 `.pcd` | 3～4 | Gazebo + FAST-LIO2 + 误差工具 + 键盘 | [前往功能 4](#功能-4手动扫图与-fast-lio2-定位误差测试) |
-| **功能 5｜冻结先验图 3D 侧爬与全流程一键演示** | **1 条命令**，冻结先验图 `Prior-Map FAST-LIO2` + 预处理包络盒 + 四舵轮侧爬西坡 + L1 环巡/抓放（RViz2 看 3D 点云） | **1** | `r2_real_3d`（四舵轮，居中 `44 cm/10°`）+ **`Prior-Map FAST-LIO2`** + `r2_nav` + 3D 点云 RViz2（`--legacy-reloc` 切旧双层 `pcd_localizer`） | [前往功能 5](#功能-53d-重力爬坡与红方-l1-一键全流程) |
+| **功能 5｜冻结先验图 3D 侧爬与全流程一键演示** | **1 条命令**，冻结先验图 `Prior-Map FAST-LIO2` + 预处理包络盒 + 四舵轮侧爬西坡 + L1 环巡/抓放（RViz2 看 3D 点云） | **1** | `r2_real_3d`（四舵轮，路线 A 中前 `+16 cm / 50 cm / 10°` + `F2` 夹爪朝上平躺臂）+ **`Prior-Map FAST-LIO2`** + `r2_nav` + 3D 点云 RViz2（`--legacy-reloc` 切旧双层 `pcd_localizer`） | [前往功能 5](#功能-53d-重力爬坡与红方-l1-一键全流程) |
 
 > **关键区别**：功能 1、2 用的是**理想定位**（`ideal_odom:=true lio:=false`，独立测试 Nav2）；功能 4、5 用的是 **FAST-LIO2 雷达点云定位**（`lio:=true ideal_odom:=false`）。自 2026-12-12 起，功能 5（`run_mission.sh` 及全部官方预设任务 YAML）默认启用**单系统冻结先验图 `Prior-Map FAST-LIO2`**（`prior_fastlio:=true`，前端启动载入冻结 `maps/field.pcd` 到 `ikd-Tree`，`sq_dist=0.64`，零外挂后端）；同时完整保留 `--legacy-reloc`（旧双层 `FAST-LIO2 + pcd_localizer`）、`--open-loop-lio`（开环对照）与 `--ideal-odom`（理想定位对照）一键切换。`field.launch.py` 会**强制拦截**互斥定位开关，避免争抢 TF。
 >
-> **真车 STL 与 3D 四舵轮爬坡模型切换（2026-12-09 新增，12-10 升级四舵轮，12-12 默认切至正装居中 `44 cm / 10°`）**：在功能 1～4 的终端 1 命令末尾加上 `robot_model:=r2_real`（无重力平面）或 `robot_model:=r2_real_3d`（带重力 + 简化四舵轮全向驱动 + 真实轮位与弹性后万向轮碰撞），即可切换到真实 SolidWorks 分色车体（干净无机构边为 `+X`、右夹爪 `-Y`、左机械臂 `+Y`、后万向轮 `-X`，默认雷达**正装居中 `x=0.0 m, y=0.0 m`、光心高 `lidar_height:=0.44`、前倾 `lidar_pitch_deg:=10.0`**，附带顶面跨接横担 visual，大臂折叠 `arm_folded:=true`）：
-> - 默认 **居中 `44 cm / 10°`（`M5`）**：`robot_model:=r2_real_3d`（等价显式传 `lidar_mount:=center`）
+> **真车 STL 与 3D 四舵轮爬坡模型切换（2026-12-09 新增，12-10 升级四舵轮，12-14 默认切至路线 A 中前 `+16 cm / 50 cm / 10°` + `F2` 夹爪朝上平躺臂）**：在功能 1～4 的终端 1 命令末尾加上 `robot_model:=r2_real`（无重力平面）或 `robot_model:=r2_real_3d`（带重力 + 四柱物理跨台 + 四舵轮全向驱动），即可切换到真实 SolidWorks 分色车体（干净无机构边为 `+X`、右夹爪 `-Y`、左机械臂 `+Y`、后万向轮 `-X`，默认雷达**路线 A 中前正装 `x=+0.16 m, y=0.0 m`、光心高 `lidar_height:=0.50`、前倾 `lidar_pitch_deg:=10.0`**，配双关节 `F2 (180°/-45°)` 大臂水平躺平、夹爪朝上 `arm_folded:=true`，全行程物理零干涉且腾空下层电控区）：
+> - 默认 **路线 A 中前 `+16 cm / 50 cm / 10°`（`G01`）**：`robot_model:=r2_real_3d`（等价 `lidar_mount:=mid_front`；宽隙对照 `G04` 用 `lidar_mount:=mid_front_53`）
+> - 一键切回历史 **居中 `44 cm / 10°`（`M5`）**：`robot_model:=r2_real_3d lidar_mount:=center`（或在 `run_mission.sh` 后加 `--center-lidar`）
 > - 一键切回旧 **前装 `40 cm / 15°`（`M1` 兜底）**：`robot_model:=r2_real_3d lidar_mount:=front`（或在 `run_mission.sh` 后加 `--front-lidar`，前装时跨接横担自动隐藏）
 > - 一键切换 **前装 `45 cm / 15°`**：`robot_model:=r2_real_3d lidar_mount:=front_45`（任意显式传入的 `lidar_x`/`lidar_y`/`lidar_height`/`lidar_pitch_deg` 始终优先覆盖预设）
 > - 附加工况开关：`arm_folded:=false`（大臂斜伸作业态）、`with_block:=true`（右侧夹爪显示 `350 mm` 抱持地石）、`caster_collision:=true|false`（仅 `r2_real_3d` 有效，开关车尾万向轮碰撞）。

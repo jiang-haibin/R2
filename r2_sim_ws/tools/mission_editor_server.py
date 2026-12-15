@@ -462,6 +462,62 @@ class MissionFileStore:
             'listing': self.list_dir(str(p.parent)),
         }
 
+    def _summarize_action_file(self, p: Path) -> dict[str, Any]:
+        """解析单个动作积木 YAML，提取名称、说明、相对引用路径与具体子步骤列表。"""
+        resolved = p.resolve()
+        missions_root = (SIM_WS_DIR / 'config/missions').resolve()
+        try:
+            rel_file = resolved.relative_to(missions_root).as_posix()
+        except ValueError:
+            rel_file = str(resolved)
+        mission_runner = _get_mission_runner()
+        parsed = mission_runner.load_mission_yaml(resolved)
+        st = resolved.stat()
+        return {
+            'file': rel_file,
+            'filename': resolved.name,
+            'path': str(resolved),
+            'name': str(parsed.get('name', resolved.stem)),
+            'description': str(parsed.get('description', '')),
+            'step_count': len(parsed.get('steps', [])),
+            'steps': parsed.get('steps', []),
+            'blocks': parsed.get('sim', {}).get('blocks', []),
+            'spawn': parsed.get('sim', {}).get('spawn', {}),
+            'initial_map': parsed.get('sim', {}).get('initial_map', ''),
+            'size': st.st_size,
+            'mtime_str': datetime.fromtimestamp(st.st_mtime).strftime('%Y-%m-%d %H:%M:%S'),
+        }
+
+    def list_actions(self, raw_dir: str | None = None) -> dict[str, Any]:
+        """扫描动作积木目录（默认 config/missions/action），返回每个动作的摘要与完整子步骤。"""
+        default_action_dir = (SIM_WS_DIR / 'config/missions/action').resolve()
+        target_dir = resolve_target_dir(raw_dir, default_action_dir) if str(raw_dir or '').strip() else default_action_dir
+        actions: list[dict[str, Any]] = []
+        errors: list[dict[str, str]] = []
+        if target_dir.is_dir():
+            for p in sorted(target_dir.iterdir(), key=lambda item: item.name.lower()):
+                if not (p.is_file() and p.suffix.lower() in ('.yaml', '.yml')):
+                    continue
+                try:
+                    actions.append(self._summarize_action_file(p))
+                except Exception as exc:
+                    errors.append({'filename': p.name, 'error': str(exc)})
+        return {
+            'ok': True,
+            'dir': str(target_dir),
+            'exists': target_dir.is_dir(),
+            'actions': actions,
+            'errors': errors,
+        }
+
+    def resolve_action(self, raw_file: str, base_dir: str | None = None) -> dict[str, Any]:
+        """按 mission_runner 相同规则解析 include 引用路径并返回具体步骤详情。"""
+        mission_runner = _get_mission_runner()
+        bdir = resolve_target_dir(base_dir, self.default_dir) if str(base_dir or '').strip() else self.default_dir
+        resolved = mission_runner._resolve_include_path(raw_file, bdir)
+        info = self._summarize_action_file(resolved)
+        return {'ok': True, 'action': info}
+
 
 def make_handler(
     store: MissionFileStore,
@@ -528,6 +584,26 @@ def make_handler(
                 qs = parse_qs(parsed.query)
                 raw_dir = qs.get('dir', [''])[0]
                 self._send_json(store.list_dir(raw_dir))
+                return
+
+            if parsed.path == '/api/actions':
+                qs = parse_qs(parsed.query)
+                raw_dir = qs.get('dir', [''])[0]
+                self._send_json(store.list_actions(raw_dir))
+                return
+
+            if parsed.path == '/api/resolve-action':
+                qs = parse_qs(parsed.query)
+                raw_file = qs.get('file', [''])[0]
+                base_dir = qs.get('base_dir', [''])[0]
+                try:
+                    self._send_json(store.resolve_action(raw_file, base_dir))
+                except FileNotFoundError as exc:
+                    self._send_json({'ok': False, 'error': str(exc)}, status=HTTPStatus.NOT_FOUND)
+                except ValueError as exc:
+                    self._send_json({'ok': False, 'error': str(exc)}, status=HTTPStatus.BAD_REQUEST)
+                except Exception as exc:
+                    self._send_json({'ok': False, 'error': f'解析动作失败：{exc}'}, status=HTTPStatus.INTERNAL_SERVER_ERROR)
                 return
 
             self.send_error(HTTPStatus.NOT_FOUND, 'Not Found')

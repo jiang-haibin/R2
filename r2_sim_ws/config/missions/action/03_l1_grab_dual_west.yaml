@@ -1,0 +1,99 @@
+# ==============================================================================
+# 积木 03：L1 西交接区正交对齐 -> 不抬底盘一把抓双叠红地石 -> 退回西廊中线
+#   前置要求：西交接区东缘 (-3.20, -1.30) 已有紧叠双块 [earth_block_1, earth_block_2]
+#             （单跑本文件时 sim.blocks 会自动开局生成该双叠块；被 include/追加进大任务时自动忽略开局生成）
+#   入口位姿：L1 西廊 (-2.25, -1.30, z=0.60)，空车，地图 maps/L1.yaml
+#   出口位姿：L1 西廊中线 (-2.25, -1.25, z=0.60, yaw=-90°)，右爪零位抱持两块红地石（四柱 0.0 m）
+#   独立运行：bash ~/r2_sim_ws/scripts/run_mission.sh --mission ~/r2_sim_ws/config/missions/action/03_l1_grab_dual_west.yaml --keep-open
+# ==============================================================================
+
+name: "积木03：L1西交接区零位不抬底盘抓双石"
+description: "西交接区外转正朝南 -> 贴边正交精对位 -> 零位不抬底盘 (0 mm) 跨夹两块地石 -> 直退西廊中线"
+version: 1
+
+sim:
+  robot_model: r2_real_3d
+  localization: prior_fastlio
+  prior_pcd: maps/field.pcd
+  initial_map: maps/L1.yaml
+  use_stvl: false
+  spawn:
+    x: -2.25
+    y: -1.30
+    surface_z: 0.60
+    yaw_deg: 0.0
+  lidar:
+    x: 0.16
+    y: 0.0
+    height: 0.50
+    pitch_deg: 10.0
+  chassis:
+    arm_folded: true
+    with_block: false
+    caster_collision: true
+  blocks:
+    - name: earth_block_1
+      spawn_on_start: true
+      color: red
+      x: -3.20
+      y: -1.30
+      z: 0.778
+      yaw_deg: 0.0
+    - name: earth_block_2
+      spawn_on_start: true
+      color: red
+      x: -3.20
+      y: -1.30
+      z: 1.130
+      yaw_deg: 0.0
+
+control:
+  settle_sec: 1.0
+  default_timeout_sec: 60.0
+  climb_speed: 0.32
+  shift_speed: 0.22
+
+steps:
+  - type: shift_to
+    name: "8_交接区外转正朝南(-90°正交对齐)"
+    target_x: -2.35
+    target_y: -1.30
+    yaw_deg: -90.0
+    speed: 0.22
+
+  - type: shift_to
+    name: "9_贴边正交伸爪对准双叠地石"
+    target_x: -2.72
+    target_y: -1.30
+    yaw_deg: -90.0
+    speed: 0.14
+    tol_xy_m: 0.015
+    tol_yaw_deg: 1.0
+
+  - type: wait
+    name: "10_停稳0.8s等待定位收敛"
+    sec: 0.8
+
+  - type: shift_to
+    name: "11_抓前二次微精修对正双石中心"
+    target_x: -2.72
+    target_y: -1.30
+    yaw_deg: -90.0
+    speed: 0.10
+    tol_xy_m: 0.010
+    tol_yaw_deg: 0.8
+
+  - type: grab_block
+    name: "12_不抬底盘零位跨夹一把抓起两块地石"
+    blocks: [earth_block_1, earth_block_2]
+    stack_count: 2
+    tol_xy_m: 0.16
+    tol_yaw_deg: 20.0
+    cruise_lift_m: 0.0
+
+  - type: shift_to
+    name: "13_锁yaw=-90°直退至西廊中线脱离西挡边"
+    target_x: -2.25
+    target_y: -1.25
+    yaw_deg: -90.0
+    speed: 0.18

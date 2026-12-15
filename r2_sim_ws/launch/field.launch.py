@@ -24,13 +24,15 @@ from launch_ros.actions import Node
 SIM_LIDAR_HEIGHT_M = 0.60
 # R2 真车雷达安装位姿预设：(lidar_x, lidar_y, lidar_height, lidar_pitch_deg)，高度为光心距轮底行驶面 (m)
 R2_REAL_LIDAR_MOUNTS = {
-    'center': (0.0, 0.0, 0.44, 10.0),      # 2026-12-12 优选默认：正装居中 44 cm / 10° (M5)
-    'front': (0.275, 0.0, 0.40, 15.0),     # 旧默认兜底并存：前横梁 40 cm / 15° (M1)
-    'front_45': (0.275, 0.0, 0.45, 15.0),  # 历史高支架对照：前横梁 45 cm / 15°
+    'mid_front': (0.160, 0.0, 0.50, 10.0),    # 2026-12-14 路线 A 优选默认：不动臂 F1 平躺 + 中前 +16 cm / 50 cm / 10° (G01)
+    'mid_front_53': (0.160, 0.0, 0.53, 10.0), # 2026-12-14 路线 A 宽隙对照：不动臂 F1b 平躺 + 中前 +16 cm / 53 cm / 10° (G04)
+    'center': (0.0, 0.0, 0.44, 10.0),         # 历史对照保留：正装居中 44 cm / 10° (M5/G10，需斜臂 OBB 滤波)
+    'front': (0.275, 0.0, 0.40, 15.0),        # 旧默认兜底并存：前横梁 40 cm / 15° (M1)
+    'front_45': (0.275, 0.0, 0.45, 15.0),     # 历史高支架对照：前横梁 45 cm / 15°
 }
-R2_REAL_DEFAULT_MOUNT = 'center'
-R2_REAL_DEFAULT_LIDAR_X_M = 0.0
-R2_REAL_DEFAULT_LIDAR_HEIGHT_M = 0.44
+R2_REAL_DEFAULT_MOUNT = 'mid_front'
+R2_REAL_DEFAULT_LIDAR_X_M = 0.160
+R2_REAL_DEFAULT_LIDAR_HEIGHT_M = 0.50
 R2_REAL_DEFAULT_PITCH_DEG = 10.0
 R2_CHASSIS_TOP_Z_M = 0.2574
 MID360_OPTIC_FROM_BASE_M = 0.0365
@@ -652,16 +654,16 @@ def generate_launch_description():
         DeclareLaunchArgument('spawn_z', default_value='',
                               description='可选的光心绝对场地 Z（m），留空时按 surface_z + lidar_height 计算'),
         DeclareLaunchArgument('lidar_mount', default_value=R2_REAL_DEFAULT_MOUNT,
-                              choices=['center', 'front', 'front_45'],
-                              description='仅 r2_real / r2_real_3d 时生效的雷达预设：center=居中 44cm/10°(默认)、front=前装 40cm/15°(旧默认兜底)、front_45=前装 45cm/15°；显式传 lidar_x/y/height/pitch_deg 优先覆盖'),
+                              choices=['mid_front', 'mid_front_53', 'center', 'front', 'front_45'],
+                              description='仅 r2_real / r2_real_3d 时生效的雷达预设：mid_front=路线A中前 +16cm/50cm/10°(默认)、mid_front_53=中前 +16cm/53cm/10°、center=居中 44cm/10°、front=前装 40cm/15°(旧兜底)、front_45=前装 45cm/15°；显式传 lidar_x/y/height/pitch_deg 优先覆盖'),
         DeclareLaunchArgument('lidar_x', default_value='',
-                              description='可选雷达光心车体 X 偏置（m），留空时按 lidar_mount（center=0.0、front=0.275）'),
+                              description='可选雷达光心车体 X 偏置（m），留空时按 lidar_mount（mid_front=0.16、center=0.0、front=0.275）'),
         DeclareLaunchArgument('lidar_y', default_value='',
                               description='可选雷达光心车体 Y 偏置（m），留空时按 lidar_mount（0.0）'),
         DeclareLaunchArgument('lidar_height', default_value='',
-                              description='雷达光心离轮底行驶面高度（m），留空时 mid360=0.60、r2_real 按 lidar_mount（center=0.44、front=0.40）'),
+                              description='雷达光心离轮底行驶面高度（m），留空时 mid360=0.60、r2_real 按 lidar_mount（mid_front=0.50、center=0.44、front=0.40）'),
         DeclareLaunchArgument('lidar_pitch_deg', default_value='',
-                              description='雷达绕车体 +Y 轴向车头俯倾角（度），留空时 mid360=0.0、r2_real 按 lidar_mount（center=10.0、front=15.0）'),
+                              description='雷达绕车体 +Y 轴向车头俯倾角（度），留空时 mid360=0.0、r2_real 按 lidar_mount（mid_front=10.0、center=10.0、front=15.0）'),
         DeclareLaunchArgument('map_save_path', default_value='',
                               description='可选 /map_save 输出 .pcd 路径，留空按时间戳自动生成'),
         DeclareLaunchArgument('fastlio_config', default_value='',

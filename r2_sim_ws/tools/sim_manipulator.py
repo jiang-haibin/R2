@@ -45,8 +45,9 @@ CHASSIS_LIFT_MAX_M = 0.390    # 匹配 stl2 实测四柱硬行程 392 mm（预�
 LIFT_MIN_M = CHASSIS_LIFT_MIN_M
 LIFT_MAX_M = CHASSIS_LIFT_MAX_M
 LIFT_STOW_M = 0.000
-LIFT_CRUISE_BLOCK_M = 0.062   # 单块零位夹上腰后抬底盘 6.2 cm，底面离地 6.2 cm
-LIFT_CRUISE_DUAL_M = 0.090    # 双块抬 2.8 cm 跨夹交界后抬底盘至 9.0 cm，下块底面离地 6.2 cm
+LIFT_CRUISE_BLOCK_M = 0.000   # 默认零位抓取不抬底盘（需离地巡航时由 YAML 显式传 cruise_lift_m > 0）
+LIFT_CRUISE_DUAL_M = 0.000    # 双块零位夹板 [0.221, 0.423] 已跨咬下块 12.9 cm + 上块 7.3 cm，默认不抬底盘
+LIFT_LEGACY_NEG_CRUISE_M = 0.062  # 仅兼容旧单块 YAML 的负巡航值（如 -0.085 m）
 DUAL_STACK_GAP_M = 0.002      # 递送双块紧叠时的微落坐间隙（2 mm，防止初始穿透弹跳）
 FINGER_OPEN_M = 0.060
 FINGER_CLOSE_M = 0.002
@@ -113,8 +114,30 @@ def world_point_in_robot_body(robot_pose: Pose3D, world_pt: tuple[float, float, 
     return quat_rotate_vec(q_inv, (dx, dy, dz))
 
 
-def compute_grab_lift_m(surface_z: float, block_center_z: float) -> float:
-    """计算四柱抬升底盘使固连夹爪对准目标地石（单块夹上腰用 0.0 m，双块交界用 +0.028 m）的抬升量。"""
+def compute_grab_lift_m(
+    surface_z: float,
+    block_center_z: float,
+    block_z_min: float | None = None,
+    block_z_max: float | None = None,
+    min_zero_overlap_m: float = 0.08,
+) -> float:
+    """计算四柱抬升底盘使固连夹爪可达目标地石的抬升量。
+
+    - 台面上的单块（[0, 0.35] m）在 0 mm 零位重合 12.9 cm，无需抬底盘；
+    - 台面上的双叠（[0, 0.70] m）在 0 mm 零位下咬 12.9 cm、上咬 7.3 cm，同样无需抬底盘；
+    - 仅当目标位于更高层（零位够不到或未跨咬上下两块各 5 cm）时，才按需计算抬升量。
+    """
+    if block_z_min is not None and block_z_max is not None:
+        zero_ov = compute_finger_overlap_m(surface_z, 0.0, block_z_min, block_z_max)
+        if zero_ov >= float(min_zero_overlap_m):
+            span = float(block_z_max) - float(block_z_min)
+            if span < BLOCK_SIZE_M * 1.5:
+                return CHASSIS_LIFT_MIN_M
+            mid_z = 0.5 * (float(block_z_min) + float(block_z_max))
+            lo_ov = compute_finger_overlap_m(surface_z, 0.0, block_z_min, mid_z)
+            hi_ov = compute_finger_overlap_m(surface_z, 0.0, mid_z, block_z_max)
+            if lo_ov >= 0.05 and hi_ov >= 0.05:
+                return CHASSIS_LIFT_MIN_M
     return clamp(block_center_z - surface_z - CLAW_GRASP_OFFSET_BODY[2], CHASSIS_LIFT_MIN_M, CHASSIS_LIFT_MAX_M)
 
 
@@ -425,9 +448,14 @@ def select_graspable_stack(
         if yaw_err_deg > tol_yaw_deg:
             reasons.append(f'{name} 航向偏角 {yaw_err_deg:.1f}° > {tol_yaw_deg:.1f}°')
 
-    rec_lift = compute_grab_lift_m(robot_pose.z, mid_world_z)
+    stack_z_min = poses[0].z - BLOCK_SIZE_M * 0.5
+    stack_z_max = poses[-1].z + BLOCK_SIZE_M * 0.5
+    rec_lift = compute_grab_lift_m(
+        robot_pose.z, mid_world_z,
+        block_z_min=stack_z_min, block_z_max=stack_z_max,
+    )
     overlap_m = compute_finger_overlap_m(
-        robot_pose.z, rec_lift, poses[0].z - BLOCK_SIZE_M * 0.5, poses[-1].z + BLOCK_SIZE_M * 0.5
+        robot_pose.z, rec_lift, stack_z_min, stack_z_max
     )
     claw_z_at_rec = robot_pose.z + rec_lift + CLAW_GRASP_OFFSET_BODY[2]
     dz_err = mid_world_z - claw_z_at_rec
@@ -483,9 +511,14 @@ def select_graspable_block(
         bx, by, bz = world_point_in_robot_body(robot_pose, (bpose.x, bpose.y, bpose.z))
         dy_err = by - CLAW_GRASP_OFFSET_BODY[1]
         xy_err = math.hypot(bx - CLAW_GRASP_OFFSET_BODY[0], dy_err)
-        rec_lift = compute_grab_lift_m(robot_pose.z, bpose.z)
+        b_z_min = bpose.z - BLOCK_SIZE_M * 0.5
+        b_z_max = bpose.z + BLOCK_SIZE_M * 0.5
+        rec_lift = compute_grab_lift_m(
+            robot_pose.z, bpose.z,
+            block_z_min=b_z_min, block_z_max=b_z_max,
+        )
         overlap_m = compute_finger_overlap_m(
-            robot_pose.z, rec_lift, bpose.z - BLOCK_SIZE_M * 0.5, bpose.z + BLOCK_SIZE_M * 0.5
+            robot_pose.z, rec_lift, b_z_min, b_z_max
         )
         dz_err = bpose.z - (robot_pose.z + rec_lift + CLAW_GRASP_OFFSET_BODY[2])
         _, _, byaw = rpy_from_quaternion(bpose.qx, bpose.qy, bpose.qz, bpose.qw)
@@ -996,14 +1029,18 @@ def main() -> None:
                 else None
             )
             if ('layer' in req and req['layer'] is not None) or explicit_support is not None:
-                layer = int(req.get('layer', 1))
+                layer = max(1, int(req.get('layer', 1)))
                 clearance_m = float(req.get('clearance_m', 0.04))
+                effective_support = (
+                    explicit_support + (layer - 1) * BLOCK_SIZE_M
+                    if explicit_support is not None else None
+                )
                 target_raise = compute_place_lift_m(
                     robot_z=surf_z,
                     layer=layer,
                     clearance_m=clearance_m,
                     attach_dz_body=self._attach_dz_body if self._held_blocks else 0.0,
-                    support_top_z=explicit_support,
+                    support_top_z=effective_support,
                     stack_count=n_held,
                 )
             else:
@@ -1040,8 +1077,8 @@ def main() -> None:
             tol_yaw = float(req.get('tol_yaw_deg', 22.0))
             default_cruise = LIFT_CRUISE_DUAL_M if stack_count >= 2 else LIFT_CRUISE_BLOCK_M
             raw_cruise = float(req.get('cruise_lift_m', default_cruise))
-            # 兼容既有单块 YAML 沿用旧虚拟夹爪负巡航值（如 -0.085 m）：统一映射为四柱抬底盘离地 6.2 cm
-            cruise_lift = default_cruise if raw_cruise <= 0.0 else clamp(raw_cruise, CHASSIS_LIFT_MIN_M, CHASSIS_LIFT_MAX_M)
+            # 仅对历史旧虚拟夹爪负值（如 -0.085 m）做兼容映射；0.0 m 保持真正零抬升不抬底盘
+            cruise_lift = LIFT_LEGACY_NEG_CRUISE_M if raw_cruise < 0.0 else clamp(raw_cruise, CHASSIS_LIFT_MIN_M, CHASSIS_LIFT_MAX_M)
 
             surf_z = self._surface_z()
             ground_robot_pose = Pose3D(
@@ -1059,7 +1096,7 @@ def main() -> None:
                 return
 
             targets = list(chk.block_names) if chk.block_names else [chk.block_name]
-            # 1. 张开双指并经四柱将底盘调至抓取高度（单块 0.0 m 夹上腰，双块 +0.028 m 跨夹交界）
+            # 1. 张开双指并按需调至抓取高度（台面单/双块均返回 0.0 m，四柱不动直接夹持）
             self._target_finger = FINGER_OPEN_M
             self._set_chassis_raise(chk.recommended_lift_m)
             self._sleep_spin(0.35)
@@ -1153,7 +1190,12 @@ def main() -> None:
                 else None
             )
             if explicit_support is not None:
-                support_top: float | None = explicit_support
+                base_layer_top = explicit_support + (max(1, layer) - 1) * BLOCK_SIZE_M
+                if auto_stack and layer >= 2:
+                    block_top = find_support_top_z(probe_xy, self._block_poses, exclude_blocks=set(targets))
+                    support_top = max(block_top, explicit_support) if block_top is not None else base_layer_top
+                else:
+                    support_top = base_layer_top
             else:
                 block_top = (
                     find_support_top_z(probe_xy, self._block_poses, exclude_blocks=set(targets))

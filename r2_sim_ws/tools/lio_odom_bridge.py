@@ -179,9 +179,9 @@ def main() -> None:
             self.declare_parameter('spawn_y', -5.15)
             self.declare_parameter('spawn_z', 0.0)
             self.declare_parameter('spawn_yaw', 1.57079632679)
-            self.declare_parameter('lidar_x', 0.0)
+            self.declare_parameter('lidar_x', 0.16)
             self.declare_parameter('lidar_y', 0.0)
-            self.declare_parameter('lidar_height', 0.44)
+            self.declare_parameter('lidar_height', 0.50)
             self.declare_parameter('lidar_pitch', 0.1745329252)
             # 启用外部先验 .pcd 重定位节点（pcd_localizer.py）时设为 false，避免多发布者争抢 map -> odom TF
             self.declare_parameter('publish_map_odom_tf', True)

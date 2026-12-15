@@ -44,6 +44,7 @@ VALID_STEP_TYPES = (
     'place_block',
     'lift_claw',
     'deliver_block',
+    'include',
     'loop',
 )
 VALID_L2_EDGES = ('west', 'east', 'south', 'north')
@@ -95,13 +96,45 @@ def resolve_sim_path(raw_path: str, sim_ws: Path) -> str:
     return str((sim_ws / p).resolve())
 
 
+def _resolve_include_path(raw_file: str, base_dir: Path | None) -> Path:
+    """解析 include 积木 YAML 路径：依次尝试绝对路径、当前 YAML 目录、config/missions、r2_sim_ws 根目录。"""
+    text = str(raw_file or '').strip()
+    if not text:
+        raise ValueError('include 步骤缺少 file 路径')
+    sim_ws = Path(__file__).resolve().parents[1]
+    missions_dir = sim_ws / 'config/missions'
+    candidates: list[Path] = []
+    p = Path(text).expanduser()
+    if p.is_absolute():
+        candidates.append(p)
+    else:
+        if base_dir is not None:
+            candidates.append(base_dir / p)
+        candidates.append(missions_dir / p)
+        candidates.append(sim_ws / p)
+    # 兼容省略 .yaml 后缀的简写（如 action/01_start_to_l1）
+    expanded_cands: list[Path] = []
+    for c in candidates:
+        expanded_cands.append(c)
+        if c.suffix.lower() not in ('.yaml', '.yml'):
+            expanded_cands.append(c.with_suffix('.yaml'))
+            expanded_cands.append(c.with_suffix('.yml'))
+    for c in expanded_cands:
+        if c.is_file():
+            return c.resolve()
+    raise FileNotFoundError(f'include 积木文件不存在：{text}（已搜索 {base_dir} 与 {missions_dir}）')
+
+
 def _expand_steps(
     raw_steps: list[dict[str, Any]],
     control_defaults: dict[str, float],
     depth: int = 0,
+    base_dir: Path | None = None,
+    include_stack: tuple[Path, ...] = (),
+    collected_blocks: list[dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
-    if depth > 4:
-        raise ValueError('任务 steps 中 loop 嵌套层数超过上限（4）')
+    if depth > 6:
+        raise ValueError('任务 steps 中 loop/include 嵌套层数超过上限（6）')
     if not isinstance(raw_steps, list):
         raise ValueError('steps 必须是 YAML 列表')
 
@@ -114,6 +147,44 @@ def _expand_steps(
             raise ValueError(f'第 {idx + 1} 步 type="{stype}" 无效，可选：{VALID_STEP_TYPES}')
         label = str(item.get('name', f'{stype}_{idx + 1}')).strip() or f'{stype}_{idx + 1}'
 
+        if stype == 'include':
+            inc_file = str(item.get('file') or item.get('action') or '').strip()
+            inc_path = _resolve_include_path(inc_file, base_dir)
+            if inc_path in include_stack:
+                chain = ' -> '.join(p.name for p in (*include_stack, inc_path))
+                raise ValueError(f'检测到循环 include 引用：{chain}')
+            inc_raw = yaml.safe_load(inc_path.read_text(encoding='utf-8'))
+            if isinstance(inc_raw, list):
+                inc_steps = inc_raw
+                inc_blocks_raw = []
+            elif isinstance(inc_raw, dict):
+                inc_steps = inc_raw.get('steps', [])
+                inc_sim = inc_raw.get('sim', {}) or {}
+                inc_blocks_raw = inc_sim.get('blocks', []) if isinstance(inc_sim, dict) else []
+            else:
+                raise ValueError(f'include 积木文件格式无效：{inc_path}')
+            if collected_blocks is not None and isinstance(inc_blocks_raw, list):
+                for bitem in inc_blocks_raw:
+                    if isinstance(bitem, dict) and str(bitem.get('name', '')).strip():
+                        collected_blocks.append(dict(bitem))
+            if not isinstance(inc_steps, list) or not inc_steps:
+                raise ValueError(f'include 积木 "{inc_path.name}" 缺少非空 steps 列表')
+            prefix = str(item.get('prefix', '')).strip()
+            sub_exp = _expand_steps(
+                inc_steps,
+                control_defaults,
+                depth=depth + 1,
+                base_dir=inc_path.parent,
+                include_stack=(*include_stack, inc_path),
+                collected_blocks=collected_blocks,
+            )
+            for s in sub_exp:
+                copied = dict(s)
+                if prefix:
+                    copied['name'] = f'[{prefix}] {s["name"]}'
+                expanded.append(copied)
+            continue
+
         if stype == 'loop':
             times = int(item.get('times', 1))
             if times < 1 or times > 20:
@@ -122,7 +193,14 @@ def _expand_steps(
             if not isinstance(sub_steps, list) or not sub_steps:
                 raise ValueError(f'loop "{label}" 缺少非空 steps 列表')
             for rep in range(1, times + 1):
-                sub_exp = _expand_steps(sub_steps, control_defaults, depth=depth + 1)
+                sub_exp = _expand_steps(
+                    sub_steps,
+                    control_defaults,
+                    depth=depth + 1,
+                    base_dir=base_dir,
+                    include_stack=include_stack,
+                    collected_blocks=collected_blocks,
+                )
                 for s in sub_exp:
                     copied = dict(s)
                     copied['name'] = f'[第{rep}/{times}圈] {s["name"]}'
@@ -215,7 +293,7 @@ def _expand_steps(
             step['stack_count'] = stack_count
             step['tol_xy_m'] = _finite_float(item.get('tol_xy_m', 0.16), f'{label}.tol_xy_m', 0.02, 0.50)
             step['tol_yaw_deg'] = _finite_float(item.get('tol_yaw_deg', 22.0), f'{label}.tol_yaw_deg', 2.0, 45.0)
-            default_cruise = 0.090 if stack_count >= 2 else -0.085
+            default_cruise = 0.0
             step['cruise_lift_m'] = _finite_float(
                 item.get('cruise_lift_m', default_cruise), f'{label}.cruise_lift_m', -0.16, 0.76
             )
@@ -272,6 +350,8 @@ def _expand_steps(
 
 
 LIDAR_MOUNT_PRESETS: dict[str, dict[str, float]] = {
+    'mid_front': {'x': 0.160, 'y': 0.0, 'height': 0.50, 'pitch_deg': 10.0},
+    'mid_front_53': {'x': 0.160, 'y': 0.0, 'height': 0.53, 'pitch_deg': 10.0},
     'center': {'x': 0.0, 'y': 0.0, 'height': 0.44, 'pitch_deg': 10.0},
     'front': {'x': 0.275, 'y': 0.0, 'height': 0.40, 'pitch_deg': 15.0},
     'front_45': {'x': 0.275, 'y': 0.0, 'height': 0.45, 'pitch_deg': 15.0},
@@ -349,9 +429,9 @@ def load_mission_yaml(
             'yaw_deg': _finite_float(spawn_raw.get('yaw_deg', 90.0), 'sim.spawn.yaw_deg', -360.0, 360.0),
         },
         'lidar': {
-            'x': _finite_float(lidar_raw.get('x', 0.0), 'sim.lidar.x', -0.35, 0.35),
+            'x': _finite_float(lidar_raw.get('x', 0.160), 'sim.lidar.x', -0.35, 0.35),
             'y': _finite_float(lidar_raw.get('y', 0.0), 'sim.lidar.y', -0.35, 0.35),
-            'height': _finite_float(lidar_raw.get('height', 0.44), 'sim.lidar.height', 0.10, 1.20),
+            'height': _finite_float(lidar_raw.get('height', 0.50), 'sim.lidar.height', 0.10, 1.20),
             'pitch_deg': _finite_float(lidar_raw.get('pitch_deg', 10.0), 'sim.lidar.pitch_deg', -45.0, 45.0),
         },
         'chassis': {
@@ -375,9 +455,28 @@ def load_mission_yaml(
         'shift_speed': _finite_float(ctrl_raw.get('shift_speed', 0.25), 'control.shift_speed', 0.08, 0.60),
     }
 
-    steps = _expand_steps(raw.get('steps', []), control)
+    included_blocks: list[dict[str, Any]] = []
+    steps = _expand_steps(
+        raw.get('steps', []),
+        control,
+        base_dir=path.resolve().parent,
+        include_stack=(path.resolve(),),
+        collected_blocks=included_blocks,
+    )
     if not steps:
         raise ValueError('任务 steps 不能为空')
+
+    # 合并 include 积木中声明的地石（保留主任务优先配置，不重复注册）
+    for bitem in included_blocks:
+        bname = str(bitem.get('name', '')).strip()
+        if not bname or bname in seen_blocks:
+            continue
+        seen_blocks.add(bname)
+        blocks.append({
+            'name': bname,
+            'spawn_on_start': False,
+            'color': str(bitem.get('color', 'red')).strip() or 'red',
+        })
 
     # 自动补齐步骤中引用但未在 sim.blocks 声明的地石（默认开局不生成、红方），
     # 避免用户切双块递送/抓取时漏配 sim.blocks 导致爬完坡到交接区才报未知地石

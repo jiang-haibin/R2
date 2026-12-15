@@ -1,0 +1,76 @@
+# ==============================================================================
+# 积木 07：L2 西中段安全转向 (+90° -> 180°) -> 镜像四柱物理下回 L1 -> 切回 L1.yaml 恢复速度
+#   前置要求：空车位于 L2 西中段（典型 (-0.98, 0.00, z=0.90, yaw=0°)），已切换 maps/L2.yaml
+#   入口位姿：L2 西中段 (-0.98, 0.00, z=0.90, yaw=0°)，地图 maps/L2.yaml
+#   出口位姿：L1 西廊 (-2.13, 0.00, z=0.60, yaw=180°)，已切换 maps/L1.yaml 并恢复 0.50 m/s
+#   设计要点：先逆时针过正北 (+90°) 再转 180°，全程避开西南新建石塔未建图盲区，防 FAST-LIO2 退化
+#   独立运行：bash ~/r2_sim_ws/scripts/run_mission.sh --mission ~/r2_sim_ws/config/missions/action/07_l2_descend_l1_west.yaml --keep-open
+# ==============================================================================
+
+name: "积木07：L2西沿安全转向并物理下回L1"
+description: "L2 西中段逆时针分步转向 (+90° -> 180°) -> 镜像四柱物理下回 L1 -> 切回 L1.yaml 恢复速度收尾"
+version: 1
+
+sim:
+  robot_model: r2_real_3d
+  localization: prior_fastlio
+  prior_pcd: maps/field.pcd
+  initial_map: maps/L2.yaml
+  use_stvl: false
+  spawn:
+    x: -0.98
+    y: 0.00
+    surface_z: 0.90
+    yaw_deg: 0.0
+  lidar:
+    x: 0.16
+    y: 0.0
+    height: 0.50
+    pitch_deg: 10.0
+  chassis:
+    arm_folded: true
+    with_block: false
+    caster_collision: true
+
+control:
+  settle_sec: 1.0
+  default_timeout_sec: 60.0
+  climb_speed: 0.32
+  shift_speed: 0.22
+
+steps:
+  - type: shift_to
+    name: "39_西中段原地逆时针转正朝北(+90°绕开西南新塔盲区)"
+    target_x: -0.98
+    target_y: 0.00
+    yaw_deg: 90.0
+    speed: 0.16
+    tol_xy_m: 0.020
+    tol_yaw_deg: 1.5
+
+  - type: shift_to
+    name: "40_转正反面yaw=180°贴近L2西沿下台对正位"
+    target_x: -1.05
+    target_y: 0.00
+    yaw_deg: 180.0
+    speed: 0.16
+    tol_xy_m: 0.020
+    tol_yaw_deg: 1.5
+
+  - type: descend_l1
+    name: "41_辅助小轮留L2镜像四柱物理下回L1"
+    edge: west
+    along: 0.0
+    l1_exit_s: -0.65
+    leg_speed: 0.16
+    drive_speed: 0.13
+    timeout_sec: 75.0
+
+  - type: switch_map
+    name: "42_切回L1静态图并清空代价地图"
+    map: maps/L1.yaml
+
+  - type: set_speed
+    name: "43_恢复L1台上速度0.50m/s收尾"
+    max_vel_xy: 0.50
+    max_vel_theta: 1.10

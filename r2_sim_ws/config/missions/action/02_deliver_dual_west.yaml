@@ -1,0 +1,54 @@
+# ==============================================================================
+# 积木 02：R1 向西交接区东缘上下紧叠递送两块红地石
+#   前置要求：R2 已通过西传递区进入 L1（避免阻塞西坡道）
+#   入口位姿：L1 台面任意不占 (-3.20, -1.30) 的位置（典型 (-2.25, -1.30, z=0.60)）
+#   出口状态：earth_block_1（下）与 earth_block_2（上）紧叠落稳于 (-3.20, -1.30)
+#   注：可按需修改 blocks / color / x / y 以适配不同轮次或蓝方交接区
+# ==============================================================================
+
+name: "积木02：西交接区递送双叠红地石"
+description: "模拟 R1 将 [earth_block_1, earth_block_2] 上下紧叠递送至西交接区东缘 (-3.20, -1.30)"
+version: 1
+
+sim:
+  robot_model: r2_real_3d
+  localization: prior_fastlio
+  prior_pcd: maps/field.pcd
+  initial_map: maps/L1.yaml
+  use_stvl: false
+  spawn:
+    x: -2.25
+    y: -1.30
+    surface_z: 0.60
+    yaw_deg: 0.0
+  lidar:
+    x: 0.16
+    y: 0.0
+    height: 0.50
+    pitch_deg: 10.0
+  chassis:
+    arm_folded: true
+    with_block: false
+    caster_collision: true
+  blocks:
+    - name: earth_block_1
+      spawn_on_start: false
+      color: red
+    - name: earth_block_2
+      spawn_on_start: false
+      color: red
+
+control:
+  settle_sec: 1.0
+  default_timeout_sec: 60.0
+  climb_speed: 0.32
+  shift_speed: 0.22
+
+steps:
+  - type: deliver_block
+    name: "7_R1双地基上下紧叠运至西交接区东缘"
+    blocks: [earth_block_1, earth_block_2]
+    x: -3.20
+    y: -1.30
+    z: 0.78
+    yaw_deg: 0.0
